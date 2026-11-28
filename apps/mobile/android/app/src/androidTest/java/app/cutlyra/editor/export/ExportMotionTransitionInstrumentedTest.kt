@@ -530,11 +530,18 @@ class ExportMotionTransitionInstrumentedTest {
             "dip-black must be black at the midpoint (0.75s), luma=${meanLuma(mid)}",
             meanLuma(mid) < 25.0,
         )
-        val rising = meanLuma(frameAt(output, 0.9))
-        val early = meanLuma(frameAt(output, 0.6))
+        // Either side of the midpoint the frame is a dark mix of the two
+        // clips, never a clean baseline; after it the incoming (blue) clip is
+        // what resolves out of the colour.
+        val early = patch(frameAt(output, 0.6), 160, 120)
+        val late = patch(frameAt(output, 0.9), 160, 120)
         assertTrue(
-            "dip-black must brighten after the midpoint: 0.6s=$early 0.9s=$rising",
-            rising > early + 10.0,
+            "dip-black just after the midpoint must still be red-dominant, got $early",
+            early.first - early.third > 20.0,
+        )
+        assertTrue(
+            "dip-black toward the window end must be blue-dominant, got $late",
+            late.third - late.first > 20.0,
         )
     }
 
@@ -575,11 +582,13 @@ class ExportMotionTransitionInstrumentedTest {
             exportOrFail(buildEdl("blur", blueSource = blockBlue), blurOutput, "blur")
             exportOrFail(buildEdl("fade", blueSource = blockBlue), fadeOutput, "fade-reference")
 
-            // 0.7s is p=0.4: the head is 40% visible over the base and still
-            // carries ~60% of the peak blur — the most legible comparison
-            // point on a 320x240 canvas.
-            val blurred = maxEdgeContrast(frameAt(blurOutput, 0.7))
-            val sharpReference = maxEdgeContrast(frameAt(fadeOutput, 0.7))
+            // 0.6s is p=0.2: the outgoing clip is 40% blurred and the incoming
+            // clip 80% blurred, both carrying peak blur, while the fade
+            // reference at the same time is a sharp 20/80 mix of the same
+            // two clips. Comparing here gives the strongest, most stable
+            // softness signal on a 320x240 canvas.
+            val blurred = maxEdgeContrast(frameAt(blurOutput, 0.6))
+            val sharpReference = maxEdgeContrast(frameAt(fadeOutput, 0.6))
             assertTrue(
                 "blur must soften the incoming clip mid-window: blur=$blurred fade=$sharpReference",
                 blurred < sharpReference * 0.8,

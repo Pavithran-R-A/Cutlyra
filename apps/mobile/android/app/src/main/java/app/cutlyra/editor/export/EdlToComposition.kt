@@ -261,15 +261,30 @@ object EdlToComposition {
                 backgroundBlurIntensity = backgroundBlurIntensity,
                 transitionEffects = windowsByAfterClipId[placed.clip.clipId]
                     ?.let { window ->
-                        TransitionAlphaMath.dipColour(window.kind)?.let { colour ->
-                            listOf(
-                                EdlDipEffect(
-                                    colour = colour,
-                                    windowStartUs = us(window.startTicks),
-                                    windowEndUs = us(window.startTicks + window.durationTicks),
-                                    incoming = false,
-                                ),
-                            )
+                        val startUs = us(window.startTicks)
+                        val endUs = us(window.startTicks + window.durationTicks)
+                        when {
+                            TransitionAlphaMath.dipColour(window.kind) != null ->
+                                listOf(
+                                    EdlDipEffect(
+                                        colour = requireNotNull(
+                                            TransitionAlphaMath.dipColour(window.kind),
+                                        ),
+                                        windowStartUs = startUs,
+                                        windowEndUs = endUs,
+                                        incoming = false,
+                                    ),
+                                )
+                            TransitionAlphaMath.classify(window.kind) ==
+                                TransitionAlphaMath.TransitionKind.BLUR ->
+                                listOf(
+                                    EdlBlurEffect(
+                                        windowStartUs = startUs,
+                                        windowEndUs = endUs,
+                                        incoming = false,
+                                    ),
+                                )
+                            else -> emptyList()
                         }
                     }
                     ?: emptyList(),
@@ -377,6 +392,7 @@ object EdlToComposition {
                                 EdlBlurEffect(
                                     windowStartUs = windowStartUs,
                                     windowEndUs = windowEndUs,
+                                    incoming = true,
                                 ),
                             )
                         else -> Unit

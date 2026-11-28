@@ -11,13 +11,11 @@ import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 
 /**
- * Blur-in pass for a `blur` transition's incoming head.
- *
- * The transition is a cross-fade whose incoming layer starts fully blurred and
- * resolves to sharp. The preview derives the same shape by animating the
- * existing `blur` effect's intensity from `TRANSITION_BLUR_INTENSITY` to 0
- * across the window; this pass evaluates `TransitionAlphaMath.incomingBlurSigma`
- * against the composition clock.
+ * Blur pass for a `blur` transition. Attached to BOTH ends: the outgoing base
+ * clip blurs out across the first half and the incoming head resolves from
+ * peak blur to sharp across the second, so both layers are softest exactly at
+ * the midpoint. The preview derives the same two ramps by animating the
+ * existing `blur` effect's intensity on each element.
  *
  * One pass, 9 taps per axis (a small separable Gaussian), because a full
  * multi-pass chain per frame would require a second render target per item.
@@ -28,10 +26,11 @@ class EdlBlurEffect(
     private val windowStartUs: Long,
     private val windowEndUs: Long,
     private val intensity: Float = 200f,
+    private val incoming: Boolean = true,
 ) : GlEffect {
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        Program(windowStartUs, windowEndUs, intensity)
+        Program(windowStartUs, windowEndUs, intensity, incoming)
 
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean = false
 
@@ -39,6 +38,7 @@ class EdlBlurEffect(
         private val windowStartUs: Long,
         private val windowEndUs: Long,
         private val intensity: Float,
+        private val incoming: Boolean,
     ) : BaseGlShaderProgram(/* useHdr = */ false, /* texturePoolCapacity = */ 1) {
 
         private val glProgram = GlProgram(VERTEX_SHADER, FRAGMENT_SHADER)
@@ -60,12 +60,21 @@ class EdlBlurEffect(
         }
 
         override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-            val sigma = TransitionAlphaMath.incomingBlurSigma(
-                frameHeight = inputHeight,
-                startUs = windowStartUs,
-                endUs = windowEndUs,
-                presentationTimeUs = presentationTimeUs,
-            )
+            val sigma = if (incoming) {
+                TransitionAlphaMath.incomingBlurSigma(
+                    frameHeight = inputHeight,
+                    startUs = windowStartUs,
+                    endUs = windowEndUs,
+                    presentationTimeUs = presentationTimeUs,
+                )
+            } else {
+                TransitionAlphaMath.outgoingBlurSigma(
+                    frameHeight = inputHeight,
+                    startUs = windowStartUs,
+                    endUs = windowEndUs,
+                    presentationTimeUs = presentationTimeUs,
+                )
+            }
             try {
                 glProgram.use()
                 glProgram.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)

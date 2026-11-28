@@ -58,7 +58,7 @@ class TransitionAlphaMathTest {
             0.01f,
         )
         assertEquals(
-            20f,
+            40f,
             TransitionAlphaMath.incomingBlurSigma(1080, 0, 1_000_000, 500_000),
             0.01f,
         )
@@ -67,6 +67,9 @@ class TransitionAlphaMathTest {
             TransitionAlphaMath.incomingBlurSigma(1080, 0, 1_000_000, 1_000_000),
             0.01f,
         )
+        // Outgoing blurs OUT across the first half and peaks at the midpoint.
+        assertEquals(0f, TransitionAlphaMath.outgoingBlurSigma(1080, 0, 1_000_000, 0), 0.01f)
+        assertEquals(40f, TransitionAlphaMath.outgoingBlurSigma(1080, 0, 1_000_000, 500_000), 0.01f)
     }
 
     @Test

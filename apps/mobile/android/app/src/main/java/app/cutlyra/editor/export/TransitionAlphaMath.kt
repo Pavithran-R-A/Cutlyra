@@ -185,11 +185,22 @@ object TransitionAlphaMath {
     fun blurSigmaPixels(frameHeight: Int, intensity: Float = 200f): Float =
         (intensity / 5f) * (frameHeight.toFloat() / 1080f)
 
-    /** Incoming blur: peak sigma at the window start, 0 at its end. */
+    /**
+     * Outgoing blur: 0 at the window start -> peak at the midpoint (the
+     * outgoing clip blurs OUT across the first half).
+     */
+    fun outgoingBlurSigma(
+        frameHeight: Int,
+        startUs: Long,
+        endUs: Long,
+        presentationTimeUs: Long,
+    ): Float = blurSigmaPixels(frameHeight) * progress(startUs, startUs + (endUs - startUs) / 2, presentationTimeUs)
+
+    /** Incoming blur: peak at the midpoint -> 0 at the window end. */
     fun incomingBlurSigma(
         frameHeight: Int,
         startUs: Long,
         endUs: Long,
         presentationTimeUs: Long,
-    ): Float = blurSigmaPixels(frameHeight) * (1f - progress(startUs, endUs, presentationTimeUs))
+    ): Float = blurSigmaPixels(frameHeight) * (1f - progress(startUs + (endUs - startUs) / 2, endUs, presentationTimeUs))
 }

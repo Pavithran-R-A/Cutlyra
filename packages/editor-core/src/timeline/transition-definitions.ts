@@ -785,28 +785,56 @@ export function deriveTransitionExtras({
 		}
 
 		if (definition.visual === "blur") {
-			// The incoming clip resolves from the project's blur effect. It is
-			// cross-faded in (opacity ramp from `incomingRamps`), so the base
-			// stays sharp and only the arriving clip softens in.
-			const effectId = transitionEffectId({ elementId: incoming.id, kind });
+			// Blur-cross-fade: the outgoing clip blurs OUT across the first
+			// half while the incoming clip (cross-faded in by `incomingRamps`)
+			// resolves from peak blur to sharp across the second half. Both
+			// layers are softest exactly at the midpoint, which is what makes
+			// the transition legible; blurring only the arriving layer would
+			// hide its strongest moment behind the outgoing clip.
+			const outgoingId = transitionEffectId({ elementId: outgoing.id, kind });
+			const outgoingStart = Math.max(0, outgoing.duration - duration);
+			addEffect({
+				map: out,
+				elementId: outgoing.id,
+				effect: {
+					id: outgoingId,
+					type: "blur",
+					enabled: true,
+					params: { intensity: 0 },
+				},
+				channels: {
+					[effectParamPath({ effectId: outgoingId, paramKey: "intensity" })]:
+						effectChannel({
+							effectId: outgoingId,
+							paramKey: "intensity",
+							keys: [
+								{ time: outgoingStart, value: 0 },
+								{ time: outgoingStart + midpoint, value: TRANSITION_BLUR_INTENSITY },
+							],
+						}),
+				},
+			});
+			const incomingId = transitionEffectId({ elementId: incoming.id, kind });
 			addEffect({
 				map: out,
 				elementId: incoming.id,
 				effect: {
-					id: effectId,
+					id: incomingId,
 					type: "blur",
 					enabled: true,
 					params: { intensity: TRANSITION_BLUR_INTENSITY },
 				},
 				channels: {
-					[effectParamPath({ effectId, paramKey: "intensity" })]: effectChannel({
-						effectId,
-						paramKey: "intensity",
-						keys: [
-							{ time: 0, value: TRANSITION_BLUR_INTENSITY },
-							{ time: duration, value: 0 },
-						],
-					}),
+					[effectParamPath({ effectId: incomingId, paramKey: "intensity" })]:
+						effectChannel({
+							effectId: incomingId,
+							paramKey: "intensity",
+							keys: [
+								{ time: 0, value: TRANSITION_BLUR_INTENSITY },
+								{ time: midpoint, value: TRANSITION_BLUR_INTENSITY },
+								{ time: duration, value: 0 },
+							],
+						}),
 				},
 			});
 		}

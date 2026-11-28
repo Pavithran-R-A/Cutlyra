@@ -215,20 +215,31 @@ describe("deriveTransitionExtras", () => {
 		expect(extras.get("in")?.effects[0]?.params.white).toBe(1);
 	});
 
-	it("blur animates the incoming blur down to zero and leaves the outgoing clip alone", () => {
+	it("blur softens BOTH ends and peaks at the midpoint", () => {
 		const extras = deriveTransitionExtras({
 			windows: [window({ kind: "blur" })],
-			elements: [element({ id: "out" }), element({ id: "in" })],
+			elements: [
+				element({ id: "out", durationSec: 3 }),
+				element({ id: "in", durationSec: 2 }),
+			],
 		});
-		const id = transitionEffectId({ elementId: "in", kind: "blur" });
-		const effect = extras.get("in")?.effects[0];
-		expect(effect?.type).toBe("blur");
-		expect(effect?.params.intensity).toBe(TRANSITION_BLUR_INTENSITY);
-		expect(channelOf({ extras, id: "in", path: `effects.${id}.params.intensity` })).toEqual([
+		const outId = transitionEffectId({ elementId: "out", kind: "blur" });
+		const inId = transitionEffectId({ elementId: "in", kind: "blur" });
+		expect(extras.get("out")?.effects[0]?.type).toBe("blur");
+		expect(extras.get("in")?.effects[0]?.params.intensity).toBe(
+			TRANSITION_BLUR_INTENSITY,
+		);
+		// Outgoing blurs out across the first half (its own tail).
+		expect(channelOf({ extras, id: "out", path: `effects.${outId}.params.intensity` })).toEqual([
+			{ time: t(3) - t(0.6), value: 0 },
+			{ time: t(3) - t(0.3), value: TRANSITION_BLUR_INTENSITY },
+		]);
+		// Incoming resolves from peak at the midpoint to sharp at the end.
+		expect(channelOf({ extras, id: "in", path: `effects.${inId}.params.intensity` })).toEqual([
 			{ time: 0, value: TRANSITION_BLUR_INTENSITY },
+			{ time: t(0.3), value: TRANSITION_BLUR_INTENSITY },
 			{ time: t(0.6), value: 0 },
 		]);
-		expect(extras.get("out")).toBeUndefined();
 	});
 
 	it("adds nothing for pure-animation kinds or zero-length windows", () => {
