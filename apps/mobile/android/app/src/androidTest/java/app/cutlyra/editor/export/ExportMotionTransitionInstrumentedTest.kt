@@ -351,20 +351,30 @@ class ExportMotionTransitionInstrumentedTest {
         return blue.toDouble() / frame.height
     }
 
-    /** Largest neighbour luma jump along the middle row (edge sharpness). */
-    private fun maxEdgeContrast(frame: Bitmap): Double {
+    /**
+     * Width in pixels of the 20%..80% luma ramp along the middle row — the
+     * transition width of a hard edge. A sharp edge (plus H.264 ringing) stays
+     * within a few pixels; a blurred one spreads over roughly 2.5 sigma.
+     */
+    private fun edgeRampWidth(frame: Bitmap): Int {
         val y = frame.height / 2
-        var max = 0.0
-        var previous = patch(frame, 0, y)
-        for (x in 1 until frame.width) {
-            val current = patch(frame, x, y)
-            fun luma(c: Triple<Double, Double, Double>) =
-                0.2126 * c.first + 0.7152 * c.second + 0.0722 * c.third
-            max = maxOf(max, abs(luma(current) - luma(previous)))
-            previous = current
+        fun lumaAt(x: Int): Double {
+            val c = patch(frame, x, y)
+            return 0.2126 * c.first + 0.7152 * c.second + 0.0722 * c.third
         }
-        return max
+        var min = Double.MAX_VALUE
+        var max = -Double.MAX_VALUE
+        val lumas = DoubleArray(frame.width) { x ->
+            val value = lumaAt(x)
+            if (value < min) min = value
+            if (value > max) max = value
+            value
+        }
+        val low = min + (max - min) * 0.25
+        val high = min + (max - min) * 0.75
+        return lumas.count { it > low && it < high }
     }
+
 
     /** Fraction of frame columns (mid row) that are blue-dominant. */
     private fun blueCoverage(frame: Bitmap): Double {
@@ -583,20 +593,23 @@ class ExportMotionTransitionInstrumentedTest {
             exportOrFail(buildEdl("fade", blueSource = blockBlue), fadeOutput, "fade-reference")
 
             // 0.6s is p=0.2: the outgoing clip is 40% blurred and the incoming
-            // clip 80% blurred, both carrying peak blur, while the fade
-            // reference at the same time is a sharp 20/80 mix of the same
-            // two clips. Comparing here gives the strongest, most stable
-            // softness signal on a 320x240 canvas.
-            val blurred = maxEdgeContrast(frameAt(blurOutput, 0.6))
-            val sharpReference = maxEdgeContrast(frameAt(fadeOutput, 0.6))
+            // clip carries full peak blur, while the fade reference at the
+            // same time is a sharp 20/80 mix of the same two clips. Peak
+            // contrast barely moves once the 3x3 patch measure smooths both
+            // edges, so compare the RAMP WIDTH of the edge instead: blur
+            // spreads the 20%..80% transition over many pixels, a sharp edge
+            // keeps it within a few.
+            val blurred = edgeRampWidth(frameAt(blurOutput, 0.6))
+            val sharpReference = edgeRampWidth(frameAt(fadeOutput, 0.6))
             assertTrue(
-                "blur must soften the incoming clip mid-window: blur=$blurred fade=$sharpReference",
-                blurred < sharpReference * 0.8,
+                "blur must spread the edge mid-window: edge ramp blur=$blurred px, " +
+                    "fade=$sharpReference px",
+                blurred > sharpReference + 8,
             )
-            val resolved = maxEdgeContrast(frameAt(blurOutput, 1.15))
+            val resolved = edgeRampWidth(frameAt(blurOutput, 1.15))
             assertTrue(
-                "after the window the clip must be sharp again: $resolved (mid-window $blurred)",
-                resolved > blurred * 1.3,
+                "after the window the clip must be sharp again: $resolved px (mid-window $blurred px)",
+                resolved < blurred / 2,
             )
         } finally {
             blockBlue.delete()
