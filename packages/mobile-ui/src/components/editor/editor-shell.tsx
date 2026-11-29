@@ -55,6 +55,8 @@ import {
 	importAndPlaceOverlay,
 	setMainTrackTransition,
 	togglePlayback,
+	stepFrameForward,
+	stepFrameBackward,
 	seekToSeconds,
 	importAndPlaceMedia,
 	applyTemplateFromDevice,
@@ -647,6 +649,8 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 			<PlaybackBar
 				isPlaying={isPlaying}
 				onPlayPause={() => togglePlayback({ editor })}
+				onStepBackward={() => stepFrameBackward({ editor })}
+				onStepForward={() => stepFrameForward({ editor })}
 				onUndo={() => editor.command.undo()}
 				onRedo={() => editor.command.redo()}
 				canUndo={editor.command.canUndo()}

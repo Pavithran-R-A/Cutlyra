@@ -1,10 +1,14 @@
-import { Copy, Maximize2, Minimize2, Pause, Play, Redo2, Undo2 } from "lucide-react";
+import { Copy, Maximize2, Minimize2, Pause, Play, Redo2, StepBack, StepForward, Undo2 } from "lucide-react";
 import { CC_ICON_STROKE } from "../../tokens";
 import { cn } from "../../lib/cn";
 
 interface PlaybackBarProps {
 	isPlaying: boolean;
 	onPlayPause: () => void;
+	/** Step the playhead one project frame in either direction. Optional so
+	 *  neutral gallery/dev usages can omit it. */
+	onStepBackward?: () => void;
+	onStepForward?: () => void;
 	onUndo?: () => void;
 	onRedo?: () => void;
 	canUndo?: boolean;
@@ -36,6 +40,8 @@ interface PlaybackBarProps {
 export function PlaybackBar({
 	isPlaying,
 	onPlayPause,
+	onStepBackward,
+	onStepForward,
 	onUndo,
 	onRedo,
 	canUndo,
@@ -61,6 +67,15 @@ export function PlaybackBar({
 			</button>
 			<button
 				type="button"
+				className="cc-topbar__icon-btn"
+				onClick={onStepBackward}
+				disabled={!onStepBackward}
+				aria-label="Previous frame"
+			>
+				<StepBack size={19} strokeWidth={CC_ICON_STROKE} />
+			</button>
+			<button
+				type="button"
 				className="cc-playbackbar__play"
 				onClick={onPlayPause}
 				aria-label={isPlaying ? "Pause" : "Play"}
@@ -70,6 +85,15 @@ export function PlaybackBar({
 				) : (
 					<Play size={26} strokeWidth={CC_ICON_STROKE} />
 				)}
+			</button>
+			<button
+				type="button"
+				className="cc-topbar__icon-btn"
+				onClick={onStepForward}
+				disabled={!onStepForward}
+				aria-label="Next frame"
+			>
+				<StepForward size={19} strokeWidth={CC_ICON_STROKE} />
 			</button>
 			<div className="cc-playbackbar__right">
 				<span className="cc-topbar__icon-btn cc-topbar__icon-btn--chrome cc-playbackbar__compare" aria-hidden="true">
