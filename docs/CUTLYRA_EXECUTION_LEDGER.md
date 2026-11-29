@@ -229,3 +229,35 @@ non-determinism and the templated-project gaps around it.
 - **Next**: Phase C from `docs/REMAINING_MISSION_V2.md` (transitions beyond the
   shipped four, speed ramps, frame stepping, snapping, ripple/gap removal,
   multi-selection, blend modes, keyframe improvements).
+
+## Mission V2 — Phase C2 (frame stepping)
+
+Baseline `fdee740` (PR #113). Phase C lists frame stepping among the remaining
+editing features; it existed only in the web app's keyboard bindings.
+
+- **Behaviour** — Previous frame / Next frame buttons flank the mobile play
+  button. Each tap seeks the playhead exactly one project frame, using the
+  active project's own frame rate (`settings.fps`, e.g. 29.97 as 30000/1001),
+  clamped to `[0, totalDuration]`.
+- **Pure math** — `packages/mobile-ui/src/editor/frame-step-math.ts`
+  (`stepFrameSeconds`) is dependency-free: 30 fps fallback for a non-positive or
+  non-finite rate, boundary clamps, no overshoot from the last frame.
+- **Engine wiring** — `packages/mobile-ui/src/editor/frame-step.ts` reads the
+  scene, project fps and total duration, then seeks through
+  `mediaTimeFromSeconds` (the same tick boundary as `seekToSeconds`).
+  `actions.ts` re-exports both; `PlaybackBar` gained optional
+  `onStepBackward` / `onStepForward`; `EditorShell` wires them.
+- **No preview-only surface** — this is a playback/seek tool; the timeline it
+  seeks is the same one preview and native export read.
+- **Tests** — 8 unit tests in `packages/mobile-ui/src/__tests__/frame-step.test.ts`
+  (30/24/60 fps, backward clamp at 0, forward clamp at end, invalid-fps
+  fallback, unknown total).
+- **Checks actually run** — `bun run check-types` clean for `packages/mobile-ui`
+  and `apps/mobile`; the local `mobile-ui` suite's 7 pre-existing WASM
+  `__wbindgen_start` load errors are unrelated and the new suite is 8/8.
+- **CI** — all seven checks green, including both instrumentation jobs
+  (API 35 15m54s, R8 11m6s).
+- **Merged**: PR #114, squash `6290bd2` on `main`.
+- **Not verified here** — no on-device tap run of the new buttons; the seek
+  math is unit-tested and both shells typecheck.
+- **Next**: Phase C — speed ramps, snapping, ripple/gap removal, multi-selection.
