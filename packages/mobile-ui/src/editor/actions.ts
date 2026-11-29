@@ -1667,6 +1667,7 @@ export function seekToSeconds({ editor, seconds }: { editor: EditorCore; seconds
 }
 
 export { ZERO_MEDIA_TIME };
+export { stepFrameForward, stepFrameBackward } from "./frame-step";
 export type { MediaTime };
 
 // ------------------------------ cut dead space ------------------------------
