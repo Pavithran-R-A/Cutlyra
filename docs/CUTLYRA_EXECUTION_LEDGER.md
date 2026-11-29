@@ -14,7 +14,7 @@ Status legend: `TODO` · `IN PROGRESS` · `DONE` · `BLOCKED` (with reason)
 | 1.5 | Stale docs / issue checklists | DONE | Master plan Phase 11, native-export-blockers, feature-coverage-matrix corrected |
 | 2a | Masks: preview + EDL + Android export parity | DONE | `edl/validate.ts` real mask validation (no warning); `EdlMaskEffect`/`MaskMath`; decoded-MP4 `ExportMaskInstrumentedTest` 6/6; `MaskMathTest` 16/16; preview harness `mask-*` 6/6 (27/27 overall) |
 | 2b | Chroma key (key colour, eyedropper, similarity, softness, spill) | DONE | `effects/chroma-key.ts` + `chroma_key.wgsl` (preview), `ChromaKeyMath.kt` + `EdlChromaKeyEffect.kt` (export), `chroma-key-panel.tsx` with preview eyedropper; `ChromaKeyMathTest`, `ExportChromaKeyInstrumentedTest`, preview harness case |
-| 3 | Advanced transitions | DONE | `timeline/transition-definitions.ts` (one registry for kind/duration/direction/audio/layer order/channels); `fade`+`slide`+`push`+`zoom` in preview, EDL and Media3 export; wipe/dip/blur dropped with reasons (docs/EDL.md §8); `ExportMotionTransitionInstrumentedTest` 4/4 + cross-fade gates unchanged; preview harness `transition-*` 32/32 |
+| 3 | Advanced transitions | DONE | `fade`+`slide`+`push`+`zoom`+`wipe`+`dip-black`+`dip-white`+`blur` in preview, EDL and Media3 export. PR #113 merged `8ec4227` (squash): wipe shader (3 directions), dip colour ramp (black/white), blur separable 2-pass Gaussian. `ExportMotionTransitionInstrumentedTest` (incl. blur gate) green on API-35 + R8. Preview harness `transition-*` 38/38. |
 | 4 | Real subtitle files + transcript editor | TODO | |
 
 ## Verification log
@@ -150,6 +150,21 @@ only wired:
   invariants on ubuntu/macos/windows. The API-35 instrumentation run is where
   the prerendered-overlay caption export suite executed against the merged
   payload.
+## Mission V2 — Phase C1 (wipe, dip-to-black/white, blur transitions)
+
+Baseline `83f8fdd` (PR #112). Phase 3 expanded beyond the shipped four kinds.
+
+- **Wipe** — 3 directions (left/right/up), shader `transition_wipe.wgsl`, preview + EDL + Media3 `EdlWipeEffect`. Head painted above base, revealed by animated edge.
+- **Dip to black/white** — colour ramp over first/second half, `transition_dip.wgsl`, `EdlDipEffect` on both ends, dip colour channel.
+- **Blur** — separable 2-pass Gaussian (horizontal + vertical), intensity 200 (40px @1080p), blurs BOTH ends (outgoing 0→peak, incoming peak→sharp), peaks at midpoint. `EdlBlurEffect` (per-axis). Initial blur gate failed because the shader only blurred vertically (vertical pass re-sampled original); fixed by 1D-per-axis passes. Final: API-35 + R8 green.
+- **Shared definition layer** — `packages/editor-core/src/timeline/transition-definitions.ts`: one registry for kind/duration/direction/audio/layer order/channels; `deriveTransitionExtras` adds derived effect instances + keyframe channels. Preview needs no new renderer plumbing.
+- **Internal effect types** — `transition-wipe`, `transition-dip` (`EffectDefinition.internal`, filtered from pickers); blur reuses existing `blur`.
+- **Audio** — cut (hard) for all kinds; media3 1.11.0 has no per-input gain ramp.
+- **Tests** — `transition-definitions.test.ts` 20/20; preview harness 38/38; `TransitionAlphaMathTest` (sigma 40@1080, 20@540, incoming/outgoing ramps); `ExportMotionTransitionInstrumentedTest` (wipe/dip/blur decoded gates, incl. edge-ramp-width gate) green on CI API-35 + R8.
+- **Merged**: PR #113, squash `8ec4227` on `main`. All seven CI checks green.
+- **Not verified here** — no physical-device run; local AVD lacks hardware acceleration.
+- **Next**: Phase C2 (variable speed ramps) and remaining C–G per `docs/REMAINING_MISSION_V2.md`.
+
 - **Next**: Phase B (multi-select import audit — `importMediaFromNative` already
   takes `allowMultiple: true` and append/overlay actions exist; what remains is
   stable insertion order, duplicate handling, template slot assignment and a

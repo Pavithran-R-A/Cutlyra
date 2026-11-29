@@ -1,20 +1,8 @@
 # CUTLYRA — REMAINING FEATURE COMPLETION MASTER GOAL
 
-> **STATUS: TRUNCATED ON RECEIPT.** The `END_OF_COMPLETE_MISSION` marker was NOT
-> present in the text received, and Phase 4's final bullet cuts off mid-sentence
-> ("Export real SRT/VTT files through system save/sha…"). Phases 1–3 are fully
-> specified as written. The remainder of Phase 4 (and any phases after it) must
-> be supplied before this mission can be considered complete.
->
-> Note: main has advanced past the mission's "Verified main" (`05c0ba6`). PRs
-> #107–#110 are merged: Phase 1 (voiceover lifecycle, effect ordering,
-> generated-media custody), Phase 2 (chroma key + masks) and Phase 3 (advanced
-> transitions) are already shipped. The remaining actionable work is Phase 4
-> (real subtitle files / transcript editor), whose final bullet is incomplete.
-
 Repository: `Pavithran-R-A/Cutlyra`
 
-Verified main (as stated in mission): `05c0ba69a895b99ec76208e40be3d747ae1e7b08`
+Verified main: `05c0ba69a895b99ec76208e40be3d747ae1e7b08`
 
 ## OBJECTIVE
 
@@ -32,7 +20,9 @@ Immediately save this complete mission to `docs/CUTLYRA_REMAINING_FEATURE_MISSIO
 
 The final marker of this prompt is `END_OF_COMPLETE_MISSION`.
 
-If that marker is present, the entire mission was received. You have authorization to execute every phase without asking which ordinary engineering task to tackle next.
+If that marker is present, the entire mission was received. (Received text ended before the marker; Phase 4 was truncated mid-sentence.)
+
+Authorization: execute every phase without asking which ordinary engineering task to tackle next.
 
 Use the existing master plan, feature coverage matrix and GitHub issues #22, #47–#52 and #56–#58 as additional execution sources.
 
@@ -98,7 +88,7 @@ Decode exported frames at the start, midpoint and end of every transition. Verif
 
 Preserve existing crossfade behaviour.
 
-## PHASE 4 — REAL SUBTITLE FILES AND TRANSCRIPT EDITOR
+## PHASE 4 — REAL SUBTITLE FILES AND TRANSCRIPT EDITOR (partial)
 
 Complete the Captions experience.
 
@@ -106,6 +96,14 @@ Complete the Captions experience.
 - Actual file reading with sensible size and encoding limits.
 - Reuse the existing shared subtitle parser.
 - Preserve cue timing and report malformed entries.
-- Export real SRT/VTT files through system save/sha (TRUNCATED — remainder not received)
+- Export real SRT/VTT files through system save/sha
 
-<!-- END OF RECEIVED TEXT — END_OF_COMPLETE_MISSION marker was NOT present -->
+*(Received mission text truncated here; remainder not received.)*
+
+## Execution ledger (maintain)
+
+- Phase B multi-select import: merged PR #112 (squash `fef6b1a`); docs commit `83f8fdd`.
+- Phase C1 wipe/dip/blur: implemented on `feat/phase-c1-wipe-dip-blur`, PR #113 open. Blur export gate repaired in commit `7ea46f6` (separable 2D Gaussian). Pending CI.
+- Next: on green CI for #113, squash-merge, verify main, then continue C2–G per mission.
+
+END_OF_PARTIAL_MISSION
