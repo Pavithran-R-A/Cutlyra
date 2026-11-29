@@ -282,6 +282,13 @@ object EdlToComposition {
                                         windowStartUs = startUs,
                                         windowEndUs = endUs,
                                         incoming = false,
+                                        horizontal = true,
+                                    ),
+                                    EdlBlurEffect(
+                                        windowStartUs = startUs,
+                                        windowEndUs = endUs,
+                                        incoming = false,
+                                        horizontal = false,
                                     ),
                                 )
                             else -> emptyList()
@@ -387,14 +394,24 @@ object EdlToComposition {
                                 ),
                             )
                         }
-                        TransitionAlphaMath.TransitionKind.BLUR ->
+                        TransitionAlphaMath.TransitionKind.BLUR -> {
                             add(
                                 EdlBlurEffect(
                                     windowStartUs = windowStartUs,
                                     windowEndUs = windowEndUs,
                                     incoming = true,
+                                    horizontal = true,
                                 ),
                             )
+                            add(
+                                EdlBlurEffect(
+                                    windowStartUs = windowStartUs,
+                                    windowEndUs = windowEndUs,
+                                    incoming = true,
+                                    horizontal = false,
+                                ),
+                            )
+                        }
                         else -> Unit
                     }
                 },

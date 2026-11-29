@@ -27,10 +27,14 @@ class EdlBlurEffect(
     private val windowEndUs: Long,
     private val intensity: Float = 200f,
     private val incoming: Boolean = true,
+    /** True for a horizontal pass, false for a vertical pass. Two instances
+     *  (one per axis) compose the 2D blur, mirroring the preview's separable
+     *  two-pass gaussian. */
+    private val horizontal: Boolean = true,
 ) : GlEffect {
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        Program(windowStartUs, windowEndUs, intensity, incoming)
+        Program(windowStartUs, windowEndUs, intensity, incoming, horizontal)
 
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean = false
 
@@ -39,6 +43,7 @@ class EdlBlurEffect(
         private val windowEndUs: Long,
         private val intensity: Float,
         private val incoming: Boolean,
+        private val horizontal: Boolean,
     ) : BaseGlShaderProgram(/* useHdr = */ false, /* texturePoolCapacity = */ 1) {
 
         private val glProgram = GlProgram(VERTEX_SHADER, FRAGMENT_SHADER)
@@ -83,6 +88,7 @@ class EdlBlurEffect(
                     floatArrayOf(1f / inputWidth.toFloat(), 1f / inputHeight.toFloat()),
                 )
                 glProgram.setFloatUniform("uSigma", sigma)
+                glProgram.setFloatUniform("uHorizontal", if (horizontal) 1f else 0f)
                 glProgram.bindAttributesAndUniforms()
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
             } catch (e: GlUtil.GlException) {
@@ -116,6 +122,7 @@ class EdlBlurEffect(
             uniform sampler2D uTexSampler;
             uniform vec2 uTexel;
             uniform float uSigma;
+            uniform float uHorizontal;
             varying vec2 vTexSamplingCoord;
 
             void main() {
@@ -124,27 +131,20 @@ class EdlBlurEffect(
                 gl_FragColor = center;
                 return;
               }
-              float stride = uSigma / 3.0;
-              vec4 sum = center;
-              float weightSum = 1.0;
-              for (int i = 1; i < 5; i++) {
-                float fi = float(i);
-                float weight = exp(-0.5 * fi * fi * 0.36);
-                vec2 offset = vec2(uTexel.x * stride * fi, 0.0);
+              float stepSize = max(1.0, uSigma / 10.0);
+              vec4 sum = vec4(0.0);
+              float weightSum = 0.0;
+              for (int i = -30; i <= 30; i++) {
+                float pos = float(i) * stepSize;
+                float weight = exp(-(pos * pos) / (2.0 * uSigma * uSigma));
+                vec2 offset;
+                if (uHorizontal > 0.5) {
+                  offset = vec2(uTexel.x * pos, 0.0);
+                } else {
+                  offset = vec2(0.0, uTexel.y * pos);
+                }
                 sum += texture2D(uTexSampler, vTexSamplingCoord + offset) * weight;
-                sum += texture2D(uTexSampler, vTexSamplingCoord - offset) * weight;
-                weightSum += 2.0 * weight;
-              }
-              vec4 horizontal = sum / weightSum;
-              sum = horizontal;
-              weightSum = 1.0;
-              for (int i = 1; i < 5; i++) {
-                float fi = float(i);
-                float weight = exp(-0.5 * fi * fi * 0.36);
-                vec2 offset = vec2(0.0, uTexel.y * stride * fi);
-                sum += texture2D(uTexSampler, vTexSamplingCoord + offset) * weight;
-                sum += texture2D(uTexSampler, vTexSamplingCoord - offset) * weight;
-                weightSum += 2.0 * weight;
+                weightSum += weight;
               }
               gl_FragColor = sum / weightSum;
             }
