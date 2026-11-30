@@ -964,6 +964,27 @@ export function setRetime({
 	});
 }
 
+/**
+ * Applies a complete `RetimeConfig` — flat multiplier or a speed ramp — as a
+ * single undoable patch. `normalizeRetimeConfig` in the update pipeline is the
+ * last word on bounds and on forcing pitch-changing playback for ramps.
+ */
+export function setRetimeConfig({
+	editor,
+	ref,
+	retime,
+}: {
+	editor: EditorCore;
+	ref: ElementRef;
+	retime: RetimeConfig;
+}): void {
+	editor.command.execute({
+		command: new UpdateElementsCommand({
+			updates: [{ trackId: ref.trackId, elementId: ref.elementId, patch: { retime } }],
+		}),
+	});
+}
+
 function readTransformParam({ element, key, fallback }: { element: TimelineElement; key: string; fallback: number }): number {
 	const value = element.params[key];
 	return typeof value === "number" && Number.isFinite(value) ? value : fallback;
