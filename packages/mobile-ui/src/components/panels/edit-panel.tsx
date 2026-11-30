@@ -6,9 +6,9 @@ import { FREEZE_HOLD_LIMITS } from "../../editor/actions";
 import { PanelSheet } from "../panel-sheet";
 import { SheetHeader } from "../sheet-header";
 import { SegmentedControl } from "../segmented-control";
-import { ParamRow, ToggleRow } from "../editor/param-row";
+import { ParamRow } from "../editor/param-row";
+import { SpeedCurveEditor } from "./speed-curve-editor";
 import type { ElementRef, TimelineElement } from "@cutlyra/editor-core/timeline";
-import { DEFAULT_RETIME_RATE, MAX_RETIME_RATE, MIN_RETIME_RATE } from "@cutlyra/editor-core/retime";
 import { VOLUME_DB_MAX, VOLUME_DB_MIN } from "@cutlyra/editor-core/timeline/audio-constants";
 import { mediaTimeToSeconds } from "@cutlyra/editor-core/wasm";
 
@@ -32,6 +32,10 @@ interface EditPanelProps {
 	 *  treats speed/volume/reverse on a text or sticker selection. */
 	onCutDeadSpace?: () => void;
 	onSetSpeed: (args: { rate: number; maintainPitch: boolean }) => void;
+	/** Whole RetimeConfig (flat or ramped) from the speed editor. */
+	onSetRetime?: (retime: import("@cutlyra/editor-core/timeline").RetimeConfig) => void;
+	/** Native ramp export verified? Gates the Curve mode. */
+	speedCurveEnabled?: boolean;
 	onSetVolume: (db: number) => void;
 	/** Fade lengths in SECONDS; the engine clamps in + out to the clip. */
 	onSetAudioFade?: (args: { fadeIn: number; fadeOut: number }) => void;
@@ -92,6 +96,8 @@ export function EditPanel({
 	onDuplicate,
 	onCutDeadSpace,
 	onSetSpeed,
+	onSetRetime,
+	speedCurveEnabled = false,
 	onSetVolume,
 	onSetAudioFade,
 	onSetFraming,
@@ -119,8 +125,6 @@ export function EditPanel({
 	const isFramable = FRAMING_TYPES.has(element.type);
 	const canTransform = isFramable && !!(onRotate && onFlipHorizontal && onFlipVertical);
 	const retime = "retime" in element ? element.retime : undefined;
-	const rate = retime?.rate ?? DEFAULT_RETIME_RATE;
-	const maintainPitch = retime?.maintainPitch ?? false;
 	const volumeDb = typeof element.params.volume === "number" ? element.params.volume : 0;
 	const fadeIn = typeof element.params.fadeIn === "number" ? element.params.fadeIn : 0;
 	const fadeOut = typeof element.params.fadeOut === "number" ? element.params.fadeOut : 0;
@@ -278,19 +282,14 @@ export function EditPanel({
 
 			{isRetimable && (
 				<>
-					<ParamRow
-						label="Speed"
-						value={rate}
-						min={MIN_RETIME_RATE}
-						max={MAX_RETIME_RATE}
-						step={0.05}
-						formatValue={(v) => `${v.toFixed(2)}x`}
-						onChange={(v) => onSetSpeed({ rate: v, maintainPitch })}
-					/>
-					<ToggleRow
-						label="Maintain pitch"
-						active={maintainPitch}
-						onToggle={() => onSetSpeed({ rate, maintainPitch: !maintainPitch })}
+					<SpeedCurveEditor
+						retime={retime}
+						clipDurationSeconds={clipSeconds}
+						allowCurve={speedCurveEnabled === true && onSetRetime !== undefined}
+						onChange={(next) => {
+							if (onSetRetime) onSetRetime(next);
+							else onSetSpeed({ rate: next.rate, maintainPitch: next.maintainPitch ?? false });
+						}}
 					/>
 					{/* CapCut-parity volume: a LINEAR percent slider 0–1000
 					    (100 = original, 1000 = 10×) — the raw dB slider
