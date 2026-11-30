@@ -1,6 +1,10 @@
 import type { EditorCore } from "@/core";
 import { TICKS_PER_SECOND } from "@/wasm";
-import { clampRetimeRate, shouldMaintainPitch } from "@/retime/rate";
+import { clampRetimeRate } from "@/retime/rate";
+import {
+	isRampedRetime,
+	shouldMaintainPitchForRetime,
+} from "@/retime/ramp";
 import type { AudioClipSource } from "@/media/audio";
 import { createAudioContext, collectAudioClips } from "@/media/audio";
 import {
@@ -252,6 +256,10 @@ export class AudioManager {
 		let skippedCount = 0;
 		for (const clip of this.clips) {
 			if (clip.muted) continue;
+			// The native router takes ONE rate per clip, so a speed ramp cannot
+			// be represented there. Fall back to the WebAudio path, which
+			// renders the curve sample-accurately.
+			if (isRampedRetime({ retime: clip.retime })) return false;
 			const url = clip.url;
 			const path = url ? router.toNativePath(url) : null;
 			if (!path) {
@@ -458,6 +466,7 @@ export class AudioManager {
 			getSourceTimeAtClipTime({
 				clipTime: iteratorStartTime - clip.startTime,
 				retime: clip.retime,
+				clipDuration: clip.duration,
 			});
 
 		const iterator = sink.buffers(sourceStartTime);
@@ -473,6 +482,7 @@ export class AudioManager {
 				getClipTimeAtSourceTime({
 					sourceTime: timestamp - clip.trimStart,
 					retime: clip.retime,
+					clipDuration: clip.duration,
 				});
 			if (timelineTime >= clipEnd) break;
 
@@ -694,14 +704,15 @@ export class AudioManager {
 				"undefined" ||
 			this.hasCurveRetime({ clip }) ||
 			hasAnimatedVolume({ element: clip.timelineElement }) ||
-			shouldMaintainPitch({
-				rate: clip.retime?.rate ?? 1,
-				maintainPitch: clip.retime?.maintainPitch,
-			})
+			shouldMaintainPitchForRetime({ retime: clip.retime })
 		);
 	}
 
 	private hasCurveRetime({ clip }: { clip: AudioClipSource }): boolean {
+		// The prepared-buffer path is the only one that can follow a speed
+		// curve, so a ramp must route through it just like the legacy curve
+		// mode did.
+		if (isRampedRetime({ retime: clip.retime })) return true;
 		const mode = (clip.retime as { mode?: unknown } | undefined)?.mode;
 		return mode === "curve";
 	}
@@ -793,7 +804,7 @@ export class AudioManager {
 				trimStart: clip.trimStart,
 				clipDuration: clip.duration,
 				retime: clip.retime,
-				maintainPitch: clip.retime?.maintainPitch === true,
+				maintainPitch: shouldMaintainPitchForRetime({ retime: clip.retime }),
 			});
 		})();
 

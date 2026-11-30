@@ -26,10 +26,25 @@ system picker activity itself and Capacitor's `PluginCall` promise are stubbed
 (CI cannot tap a system UI); no physical-device picker run was made.
 
 ## C. Remaining editing features
-Complete wipe, dip-to-black/white and blur transitions. Add speed ramps, frame stepping,
-snapping, ripple/gap removal, multi-selection, blend modes, improved keyframes and
-additional native effects. Inspect existing implementations first. Require preview/export
-parity and decoded-frame tests.
+Wipe, dip-to-black/white and blur transitions are DONE (PR #113). Frame stepping is DONE
+(PR #114). Speed ramps are in progress as three staged PRs (baseline `dd09f23`):
+
+- **PR A — shared retime engine: DONE in tree.** `RetimeConfig.ramp` (multi-point,
+  linear/smooth), integrated timeline<->source mapping with an exact inverse, duration =
+  sourceSpan/meanRate, split/trim slicing, EDL `speedRamp` + validation, persistence,
+  undo/redo and preview video/audio timing. Ramped audio is pitch-changing by policy;
+  constant-speed pitch preservation is unchanged. The native exporter refuses ramps
+  explicitly until PR B, and no ramp UI is exposed yet.
+- **PR B — Android native export: PENDING.** `RampSpeedProvider` over the pinned Media3,
+  EDL parse/validation, source-time segment mapping, variable-speed video/audio and
+  API-35 decoded-MP4 gates (0.5x/1x/2x/4x, multi-point curves, trimmed/split ramps,
+  portrait, mixed constant/ramped).
+- **PR C — curve editor: PENDING.** Normal/Curve modes, draggable points, easing,
+  live duration/scrubbing, reset and undo/redo — enabled only after PR B passes.
+
+Snapping, ripple/gap removal, multi-selection, blend modes, keyframe improvements and
+additional native effects remain. Inspect existing implementations first. Require
+preview/export parity and decoded-frame tests.
 
 ## D. Advanced audio
 Implement volume envelopes, ducking, reversed audio, waveform accuracy, EQ and practical

@@ -258,10 +258,12 @@ function getSourceDeltaForClipDelta({
 			? getSourceSpanAtClipTime({
 					clipTime: clipDelta,
 					retime: member.retime,
+					clipDuration: member.duration,
 				})
 			: -getSourceSpanAtClipTime({
 					clipTime: Math.abs(clipDelta),
 					retime: member.retime,
+					clipDuration: member.duration,
 				});
 	return roundMediaTime({ time: sourceDelta });
 }
@@ -281,6 +283,7 @@ function getVisibleSourceSpanForDuration({
 		time: getSourceSpanAtClipTime({
 			clipTime: duration,
 			retime: member.retime,
+			clipDuration: duration,
 		}),
 	});
 }

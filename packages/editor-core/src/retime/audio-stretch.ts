@@ -1,6 +1,7 @@
 import { PitchShifter } from "soundtouchjs";
-import { clampRetimeRate, shouldMaintainPitch } from "@/retime/rate";
+import { clampRetimeRate } from "@/retime/rate";
 import type { RetimeConfig } from "@/timeline";
+import { isRampedRetime } from "./ramp";
 import { getSourceTimeAtClipTime } from "./resolve";
 
 const RATE_EPSILON = 1e-6;
@@ -56,7 +57,8 @@ function buildResampledBuffer({
 		for (let i = 0; i < outputLength; i++) {
 			const clipTime = i / targetSampleRate;
 			const sourceTime =
-				trimStart + getSourceTimeAtClipTime({ clipTime, retime });
+				trimStart +
+				getSourceTimeAtClipTime({ clipTime, retime, clipDuration });
 			outputData[i] = sampleLinear({
 				channelData: sourceData,
 				position: sourceTime * sourceBuffer.sampleRate,
@@ -157,8 +159,13 @@ export async function renderRetimedBuffer({
 }): Promise<AudioBuffer> {
 	const targetSampleRate = audioContext.sampleRate;
 	const rate = clampRetimeRate({ rate: retime?.rate ?? 1 });
+	// POLICY: ramped audio is played pitch-changing in both the preview and the
+	// native export, so it must never enter the constant-rate PitchShifter —
+	// that would stretch the whole clip at one tempo while the video follows
+	// the curve. A flat/normalized ramp already degrades to `rate`.
 	const usePitchPreservation =
-		shouldMaintainPitch({ rate, maintainPitch }) &&
+		!isRampedRetime({ retime }) &&
+		maintainPitch === true &&
 		Math.abs(rate - 1) > RATE_EPSILON;
 
 	if (usePitchPreservation) {

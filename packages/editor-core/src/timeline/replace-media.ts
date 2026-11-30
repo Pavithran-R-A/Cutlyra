@@ -4,6 +4,7 @@ import type { MediaAsset } from "@/media/types";
 // `soundtouchjs`, and dragging that into a package that type-checks
 // editor-core transitively (packages/native-bridge) fails with TS7016 there.
 import { clampRetimeRate } from "@/retime/rate";
+import { getRetimeRampMeanRate } from "@/retime/ramp";
 import type { TimelineElement } from "@/timeline";
 import {
 	type MediaTime,
@@ -102,7 +103,9 @@ function sourceTicksForAsset({ asset }: { asset: MediaAsset }): MediaTime {
 
 function rateForElement({ element }: { element: TimelineElement }): number {
 	const retime = "retime" in element ? element.retime : undefined;
-	return clampRetimeRate({ rate: retime?.rate ?? 1 });
+	// A ramp has no single rate; the mean is what its source span actually
+	// consumes, so reused-media planning stays duration-accurate.
+	return getRetimeRampMeanRate({ retime });
 }
 
 /**

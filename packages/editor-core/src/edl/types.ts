@@ -263,6 +263,33 @@ export interface EdlCaptionWord {
 	endTicks: number;
 }
 
+/**
+ * One authored speed point, ADDITIVE to v1 (same rule as `gif`/`captionWords`).
+ * `atTicks` is an offset into the clip's own timeline span (0 and
+ * `durationTicks` at the ends), so a mapper never has to divide by a float
+ * duration. `rate` is source ticks per timeline tick, exactly like `speed`.
+ */
+export interface EdlSpeedPoint {
+	atTicks: number;
+	rate: EdlRational;
+}
+
+/**
+ * Multi-point speed ramp. When present it is NORMATIVE for frame timing and
+ * `EdlClip.speed` carries the ramp's mean rate for duration bookkeeping only; a
+ * mapper that understands the ramp must integrate it instead of applying
+ * `speed` as a constant. Between points the rate is linear or cubic-smoothstep
+ * (`easing`), matching `retime/ramp.ts`, the one definition the preview and
+ * both exporters share.
+ *
+ * Pitch: a ramped clip always exports with `maintainPitch: false` (the
+ * ramped-audio policy is pitch-changing playback in preview and export alike).
+ */
+export interface EdlSpeedRamp {
+	easing: "linear" | "smooth";
+	points: EdlSpeedPoint[];
+}
+
 export interface EdlClip {
 	clipId: string;
 	kind: EdlClipKind;
@@ -293,6 +320,8 @@ export interface EdlClip {
 	 * `SpeedChangeEffect` both want exactly this ratio.
 	 */
 	speed: EdlRational;
+	/** Present only for ramped clips; see `EdlSpeedRamp`. */
+	speedRamp?: EdlSpeedRamp;
 	maintainPitch: boolean;
 	/** Decibels, matching the engine's `volume` param. 0 dB is unity. */
 	volumeDb: number;

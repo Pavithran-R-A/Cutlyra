@@ -1768,6 +1768,7 @@ export async function cutDeadSpace({
 				getSourceSpanAtClipTime({
 					clipTime: mediaTimeToSeconds({ time: element.duration }),
 					retime,
+					clipDuration: mediaTimeToSeconds({ time: element.duration }),
 				}),
 		},
 		options: { ...DEFAULT_DEAD_SPACE_OPTIONS, ...options },

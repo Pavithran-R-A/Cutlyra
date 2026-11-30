@@ -230,6 +230,9 @@ async function resolveVideoNode({
 		getSourceTimeAtClipTime({
 			clipTime,
 			retime: node.params.retime,
+			// The ramp is defined over this clip's span; the integrated mapping
+			// needs the same span the node was built with.
+			clipDuration: node.params.duration,
 		});
 	const frame = await videoCache.getFrameAt({
 		mediaId: node.params.mediaId,

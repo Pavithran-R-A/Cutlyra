@@ -6,6 +6,7 @@ import { ProgressOverlay } from "../progress-overlay";
 import type { EditorCore } from "@cutlyra/editor-core";
 import {
 	assertMediaReferencesResolved,
+	assertSpeedRampsExportable,
 	buildEdl,
 	type Edl,
 } from "@cutlyra/editor-core/edl";
@@ -273,6 +274,11 @@ export function ExportSheet({ editor, onClose }: ExportSheetProps) {
 		// the native exporter, which can only report `clip <uuid> has no
 		// assetId` — the exact unactionable text that reached a real user.
 		assertMediaReferencesResolved({ edl });
+
+		// Speed ramps are fully modelled, persisted and previewed, but the native
+		// exporter does not integrate the curve yet. Refuse rather than export a
+		// constant-mean approximation that disagrees with the preview.
+		assertSpeedRampsExportable({ edl });
 
 		return edl;
 	};

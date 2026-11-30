@@ -567,6 +567,44 @@
 				}
 			}
 		},
+		"speedPoint": {
+			"type": "object",
+			"required": [
+				"atTicks",
+				"rate"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"atTicks": {
+					"$ref": "#/$defs/ticks"
+				},
+				"rate": {
+					"$ref": "#/$defs/rational"
+				}
+			}
+		},
+		"speedRamp": {
+			"type": "object",
+			"required": [
+				"easing",
+				"points"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"easing": {
+					"enum": [
+						"linear",
+						"smooth"
+					]
+				},
+				"points": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/speedPoint"
+					}
+				}
+			}
+		},
 		"clip": {
 			"type": "object",
 			"required": [
@@ -636,8 +674,11 @@
 					"$ref": "#/$defs/ticks"
 				},
 				"speed": {
-					"description": "Source ticks consumed per timeline tick, exact. 2/1 is double speed.",
+					"description": "Source ticks consumed per timeline tick, exact. 2/1 is double speed. For a ramped clip this is the ramp's mean rate.",
 					"$ref": "#/$defs/rational"
+				},
+				"speedRamp": {
+					"$ref": "#/$defs/speedRamp"
 				},
 				"maintainPitch": {
 					"type": "boolean"

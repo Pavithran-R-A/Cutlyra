@@ -13,7 +13,7 @@ import type {
 import { generateUUID } from "@/utils/id";
 import { isRetimableElement } from "@/timeline";
 import { splitAnimationsAtTime } from "@/animation";
-import { getSourceSpanAtClipTime } from "@/retime";
+import { getSourceSpanAtClipTime, splitRetimeAtClipTime } from "@/retime";
 import {
 	addMediaTime,
 	type MediaTime,
@@ -94,11 +94,26 @@ export class FreezeFrameCommand extends Command {
 		const rightVisibleDuration = subMediaTime({ a: video.duration, b: relativeTime });
 
 		const retimeRef = isRetimableElement(video) ? video.retime : undefined;
+		// A speed ramp is sliced at the freeze point: the left half keeps the
+		// speeds it played before the still, the right half resumes after it.
+		const { left: leftRetime, right: rightRetime } = splitRetimeAtClipTime({
+			retime: retimeRef,
+			splitClipTime: leftVisibleDuration,
+			clipDuration: video.duration,
+		});
 		const leftSourceSpan = roundMediaTime({
-			time: getSourceSpanAtClipTime({ clipTime: leftVisibleDuration, retime: retimeRef }),
+			time: getSourceSpanAtClipTime({
+				clipTime: leftVisibleDuration,
+				retime: retimeRef,
+				clipDuration: video.duration,
+			}),
 		});
 		const totalSourceSpan = roundMediaTime({
-			time: getSourceSpanAtClipTime({ clipTime: video.duration, retime: retimeRef }),
+			time: getSourceSpanAtClipTime({
+				clipTime: video.duration,
+				retime: retimeRef,
+				clipDuration: video.duration,
+			}),
 		});
 		const rightSourceSpan = subMediaTime({ a: totalSourceSpan, b: leftSourceSpan });
 
@@ -139,7 +154,7 @@ export class FreezeFrameCommand extends Command {
 			trimEnd: leftTrimEnd,
 			name: `${video.name} (left)`,
 			animations: leftAnimations,
-			...(retimeRef !== undefined ? { retime: retimeRef } : {}),
+			...(leftRetime !== undefined ? { retime: leftRetime } : {}),
 		};
 
 		const rightElementId = generateUUID();
@@ -151,7 +166,7 @@ export class FreezeFrameCommand extends Command {
 			trimStart: rightTrimStart,
 			name: `${video.name} (right)`,
 			animations: rightAnimations,
-			...(retimeRef !== undefined ? { retime: retimeRef } : {}),
+			...(rightRetime !== undefined ? { retime: rightRetime } : {}),
 		};
 
 		// Main-track ripple: the insert makes the edit `holdDuration` longer, so

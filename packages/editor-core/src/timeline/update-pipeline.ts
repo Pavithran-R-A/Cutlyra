@@ -1,8 +1,8 @@
 import { clampAnimationsToDuration } from "@/animation";
 import {
-	clampRetimeRate,
 	getSourceSpanAtClipTime,
 	getTimelineDurationForSourceSpan,
+	normalizeRetimeConfig,
 } from "@/retime";
 import type { RetimeConfig, SceneTracks, TimelineElement } from "@/timeline";
 import { isRetimableElement } from "@/timeline";
@@ -40,12 +40,10 @@ const deriveRules: ElementUpdateRule[] = [
 				return { element };
 			}
 
-			const nextRetime = patch.retime
-				? {
-						...patch.retime,
-						rate: clampRetimeRate({ rate: patch.retime.rate }),
-					}
-				: undefined;
+			// Ramp points are clamped/normalized here exactly as the constant rate
+			// always was, so an out-of-range or degenerate patch can never reach a
+			// renderer as a speed the EDL would reject.
+			const nextRetime = normalizeRetimeConfig({ retime: patch.retime });
 
 			const sourceDuration = getSourceDuration({
 				trimStart: originalElement.trimStart,
@@ -218,6 +216,9 @@ function getSourceDuration({
 		getSourceSpanAtClipTime({
 			clipTime: duration,
 			retime,
+			// A ramp is defined over this clip's span, so the integrated
+			// mapping needs the same span it is measuring.
+			clipDuration: duration,
 		}) +
 		trimEnd
 	);
