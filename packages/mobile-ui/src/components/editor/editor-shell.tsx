@@ -47,6 +47,7 @@ import {
 	deleteSelected,
 	duplicateSelected,
 	setRetime,
+	setRetimeConfig,
 	rotateVisualElement,
 	flipVisualElement,
 	setElementParam,
@@ -87,6 +88,7 @@ import {
 	updateEffectParam,
 	type DeadSpaceCutOutcome,
 } from "../../editor/actions";
+import { SPEED_RAMP_UI_ENABLED } from "../../editor/feature-flags";
 import { Scissors, ScissorsLineDashed, Trash2, CopyPlus, SlidersHorizontal, Spline, Type } from "lucide-react";
 import { PanelSheet } from "../panel-sheet";
 import { SheetHeader } from "../sheet-header";
@@ -856,6 +858,8 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 							: undefined
 					}
 					onSetSpeed={({ rate, maintainPitch }) => setRetime({ editor, ref: selectedRef, rate, maintainPitch })}
+					onSetRetime={(retime) => setRetimeConfig({ editor, ref: selectedRef, retime })}
+					speedCurveEnabled={SPEED_RAMP_UI_ENABLED}
 					onSetVolume={(db) => setElementParam({ editor, ref: selectedRef, key: "volume", value: db })}
 					onSetAudioFade={({ fadeIn, fadeOut }) =>
 						setAudioFades({ editor, ref: selectedRef, fadeIn, fadeOut })
