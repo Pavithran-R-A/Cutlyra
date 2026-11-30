@@ -19,6 +19,12 @@ import type {
 } from "@/animation/types";
 import { TICKS_PER_SECOND, mediaTimeFromSeconds } from "@/wasm";
 import { clampRetimeRate } from "@/retime/rate";
+import {
+	getRetimeRampMeanRate,
+	getRetimeRampProfile,
+	isRampedRetime,
+	shouldMaintainPitchForRetime,
+} from "@/retime/ramp";
 import { buildAudioFadeEnvelope } from "@/timeline/audio-fades";
 import { computeMainTrackPlacements } from "@/timeline/transitions";
 import {
@@ -53,6 +59,7 @@ import {
 	type EdlOverlay,
 	type EdlOverlayKind,
 	type EdlRational,
+	type EdlSpeedRamp,
 	type EdlTrack,
 	type EdlTrackType,
 	type EdlTransform,
@@ -264,18 +271,48 @@ function buildClip({ element }: { element: TimelineElement }): EdlClip {
 	const kind = element.type as EdlClipKind;
 	const retime = "retime" in element ? element.retime : undefined;
 
+	// A ramp is emitted as tick offsets + exact rational rates; the constant
+	// `speed` below carries its MEAN so a ramp-unaware reader still computes the
+	// right duration (and the preflight gate refuses such a reader anyway until
+	// PR B teaches Media3 to integrate the ramp).
+	const rampProfile = isRampedRetime({ retime })
+		? getRetimeRampProfile({ retime })
+		: null;
+	const speedRamp: EdlSpeedRamp | undefined = rampProfile
+		? {
+				easing: rampProfile.easing,
+				points: rampProfile.points.map((point) => ({
+					atTicks: Math.round(point.at * element.duration),
+					rate: rationalFromNumber({ value: point.rate }),
+				})),
+			}
+		: undefined;
+	if (speedRamp) {
+		// Endpoint rule: the ramp always covers the clip exactly. Normalization
+		// already filled 0/1, this only absorbs integer rounding.
+		if (speedRamp.points[0]) speedRamp.points[0].atTicks = 0;
+		const last = speedRamp.points[speedRamp.points.length - 1];
+		if (last) last.atTicks = element.duration;
+	}
+
 	// The engine stores retime rate as a clamped float. This is the single
 	// point where it becomes an exact rational for the bridge.
 	const speed = rationalFromNumber({
-		value: clampRetimeRate({ rate: retime?.rate ?? 1 }),
+		value: speedRamp
+			? getRetimeRampMeanRate({ retime })
+			: clampRetimeRate({ rate: retime?.rate ?? 1 }),
 	});
 
-	// `services/renderer/resolve.ts` computes source time as
-	// `trimStart + clipTime * rate` for clipTime in [0, duration). So the span
-	// consumed is exactly `duration * rate` ticks starting at `trimStart`.
+	// Constant path: `services/renderer/resolve.ts` computes source time as
+	// `trimStart + clipTime * rate`, so the span is exactly `duration * rate`.
+	// Ramp path: the span is `duration * meanRate`, i.e. the integral of the
+	// profile — the same rounding (`Math.round`) `roundMediaTime` applies.
 	const sourceStartTicks = element.trimStart;
 	const sourceEndTicks =
-		sourceStartTicks + scaleTicks({ ticks: element.duration, rate: speed });
+		sourceStartTicks +
+		(speedRamp
+			? Math.round(element.duration * getRetimeRampMeanRate({ retime }))
+			: scaleTicks({ ticks: element.duration, rate: speed }));
 
 	const transform: EdlTransform = (() => {
 		const t = buildTransformFromParams({ params: element.params });
@@ -315,7 +352,8 @@ function buildClip({ element }: { element: TimelineElement }): EdlClip {
 		sourceEndTicks,
 		trimEndTicks: element.trimEnd,
 		speed,
-		maintainPitch: retime?.maintainPitch === true,
+		...(speedRamp ? { speedRamp } : {}),
+		maintainPitch: shouldMaintainPitchForRetime({ retime }),
 		volumeDb: readNumberParam({ element, key: "volume", fallback: 0 }),
 		muted: readBooleanParam({ element, key: "muted", fallback: false }),
 		hidden: "hidden" in element ? element.hidden === true : false,

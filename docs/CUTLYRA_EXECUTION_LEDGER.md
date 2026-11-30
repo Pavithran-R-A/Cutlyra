@@ -261,3 +261,62 @@ editing features; it existed only in the web app's keyboard bindings.
 - **Not verified here** — no on-device tap run of the new buttons; the seek
   math is unit-tested and both shells typecheck.
 - **Next**: Phase C — speed ramps, snapping, ripple/gap removal, multi-selection.
+
+## Mission V3 — Speed ramps, PR A (shared retime engine)
+
+Assignment persisted from the staged ramp mission: PR A (shared engine), PR B
+(native export), PR C (curve editor). Baseline `dd09f23`. PR A ships the model,
+preview timing, persistence and the EDL contract; ramp creation stays OFF in the
+production UI and the native exporter refuses ramps explicitly until PR B.
+
+- **One representation** — `packages/editor-core/src/retime/ramp.ts`. Points are
+  `{ at (0..1 normalized clip time), rate }`; rate is linear or cubic-smoothstep
+  between points; endpoints are filled from the nearest authored point; rates
+  clamp to the engine's 0.01..5; duplicate `at` keeps the first; >32 points are
+  uniformly down-sampled. A ramp whose point rates all match is NOT a ramp and
+  renders through the legacy constant path, so pre-ramp projects are unchanged.
+- **Timing is an integral, never a per-frame multiply** —
+  `sourceTime = duration · ∫₀^(t/duration) rate(u) du`; duration is
+  `sourceSpan / meanRate`. Closed-form integrals for both easings (`x²/2`,
+  `x³−x⁴/2`); the smooth inverse bisects 60× on a monotone branch; the linear
+  inverse is the quadratic root. No accumulating state, so no timestamp drift.
+  The inverse saturates at the clip ends rather than extrapolating.
+- **Call sites rewired** — preview video (`services/renderer/resolve.ts`, both
+  the clip and its blur backdrop), preview audio (`core/managers/audio-manager.ts`,
+  `media/audio.ts`), waveform summaries, dead-space cut, reverse, freeze-frame,
+  trim/resize/ripple math (`group-resize/compute-resize.ts`,
+  `timeline/update-pipeline.ts`), split (`commands/.../split-elements.ts`,
+  `commands/.../freeze-frame.ts`) and replace-media duration planning. Every one
+  passes the clip's own duration, the unit the normalized profile needs.
+- **Split / trim semantics** — a ramp is SLICED at the cut and re-normalized
+  (`splitRetimeAtClipTime`), so each half plays only the speeds it played before
+  and the two halves' durations add up exactly. `adjustRetimeForTrimChange`
+  slices head/tail trims the same way. Constant retime keeps the old identity
+  behaviour (both halves share the object).
+- **Pitch policy** — ramped audio is pitch-changing in both preview and export.
+  `normalizeRetimeConfig` forces `maintainPitch: false` for any ramp and
+  `renderRetimedBuffer` never routes a ramp through the constant-tempo
+  PitchShifter; constant retime keeps its historical pitch-preservation opt-in.
+- **EDL** — additive `EdlClip.speedRamp` (`easing` + `{atTicks, rate}` points,
+  0..durationTicks) plus `schema/edl-v1.json` defs. `speed` carries the ramp's
+  MEAN so a ramp-unaware reader still gets the right duration; `sourceEndTicks`
+  is the integrated span. `validateEdl` checks ordering, endpoint coverage,
+  rational rate bounds and that the declared span/speed match the SAME engine
+  integration the preview uses. `assertSpeedRampsExportable` refuses every
+  ramped clip at the export-sheet boundary with the clip names.
+- **Persistence / undo-redo** — `retime` is part of the element patch model, so
+  the existing snapshot commands and project/archive JSON already carry it;
+  `normalizeRetimeConfig` is the single canonicalizer on patch and reload.
+  Round-trip and patch-driven duration tests cover both.
+- **Tests** — `packages/editor-core/src/retime/__tests__/ramp.test.ts` (25
+  tests): exact linear/smooth integrals, inverse round-trip over 200 samples,
+  saturation, endpoint fill, clamping/sorting/cap, degenerate fallbacks, split
+  identity for both halves, head/tail trim re-targeting, no-op constants,
+  patch-driven duration (10 ticks @1x -> 8 @1.25x mean), JSON round-trip,
+  presets, EDL emission + schema + tamper rejection.
+- **Checks actually run** — `bun test packages/editor-core/src/retime
+  .../edl .../timeline/__tests__ .../media/__tests__` => 148 pass / 0 fail;
+  `editor-core` tsc clean apart from the pre-existing `bun:test`/node-types
+  noise in test files; `mobile-ui` tsc shows only its pre-existing errors.
+- **Not done in PR A** — no native integration (PR B), no curve UI (PR C), no
+  decoded-MP4 ramp verification yet. Ramp creation is not exposed in the app.

@@ -5,7 +5,7 @@ import type {
 	RetimeConfig,
 	SceneTracks,
 } from "@/timeline";
-import { shouldMaintainPitch } from "@/retime/rate";
+import { shouldMaintainPitchForRetime } from "@/retime/ramp";
 import type { MediaAsset } from "@/media/types";
 import { applyAudioMasteringToBuffer } from "@/media/audio-mastering";
 import type { AudioCapableElement } from "@/timeline/audio-state";
@@ -672,9 +672,8 @@ export async function createTimelineAudioBuffer({
 	for (const element of audioElements) {
 		if (element.muted) continue;
 
-		const renderedBuffer = shouldMaintainPitch({
-			rate: element.retime?.rate ?? 1,
-			maintainPitch: element.retime?.maintainPitch,
+		const renderedBuffer = shouldMaintainPitchForRetime({
+			retime: element.retime,
 		})
 			? await renderRetimedBuffer({
 					audioContext: context,
@@ -860,7 +859,14 @@ function mixAudioChannels({
 
 			const clipTime = i / sampleRate;
 			const sourceTime =
-				trimStart + getSourceTimeAtClipTime({ clipTime, retime });
+				trimStart +
+				getSourceTimeAtClipTime({
+					clipTime,
+					retime,
+					// `elementDuration` is the rendered clip span in seconds, the same
+					// unit as `clipTime` here — exactly what a ramp needs.
+					clipDuration: elementDuration,
+				});
 			const sourceIndex = sourceTime * buffer.sampleRate;
 			if (sourceIndex >= sourceData.length) break;
 

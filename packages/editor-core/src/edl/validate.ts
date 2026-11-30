@@ -1,4 +1,6 @@
 import { rationalToNumber, scaleTicks } from "./rational";
+import { getRetimeRampMeanRate } from "@/retime/ramp";
+import { MAX_RETIME_RATE, MIN_RETIME_RATE } from "@/retime/rate";
 import {
 	normalizeTransitionKind,
 	TRANSITION_DEFINITIONS,
@@ -168,6 +170,118 @@ class Issues {
 	}
 }
 
+/**
+ * Speed ramp: additive to v1, but the same "no silent mismatch" rule applies.
+ * The document must describe a profile that (a) covers the clip exactly,
+ * (b) carries in-range rational rates, and (c) integrates to the declared
+ * `sourceEndTicks` / mean `speed`. The integration uses the SAME
+ * `retime/ramp.ts` code the preview runs, so a document cannot validate here
+ * and then play differently in the renderer.
+ */
+function validateSpeedRamp({
+	clip,
+	path,
+	issues,
+}: {
+	clip: EdlClip;
+	path: string;
+	issues: Issues;
+}): void {
+	const ramp = clip.speedRamp;
+	const rampPath = `${path}.speedRamp`;
+	if (!ramp || !Array.isArray(ramp.points) || ramp.points.length < 2) {
+		issues.error({
+			path: rampPath,
+			message: "a speed ramp needs at least two points (0 and durationTicks)",
+		});
+		return;
+	}
+	if (ramp.easing !== "linear" && ramp.easing !== "smooth") {
+		issues.error({
+			path: `${rampPath}.easing`,
+			message: `expected "linear" or "smooth", got ${JSON.stringify(ramp.easing)}`,
+		});
+	}
+
+	let usable = isInt(clip.durationTicks) && clip.durationTicks > 0;
+	let previousAt = -1;
+	const normalized: { at: number; rate: number }[] = [];
+	for (const [i, point] of ramp.points.entries()) {
+		const pointPath = `${rampPath}.points[${i}]`;
+		issues.ticks({ path: `${pointPath}.atTicks`, value: point.atTicks });
+		issues.rational({ path: `${pointPath}.rate`, value: point.rate });
+		if (
+			!isInt(point.atTicks) ||
+			!isInt(point.rate?.numerator) ||
+			!isInt(point.rate?.denominator) ||
+			point.rate.denominator <= 0
+		) {
+			usable = false;
+			continue;
+		}
+		const rate = point.rate.numerator / point.rate.denominator;
+		if (rate < MIN_RETIME_RATE - 1e-9 || rate > MAX_RETIME_RATE + 1e-9) {
+			issues.error({
+				path: `${pointPath}.rate`,
+				message: `speed ${rate} is outside the engine's ${MIN_RETIME_RATE}..${MAX_RETIME_RATE} range`,
+			});
+			usable = false;
+		}
+		if (point.atTicks <= previousAt) {
+			issues.error({
+				path: `${pointPath}.atTicks`,
+				message: `points must be strictly increasing in time, got ${point.atTicks} after ${previousAt}`,
+			});
+			usable = false;
+		}
+		previousAt = point.atTicks;
+		normalized.push({ at: point.atTicks / clip.durationTicks, rate });
+	}
+
+	if (!usable) return;
+
+	const first = ramp.points[0];
+	const last = ramp.points[ramp.points.length - 1];
+	if (first.atTicks !== 0) {
+		issues.error({
+			path: `${rampPath}.points[0].atTicks`,
+			message: `a ramp must start at 0, got ${first.atTicks}`,
+		});
+	}
+	if (last.atTicks !== clip.durationTicks) {
+		issues.error({
+			path: `${rampPath}.points[${ramp.points.length - 1}].atTicks`,
+			message: `a ramp must end at durationTicks (${clip.durationTicks}), got ${last.atTicks}`,
+		});
+	}
+
+	const mean = getRetimeRampMeanRate({
+		retime: {
+			rate: 1,
+			ramp: { easing: ramp.easing, points: normalized },
+		},
+	});
+	const expected = clip.sourceStartTicks + Math.round(clip.durationTicks * mean);
+	if (Math.abs(expected - clip.sourceEndTicks) > 2) {
+		issues.error({
+			path: `${path}.sourceEndTicks`,
+			message:
+				`inconsistent with the integrated speed ramp: expected ~${expected}, got ${clip.sourceEndTicks}. ` +
+				"Preview and native export would read different source frames.",
+		});
+	}
+
+	const declaredSpeed = rationalToNumber(clip.speed);
+	if (Math.abs(declaredSpeed - mean) > Math.max(0.001, mean * 0.005)) {
+		issues.error({
+			path: `${path}.speed`,
+			message:
+				`a ramped clip's speed must be the ramp's mean rate (${mean.toFixed(6)}), got ${declaredSpeed}. ` +
+				"A ramp-unaware mapper would otherwise apply the wrong constant speed.",
+		});
+	}
+}
+
 function validateClip({
 	clip,
 	path,
@@ -202,7 +316,9 @@ function validateClip({
 	// The invariant that keeps preview and export on the same frame: the source
 	// span must be exactly `durationTicks * speed`, in the same rounding mode the
 	// engine used. One tick of slack absorbs the engine's own rounding.
-	if (
+	if (clip.speedRamp !== undefined) {
+		validateSpeedRamp({ clip, path, issues });
+	} else if (
 		isInt(clip.durationTicks) &&
 		isInt(clip.sourceStartTicks) &&
 		isInt(clip.sourceEndTicks) &&

@@ -120,3 +120,39 @@ export function assertMediaReferencesResolved({ edl }: { edl: Edl }): void {
 	if (clips.length === 0) return;
 	throw new Error(describeUnresolvedMediaClips({ clips }));
 }
+
+/**
+ * Speed-ramp export gate.
+ *
+ * The shared engine and the EDL carry ramps today, but a native mapper that
+ * only understands `EdlClip.speed` would export the clip at one constant
+ * mean rate while the preview plays the curve — exactly the silent mismatch
+ * this project refuses to ship. Until the native side integrates `speedRamp`
+ * (PR B), refuse the export HERE with the clips named instead of producing a
+ * file that disagrees with the preview.
+ */
+export function findUnsupportedSpeedRampClips({ edl }: { edl: Edl }): Array<{
+	trackId: string;
+	clipId: string;
+	name: string;
+}> {
+	const clips: Array<{ trackId: string; clipId: string; name: string }> = [];
+	for (const track of edl.tracks) {
+		for (const clip of track.clips) {
+			if (!clip.speedRamp) continue;
+			clips.push({ trackId: track.trackId, clipId: clip.clipId, name: clip.name });
+		}
+	}
+	return clips;
+}
+
+export function assertSpeedRampsExportable({ edl }: { edl: Edl }): void {
+	const clips = findUnsupportedSpeedRampClips({ edl });
+	if (clips.length === 0) return;
+	const names = clips.slice(0, 3).map((clip) => `“${clip.name}”`).join(", ");
+	const rest = clips.length - Math.min(clips.length, 3);
+	throw new Error(
+		`Can't export: ${clips.length} clip${clips.length === 1 ? "" : "s"} use${clips.length === 1 ? "s" : ""} a speed ramp (${names}${rest > 0 ? ` and ${rest} more` : ""}). ` +
+			"Ramped export is not available in this build yet — set the clip back to a constant speed and export again.",
+	);
+}

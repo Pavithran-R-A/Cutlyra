@@ -116,7 +116,11 @@ export function freezeSourceTimestampMicros({
 	}
 	const retime = element.retime;
 	const sourceSpan = roundMediaTime({
-		time: getSourceSpanAtClipTime({ clipTime, retime }),
+		time: getSourceSpanAtClipTime({
+			clipTime,
+			retime,
+			clipDuration: element.duration,
+		}),
 	});
 	const sourceTicks = addMediaTime({ a: element.trimStart, b: sourceSpan });
 	return {

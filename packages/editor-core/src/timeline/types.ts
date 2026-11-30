@@ -124,9 +124,46 @@ export interface SceneTracks {
 	audio: AudioTrack[];
 }
 
-export interface RetimeConfig {
+export type RetimeEasing = "linear" | "smooth";
+
+/**
+ * One authored speed point over NORMALIZED clip time. `at` is 0..1 across the
+ * clip's own timeline span; `rate` is source seconds per timeline second (the
+ * same unit `RetimeConfig.rate` uses). Points are sorted by `at` and the list
+ * is clamped/normalized by `retime/ramp.ts` — a ramp whose points are all equal
+ * degrades to the constant path. See that module's header for the timing
+ * contract (integrate to map time; never multiply per frame).
+ */
+export interface RetimeSpeedPoint {
+	at: number;
 	rate: number;
+}
+
+/**
+ * Multi-point speed ramp. Additive and optional: every project saved before
+ * ramps existed has no `ramp` field and loads as the constant-rate model it
+ * always was, unchanged.
+ */
+export interface RetimeRamp {
+	points: RetimeSpeedPoint[];
+	/** Defaults to "linear" when absent (legacy/partial documents). */
+	easing?: RetimeEasing;
+}
+
+export interface RetimeConfig {
+	/**
+	 * Constant playback rate. When `ramp` is present and non-flat this is the
+	 * ramp's MEAN rate, kept so duration bookkeeping and a ramp-unaware reader
+	 * agree on the span; `ramp` is normative for actual frame timing.
+	 */
+	rate: number;
+	/**
+	 * Constant-rate pitch preservation opt-in. Always false for a ramped retime:
+	 * ramped audio is pitch-changing in both preview and export (documented
+	 * policy, enforced by `normalizeRetimeConfig`).
+	 */
 	maintainPitch?: boolean;
+	ramp?: RetimeRamp;
 }
 
 interface BaseAudioElement extends BaseTimelineElement {

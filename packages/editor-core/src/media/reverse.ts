@@ -60,6 +60,7 @@ export function reverseSourceRange({
 		time: getSourceSpanAtClipTime({
 			clipTime: element.duration,
 			retime: element.retime,
+			clipDuration: element.duration,
 		}),
 	});
 	if (span <= 0) return { ok: false, reason: "empty-range" };

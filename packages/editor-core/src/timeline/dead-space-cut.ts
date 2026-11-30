@@ -1,7 +1,11 @@
 import type { FrameRate } from "opencut-wasm";
 import { frameRateToFloat } from "@/fps/utils";
 import { splitAnimationsAtTime } from "@/animation";
-import { getClipTimeAtSourceTime, getSourceSpanAtClipTime } from "@/retime";
+import {
+	getClipTimeAtSourceTime,
+	getSourceSpanAtClipTime,
+	sliceRetimeRamp,
+} from "@/retime";
 import { isRetimableElement, type SceneTracks, type TimelineElement } from "@/timeline";
 import { generateUUID } from "@/utils/id";
 import {
@@ -50,7 +54,11 @@ export function planDeadSpaceCut({
 	const retime = isRetimableElement(element) ? element.retime : undefined;
 	const windowStartSec = mediaTimeToSeconds({ time: element.trimStart });
 	const totalSourceSpan = roundMediaTime({
-		time: getSourceSpanAtClipTime({ clipTime: element.duration, retime }),
+		time: getSourceSpanAtClipTime({
+			clipTime: element.duration,
+			retime,
+			clipDuration: element.duration,
+		}),
 	});
 	const frameSec = 1 / frameRateToFloat(fps);
 
@@ -65,12 +73,14 @@ export function planDeadSpaceCut({
 			sec: getClipTimeAtSourceTime({
 				sourceTime: segment.startSec - windowStartSec,
 				retime,
+				clipDuration: durationSec,
 			}),
 		});
 		const clipEndSec = snap({
 			sec: getClipTimeAtSourceTime({
 				sourceTime: segment.endSec - windowStartSec,
 				retime,
+				clipDuration: durationSec,
 			}),
 		});
 		// A piece thinner than one frame has no frame to show. Frame snapping
@@ -85,11 +95,28 @@ export function planDeadSpaceCut({
 		const clipEnd = mediaTimeFromSeconds({ seconds: clipEndSec });
 		const visibleDuration = subMediaTime({ a: clipEnd, b: clipStart });
 		const leadingSourceSpan = roundMediaTime({
-			time: getSourceSpanAtClipTime({ clipTime: clipStart, retime }),
+			time: getSourceSpanAtClipTime({
+				clipTime: clipStart,
+				retime,
+				clipDuration: element.duration,
+			}),
 		});
 		const throughSourceSpan = roundMediaTime({
-			time: getSourceSpanAtClipTime({ clipTime: clipEnd, retime }),
+			time: getSourceSpanAtClipTime({
+				clipTime: clipEnd,
+				retime,
+				clipDuration: element.duration,
+			}),
 		});
+		// Each kept span carries only the portion of the ramp it plays.
+		const pieceRetime =
+			durationSec > 0
+					? sliceRetimeRamp({
+						retime,
+						from: clipStartSec / durationSec,
+						to: clipEndSec / durationSec,
+					})
+				: retime;
 
 		pieces.push({
 			...element,
@@ -110,7 +137,7 @@ export function planDeadSpaceCut({
 				from: clipStart,
 				span: visibleDuration,
 			}),
-			...(retime !== undefined ? { retime } : {}),
+			...(pieceRetime !== undefined ? { retime: pieceRetime } : {}),
 		} as TimelineElement);
 
 		cursor = addMediaTime({ a: cursor, b: visibleDuration });
