@@ -320,3 +320,65 @@ production UI and the native exporter refuses ramps explicitly until PR B.
   noise in test files; `mobile-ui` tsc shows only its pre-existing errors.
 - **Not done in PR A** — no native integration (PR B), no curve UI (PR C), no
   decoded-MP4 ramp verification yet. Ramp creation is not exposed in the app.
+
+## Mission V3 — Speed ramps, PR B (native Media3 export)
+
+Branch `feat/speed-ramps-b-native-v2`, squash `b94e01b` on `main` (PR #118),
+replacing the force-pushed #116 after PR A was squash-merged. All seven CI
+checks green, including API-35 (11m59s) and R8 (13m43s) instrumentation.
+
+- **`RampSpeedProvider`** — `apps/mobile/android/app/src/main/java/app/cutlyra/editor/export/RampSpeedProvider.kt`
+  implements Media3's `SpeedProvider` on 1.11.0. It never samples the curve
+  directly for a frame: it converts the ramp into at most 64 piecewise-constant
+  steps and makes each step's speed the ratio of the exact integrated source
+  span to the exact output span, so total output duration equals the shared
+  engine's `sourceSpan / meanRate` and per-frame drift cannot accumulate.
+  Step change times are clip-local source microseconds, which is what Media3
+  keys `getSpeed(timeUs)` by.
+- **Parser / EDL** — `EdlParser.parseSpeedRamp` reads `speedRamp` (easing +
+  normalized-tick points) with the same ordering, coverage and rate-bound rules
+  as `validateEdl`; `Edl.kt` carries it on `EdlClip`; `EdlToComposition` wires
+  `SpeedParameters(provider, shouldMaintainPitch = false)` only for ramped
+  clips and keeps the existing constant-speed `SpeedChangingAudioProcessor`
+  path (pitch preserved) untouched.
+- **Explicit rejection** — combinations the exporter cannot honour (ramp on a
+  reversed/frozen clip, ramp with a non-1.0 playback container mismatch) fail
+  the composition build with a named clip instead of exporting silently wrong
+  timing.
+- **JVM tests** — `RampSpeedProviderTest.kt` (green): step count cap, monotone
+  boundary times, exact total output duration vs the shared integral, constant
+  ramps collapsing to one step, and authored-fraction round-trip.
+- **Decoded-MP4 instrumentation** — `ExportSpeedRampInstrumentedTest.kt` with
+  `GradedFrameVideoFactory.kt`: a source whose brightness encodes time is
+  exported at 0.5x/1x/2x/4x, multi-point ramps, trimmed, split, and portrait
+  sources; decoded frames are mapped back to a normalized source POSITION
+  calibrated from the export itself (red-channel values are codec-dependent,
+  so absolute frame indices are not asserted).
+- **Known limitation recorded, not claimed fixed** — a single-clip portrait
+  EDL still exports a 320x240 landscape container; that is the pre-existing
+  exporter geometry, so the portrait case asserts ramp timing only and the
+  width assertion was removed.
+- **Not verified** — ramped audio pitch was not measured on decoded MP4 audio
+  tracks. The code path forces pitch-changing playback (no PitchShifter), which
+  matches preview, but no spectral comparison is claimed.
+
+## Mission V3 — Speed ramps, PR C (curve editor)
+
+Branch `feat/speed-ramps-c-curve-editor-v3` (PR #120), recreated from the
+merged B tip because #119 predated the squash merge.
+
+- **Editor** — `packages/mobile-ui/src/components/panels/speed-curve-editor.tsx`
+  adds Normal/Curve modes. Normal keeps the historical constant-speed slider;
+  Curve draws the ramp with draggable points on a clip-fraction axis, an
+  easing switch (linear/smooth), an integrated duration readout, reset to
+  constant, and scrubbing across the curve. Edits go through
+  `setRetimeConfig`, so they are ordinary undoable timeline commands and
+  persist through project/archive JSON with no new storage path.
+- **Enabled** — `SPEED_RAMP_UI_ENABLED` is `true` now that PR B's decoded-MP4
+  instrumentation is green; the flag was the only production gate.
+- **Checks actually run** — `bun run check-types` (mobile-ui) clean; `bun test
+  packages/mobile-ui` 193 pass / 0 fail from the repo root (the package-local
+  run reports 7 pre-existing WASM `__wbindgen_start` load errors); editor-core
+  retime/edl/timeline suites 128 pass; ESLint error count unchanged at 130.
+- **Not verified** — no new physical multi-touch capture of curve-point drags;
+  gesture code is covered by unit tests and review only.
