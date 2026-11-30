@@ -1180,7 +1180,30 @@ object EdlToComposition {
         if (!removeVideo) {
             builder.setFrameRate(frameRate)
         }
-        if (clip.speed.numerator != clip.speed.denominator) {
+        val ramp = clip.speedRamp
+        if (ramp != null) {
+            // Ramped audio is pitch-changing in the preview AND here; claiming
+            // pitch preservation would make the two renderers disagree.
+            if (clip.maintainPitch) {
+                throw ExportUnsupportedException(
+                    "clip \"${clip.name}\" (${clip.clipId}) asks for pitch preservation on a speed ramp; " +
+                        "ramped speed is pitch-changing in both the preview and this exporter",
+                )
+            }
+            if (isImage) {
+                throw ExportUnsupportedException(
+                    "clip \"${clip.name}\" (${clip.clipId}) is a still with a speed ramp; " +
+                        "a still has no source timeline to retime",
+                )
+            }
+            val provider = RampSpeedProvider.create(
+                ramp = ramp,
+                clipDurationTicks = clip.durationTicks,
+                sourceSpanTicks = clip.sourceEndTicks - clip.sourceStartTicks,
+                ticksPerSecond = ticksPerSecond,
+            )
+            builder.setSpeed(SpeedParameters(provider, /* shouldMaintainPitch= */ false))
+        } else if (clip.speed.numerator != clip.speed.denominator) {
             builder.setSpeed(
                 SpeedParameters(ConstantSpeedProvider(clip.speed.toDouble().toFloat()), clip.maintainPitch),
             )
