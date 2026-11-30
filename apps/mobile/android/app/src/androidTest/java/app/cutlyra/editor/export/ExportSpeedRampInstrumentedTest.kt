@@ -87,23 +87,26 @@ class ExportSpeedRampInstrumentedTest {
     private fun speedPoint(atTicks: Long, speed: Double): EdlSpeedPoint =
         EdlSpeedPoint(atTicks = atTicks, rate = EdlRational((speed * 1000).roundToLong(), 1000))
 
-    private fun buildEdl(
-        durationTicks: Long,
-        sourceSpanTicks: Long,
-        ramp: EdlSpeedRamp?,
-        width: Int = 320,
-        height: Int = 240,
+    	private fun buildEdl(
+		durationTicks: Long,
+		sourceSpanTicks: Long,
+		ramp: EdlSpeedRamp?,
+		width: Int = 320,
+		height: Int = 240,
+		sourceFile: File = sourceClip,
+		sourceWidth: Int = 320,
+		sourceHeight: Int = 240,
         meanSpeed: Double = if (ramp == null) 1.0 else
             RampSpeedProvider.authoredSourceFractionAt(ramp, durationTicks, 1.0),
     ): Edl {
         val asset = EdlAsset(
             assetId = "asset-ramp",
             kind = EdlAssetKind.VIDEO,
-            name = sourceClip.name,
-            sourceUri = sourceClip.toURI().toString(),
-            codec = null,
-            width = 320,
-            height = 240,
+            			name = sourceFile.name,
+			sourceUri = sourceFile.toURI().toString(),
+			codec = null,
+			width = sourceWidth,
+			height = sourceHeight,
             durationTicks = ticks(3.0),
             rotationDegrees = 0,
             hasAudio = false,
@@ -212,10 +215,13 @@ class ExportSpeedRampInstrumentedTest {
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(file.absolutePath)
-            val frame = retriever.getFrameAtTime(
-                timeUs,
-                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-            ) ?: throw AssertionError("no frame at ${timeUs}us in ${file.name}")
+            			// OPTION_CLOSEST decodes the exact frame at this presentation time.
+			// CLOSEST_SYNC would return the export encoder's nearest keyframe,
+			// which is a whole GOP away and reads as a flat source position.
+			val frame = retriever.getFrameAtTime(
+				timeUs,
+				MediaMetadataRetriever.OPTION_CLOSEST,
+			) ?: throw AssertionError("no frame at ${timeUs}us in ${file.name}")
             val bmp = frame.copy(Bitmap.Config.ARGB_8888, false)
                 ?: throw AssertionError("could not convert frame of ${file.name}")
             val left = bmp.width / 4
@@ -414,23 +420,38 @@ class ExportSpeedRampInstrumentedTest {
 		)
     }
 
-    @Test
-    fun portraitMediaKeepsRampedTiming() {
-        val durationTicks = ticks(1.0)
-        val ramp = EdlSpeedRamp(
-            easing = "linear",
-            points = listOf(speedPoint(0L, 0.5), speedPoint(durationTicks, 0.5)),
-        )
-        val file = export(
-            buildEdl(
-                durationTicks = durationTicks,
-                sourceSpanTicks = ticks(0.5),
-                ramp = ramp,
-                width = 240,
-                height = 320,
-            ),
-            "portrait",
-        )
+    	@Test
+	fun portraitMediaKeepsRampedTiming() {
+		// A genuinely portrait SOURCE (not a landscape clip letterboxed into a
+		// portrait canvas), so the timing claim is about portrait media.
+		val portraitSource = File(context.cacheDir, "ramp_portrait_${System.nanoTime()}.mp4")
+		GradedFrameVideoFactory.create(
+			output = portraitSource,
+			frames = sourceFrames,
+			fps = sourceFps,
+			width = 240,
+			height = 320,
+		)
+		outputs.add(portraitSource)
+
+		val durationTicks = ticks(1.0)
+		val ramp = EdlSpeedRamp(
+			easing = "linear",
+			points = listOf(speedPoint(0L, 0.5), speedPoint(durationTicks, 0.5)),
+		)
+		val file = export(
+			buildEdl(
+				durationTicks = durationTicks,
+				sourceSpanTicks = ticks(0.5),
+				ramp = ramp,
+				width = 240,
+				height = 320,
+				sourceFile = portraitSource,
+				sourceWidth = 240,
+				sourceHeight = 320,
+			),
+			"portrait",
+		)
         assertDuration(file, durationTicks, "portrait")
         assertTimestamps(file, durationTicks, "portrait")
         val retriever = MediaMetadataRetriever()
