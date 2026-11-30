@@ -239,8 +239,24 @@ class ExportSpeedRampInstrumentedTest {
         }
     }
 
-    /** Source frame index encoded by the graded fixture's red channel. */
-    private fun frameIndexFromRed(red: Double): Double = (red - 20.0) / 2.0
+    	/**
+	 * Source position of an exported frame, as a fraction of the clip's span.
+	 *
+	 * The fixture's red channel rises linearly with the source frame index,
+	 * but the exact RGB that survives H.264 encode/decode depends on the
+	 * encoder's colour-range handling, so the reading is calibrated from the
+	 * export itself: red at the first and last sampled output times anchor 0
+	 * and 1. That still measures the curve (where in the source each output
+	 * time lands), which is what a constant-mean fallback would get wrong.
+	 */
+	private fun sourceFractionAt(red: Double, first: Double, last: Double): Double {
+		if (last - first < 20.0) {
+			throw AssertionError(
+				"graded source did not survive the export: red went $first -> $last",
+			)
+		}
+		return ((red - first) / (last - first)).coerceIn(0.0, 1.0)
+	}
 
     private fun videoSampleTimesUs(file: File): List<Long> {
         val extractor = MediaExtractor()
@@ -296,34 +312,38 @@ class ExportSpeedRampInstrumentedTest {
         )
     }
 
-    /**
-     * The decoded source position at each sampled output time must match the
-     * SHARED curve's integral. A constant-mean fallback would be linear and
-     * fail this on any non-flat ramp.
-     */
-    private fun assertCurveFollowed(
-        file: File,
-        ramp: EdlSpeedRamp,
-        durationTicks: Long,
-        label: String,
-    ) {
-        val durationUs = durationTicks * 1_000_000.0 / ticksPerSecond
-        for (step in 1..9) {
-            val u = step / 10.0
-            // Stay clear of the exact frame grid edges.
-            val timeUs = (u * durationUs).roundToLong()
-            val red = meanRedAt(file, timeUs)
-            val decodedIndex = frameIndexFromRed(red)
-            val expectedIndex =
-                RampSpeedProvider.authoredSourceFractionAt(ramp, durationTicks, u) *
-                    (durationTicks.toDouble() / ticksPerSecond) * sourceFps
-            assertTrue(
-                "$label at u=$u decoded source frame ${decodedIndex.roundToInt()} " +
-                    "but the shared curve says ${expectedIndex.roundToInt()}",
-                abs(decodedIndex - expectedIndex) <= 4.0,
-            )
-        }
-    }
+    	/**
+	 * Samples the decoded source position across the whole clip and checks it
+	 * against the SHARED curve's normalised integral. A constant-mean fallback
+	 * is linear in u and fails this on any non-flat ramp.
+	 */
+	private fun assertCurveFollowed(
+		file: File,
+		ramp: EdlSpeedRamp,
+		durationTicks: Long,
+		label: String,
+	): List<Double> {
+		val durationUs = durationTicks * 1_000_000.0 / ticksPerSecond
+		val samples = 15
+		val reds = (0..samples).map { step ->
+			meanRedAt(file, (step.toDouble() / samples * durationUs).roundToLong())
+		}
+		val first = reds.first()
+		val last = reds.last()
+		val totalFraction = RampSpeedProvider.authoredSourceFractionAt(ramp, durationTicks, 1.0)
+		val fractions = reds.map { red -> sourceFractionAt(red, first, last) }
+		for (step in 1 until samples) {
+			val u = step.toDouble() / samples
+			val expected =
+				RampSpeedProvider.authoredSourceFractionAt(ramp, durationTicks, u) / totalFraction
+			assertTrue(
+				"$label at u=$u decoded source position ${(fractions[step] * 100).roundToInt()}% " +
+					"but the shared curve says ${(expected * 100).roundToInt()}%",
+				abs(fractions[step] - expected) <= 0.06,
+			)
+		}
+		return fractions
+	}
 
     @Test
     fun constantSpeedsKeepDurationAndFrameOrder() {
@@ -381,23 +401,17 @@ class ExportSpeedRampInstrumentedTest {
         val file = export(buildEdl(durationTicks, spanTicks, ramp), "valley")
         assertDuration(file, durationTicks, "valley")
         assertTimestamps(file, durationTicks, "valley")
-        assertCurveFollowed(file, ramp, durationTicks, "valley")
+        		val fractions = assertCurveFollowed(file, ramp, durationTicks, "valley")
 
-        // Direct rate evidence: source frames advanced per output second in
-        // the middle third must be well below the first third.
-        fun framesPerSecond(from: Double, to: Double): Double {
-            val a = meanRedAt(file, (from * 2_000_000.0).roundToLong())
-            val b = meanRedAt(file, (to * 2_000_000.0).roundToLong())
-            return ((frameIndexFromRed(b) - frameIndexFromRed(a)) / (to - from))
-        }
-        val early = framesPerSecond(0.05, 0.25)
-        val middle = framesPerSecond(0.4, 0.6)
-        val late = framesPerSecond(0.75, 0.95)
-        assertTrue(
-            "valley middle speed ($middle fps) must be well below the edges " +
-                "($early / $late fps)",
-            middle < 0.6 * minOf(early, late),
-        )
+		// Direct rate evidence in normalised source position: the middle
+		// third must cover far less source than the first third.
+		val early = fractions[15 / 4] - fractions[0]
+		val middle = fractions[15 * 3 / 4] - fractions[15 / 2]
+		val late = fractions[15] - fractions[15 * 3 / 4]
+		assertTrue(
+			"valley middle must consume less source ($middle) than the edges ($early / $late)",
+			middle < 0.5 * minOf(early, late),
+		)
     }
 
     @Test
