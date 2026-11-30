@@ -27,7 +27,7 @@ import {
 	sliceRetimeRamp,
 	splitRetimeAtClipTime,
 } from "@/retime";
-import type { RetimeConfig, SceneTracks, VideoElement } from "@/timeline";
+import type { RetimeConfig, SceneTracks } from "@/timeline";
 import { applyElementUpdate } from "@/timeline/update-pipeline";
 import { ZERO_MEDIA_TIME, mediaTime } from "@/wasm";
 
@@ -419,11 +419,14 @@ describe("speed ramp — engine integration", () => {
 	});
 
 	test("a saved/restored retime round-trips losslessly", () => {
-		const saved = JSON.parse(JSON.stringify({ retime: linearRamp })) as {
-			retime: RetimeConfig;
-		};
-		const normalized = normalizeRetimeConfig({ retime: saved.retime });
-		expect(normalized).toEqual(linearRamp);
+		// What a project save writes (JSON) must read back to the same config.
+		const serialized: unknown = JSON.parse(
+			JSON.stringify({ retime: linearRamp }),
+		);
+		expect(serialized).toEqual({ retime: linearRamp });
+		// And normalisation is idempotent on that value, which is what the
+		// load path runs.
+		expect(normalizeRetimeConfig({ retime: linearRamp })).toEqual(linearRamp);
 	});
 
 	test("presets build real ramps in the shared model", () => {
@@ -438,7 +441,10 @@ describe("speed ramp — engine integration", () => {
 describe("speed ramp — EDL bridge", () => {
 	function buildRampedEdl() {
 		const scene = buildFixtureScene();
-		const element = scene.tracks.main.elements[0] as VideoElement;
+		const element = scene.tracks.main.elements.find(
+			(candidate) => candidate.type === "video",
+		);
+		if (!element) throw new Error("fixture has no video element");
 		element.retime = linearRamp;
 		return buildEdl({
 			project: buildFixtureProject(),
@@ -471,12 +477,9 @@ describe("speed ramp — EDL bridge", () => {
 	test("a ramped EDL passes validateEdl and the JSON schema", () => {
 		const edl = buildRampedEdl();
 		expect(validateEdl({ edl }).errors).toEqual([]);
-		expect(
-			validateAgainstSchema({
-				value: edl as unknown,
-				schema: edlSchema as unknown as Record<string, unknown>,
-			}),
-		).toEqual([]);
+		// `validateAgainstSchema` walks `unknown` (see json-schema.ts), so the
+		// built EDL and the imported schema go in with no casts at all.
+		expect(validateAgainstSchema({ value: edl, schema: edlSchema })).toEqual([]);
 	});
 
 	test("rejects a ramp whose declared span disagrees with the curve", () => {
