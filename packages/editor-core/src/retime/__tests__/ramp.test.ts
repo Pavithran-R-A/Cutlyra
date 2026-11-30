@@ -27,7 +27,7 @@ import {
 	sliceRetimeRamp,
 	splitRetimeAtClipTime,
 } from "@/retime";
-import type { RetimeConfig, SceneTracks } from "@/timeline";
+import type { RetimeConfig, SceneTracks, VideoElement } from "@/timeline";
 import { applyElementUpdate } from "@/timeline/update-pipeline";
 import { ZERO_MEDIA_TIME, mediaTime } from "@/wasm";
 
