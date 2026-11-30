@@ -152,6 +152,28 @@ data class EdlMask(
     val params: Map<String, Any?>,
 )
 
+/**
+ * One authored speed point (`EdlSpeedPoint` in
+ * `packages/editor-core/src/edl/types.ts`). `atTicks` is an offset into the
+ * clip's own timeline span; `rate` is source ticks per timeline tick.
+ */
+data class EdlSpeedPoint(
+    val atTicks: Long,
+    val rate: EdlRational,
+)
+
+/**
+ * Multi-point speed ramp, additive to EDL v1. When present it is NORMATIVE for
+ * frame timing and `EdlClip.speed` carries the ramp's mean rate for duration
+ * bookkeeping only. `easing` is "linear" or "smooth" (cubic smoothstep).
+ * `RampSpeedProvider` reproduces the shared engine's integral from these
+ * points, and every ramped clip is pitch-changing in export as in preview.
+ */
+data class EdlSpeedRamp(
+    val easing: String,
+    val points: List<EdlSpeedPoint>,
+)
+
 data class EdlClip(
     val clipId: String,
     val kind: String,
@@ -174,6 +196,8 @@ data class EdlClip(
     val crop: EdlCrop = EdlCrop(),
     /** Optional fade envelope; `null` means no fade (additive v1 field). */
     val audioFade: EdlAudioFade? = null,
+    /** Optional multi-point speed ramp; `null` is a constant-rate clip. */
+    val speedRamp: EdlSpeedRamp? = null,
     val effects: List<EdlEffect>,
     val hasMasks: Boolean,
     /** Parsed mask data; `hasMasks` is the cheap presence flag kept for

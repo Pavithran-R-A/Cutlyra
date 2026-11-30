@@ -142,6 +142,7 @@ object EdlParser {
         val transformObj = o.getJSONObject("transform")
         val masks = o.optJSONArray("masks")
         val animations = o.optJSONArray("animations")
+        val durationTicks = o.getLong("durationTicks")
         return EdlClip(
             clipId = o.getString("clipId"),
             kind = o.getString("kind"),
@@ -179,12 +180,67 @@ object EdlParser {
                     outTicks = fade.getLong("outTicks"),
                 )
             },
+            speedRamp = o.optJSONObject("speedRamp")?.let { ramp ->
+                parseSpeedRamp(ramp, durationTicks)
+            },
             effects = (o.optJSONArray("effects") ?: JSONArray()).map(::parseEffect),
             hasMasks = masks != null && masks.length() > 0,
             masks = (masks ?: JSONArray()).map(::parseMask),
             animations = (animations ?: JSONArray()).map(::parseAnimationChannel),
             params = jsonObjectToMap(o.optJSONObject("params") ?: JSONObject()),
         )
+    }
+
+    /**
+     * A ramp is validated against the polish rules the TS engine enforces
+     * before it is ever accepted: 2..32 points, strictly increasing, covering
+     * `0..durationTicks` exactly, in-range rates, known easing. A malformed
+     * ramp is a parse error (the export refuses), never a silent constant
+     * fallback.
+     */
+    private fun parseSpeedRamp(o: JSONObject, durationTicks: Long): EdlSpeedRamp {
+        val easing = o.optString("easing", "linear")
+        if (easing != "linear" && easing != "smooth") {
+            throw EdlParseException("unknown speed-ramp easing '$easing'")
+        }
+        val array = o.optJSONArray("points")
+            ?: throw EdlParseException("speedRamp is missing points")
+        if (array.length() < 2 || array.length() > 32) {
+            throw EdlParseException(
+                "speedRamp must have 2..32 points, got ${array.length()}",
+            )
+        }
+        var previousAt = -1L
+        val points = (0 until array.length()).map { index ->
+            val point = array.getJSONObject(index)
+            val atTicks = point.getLong("atTicks")
+            if (atTicks <= previousAt) {
+                throw EdlParseException(
+                    "speedRamp points must be strictly increasing: $atTicks after $previousAt",
+                )
+            }
+            if (atTicks < 0 || atTicks > durationTicks) {
+                throw EdlParseException(
+                    "speedRamp point $atTicks is outside the clip (0..$durationTicks)",
+                )
+            }
+            previousAt = atTicks
+            val rate = parseRational(point.getJSONObject("rate"))
+            val value = rate.toDouble()
+            if (!value.isFinite() || value < 0.01 || value > 5.0) {
+                throw EdlParseException("speedRamp rate $value is outside 0.01..5.0")
+            }
+            EdlSpeedPoint(atTicks = atTicks, rate = rate)
+        }
+        if (points.first().atTicks != 0L) {
+            throw EdlParseException("speedRamp must start at atTicks 0")
+        }
+        if (points.last().atTicks != durationTicks) {
+            throw EdlParseException(
+                "speedRamp must end at durationTicks ($durationTicks), got ${points.last().atTicks}",
+            )
+        }
+        return EdlSpeedRamp(easing = easing, points = points)
     }
 
     private fun parseMask(o: JSONObject): EdlMask = EdlMask(
