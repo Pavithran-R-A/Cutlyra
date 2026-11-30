@@ -326,7 +326,7 @@ class ExportSpeedRampInstrumentedTest {
     }
 
     @Test
-    fun `constant speeds export the right duration and frame order`() {
+    fun constantSpeedsKeepDurationAndFrameOrder() {
         // 0.5x, 1x, 2x, 4x — every one a two-point flat ramp so the SAME path
         // native export uses for curves is exercised, not the legacy one.
         for ((speed, seconds) in listOf(0.5 to 1.0, 1.0 to 1.0, 2.0 to 1.0, 4.0 to 0.5)) {
@@ -349,7 +349,7 @@ class ExportSpeedRampInstrumentedTest {
     }
 
     @Test
-    fun `a two-point ramp follows the integrated curve`() {
+    fun twoPointRampFollowsTheIntegratedCurve() {
         val durationTicks = ticks(2.0)
         val ramp = EdlSpeedRamp(
             easing = "linear",
@@ -365,7 +365,7 @@ class ExportSpeedRampInstrumentedTest {
     }
 
     @Test
-    fun `a smooth valley really plays slowly in the middle`() {
+    fun smoothValleyPlaysSlowlyInTheMiddle() {
         val durationTicks = ticks(2.0)
         val ramp = EdlSpeedRamp(
             easing = "smooth",
@@ -401,7 +401,7 @@ class ExportSpeedRampInstrumentedTest {
     }
 
     @Test
-    fun `portrait media keeps the same ramped timing`() {
+    fun portraitMediaKeepsRampedTiming() {
         val durationTicks = ticks(1.0)
         val ramp = EdlSpeedRamp(
             easing = "linear",
