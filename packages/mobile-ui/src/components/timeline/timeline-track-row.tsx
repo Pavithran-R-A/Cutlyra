@@ -47,6 +47,7 @@ export function TimelineTrackRow({
 	viewEndSec,
 	durationSec,
 	selectedClipId,
+	selectedClipIds,
 	onSelectClip,
 	trimPreview,
 	onTrimPreview,
@@ -69,6 +70,10 @@ export function TimelineTrackRow({
 	viewEndSec: number;
 	durationSec: number;
 	selectedClipId: string | null;
+	/** Multi-select highlight set. When present every clip in it draws the
+	 *  selection border; `selectedClipId` stays the PRIMARY clip that keeps the
+	 *  trim handles. */
+	selectedClipIds?: readonly string[];
 	onSelectClip: (params: { clipId: string }) => void;
 	trimPreview: TrimPreview | null;
 	onTrimPreview: (params: {
@@ -224,6 +229,7 @@ export function TimelineTrackRow({
 						viewStartSec={viewStartSec}
 						viewEndSec={viewEndSec}
 						isSelected={clip.id === selectedClipId}
+						isInSelection={selectedClipIds?.includes(clip.id) ?? false}
 						onSelect={onSelectClip}
 						onTrimPreview={onTrimPreview}
 						onTrimCommit={onTrimCommit}
