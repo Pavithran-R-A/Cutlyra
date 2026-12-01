@@ -180,11 +180,29 @@ object KeyframeEvaluator {
 
     fun hasOpacityAnimation(clip: EdlClip): Boolean = visualChannels(clip).containsKey("opacity")
 
-    /** Keyed paths this exporter cannot honour (volume, colours, effect
-     *  params...) — `EdlToComposition` refuses rather than silently drops. */
+    /**
+     * The one AUDIO path native export can evaluate: per-frame clip gain.
+     * `ClipGainAudioProcessor` applies it through [VolumeAutomation], the same
+     * `resolveEffectiveAudioGain` math the preview runs.
+     */
+    val AUDIO_PROPERTY_PATHS: Set<String> = setOf("volume")
+
+    /** The clip's keyframed volume channel, or `null` for a constant level. */
+    fun volumeChannel(clip: EdlClip): EdlAnimationChannel? =
+        clip.animations.firstOrNull {
+            it.propertyPath in AUDIO_PROPERTY_PATHS && it.componentKey == null && it.keyframes.isNotEmpty()
+        }
+
+    /** Keyed paths this exporter cannot honour (colours, effect params...) —
+     *  `EdlToComposition` refuses rather than silently drops. */
     fun unsupportedAnimationPaths(clip: EdlClip): List<String> =
         clip.animations
-            .filter { it.keyframes.isNotEmpty() && (it.propertyPath !in VISUAL_PROPERTY_PATHS || it.componentKey != null) }
+            .filter {
+                it.keyframes.isNotEmpty() && it.componentKey != null ||
+                    it.keyframes.isNotEmpty() &&
+                    it.propertyPath !in VISUAL_PROPERTY_PATHS &&
+                    it.propertyPath !in AUDIO_PROPERTY_PATHS
+            }
             .map { if (it.componentKey != null) "${it.propertyPath}.${it.componentKey}" else it.propertyPath }
             .distinct()
 

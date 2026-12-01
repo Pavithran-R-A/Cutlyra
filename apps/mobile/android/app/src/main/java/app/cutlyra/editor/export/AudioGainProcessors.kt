@@ -3,6 +3,7 @@ package app.cutlyra.editor.export
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
+import app.cutlyra.editor.edl.EdlAnimationChannel
 import app.cutlyra.editor.edl.EdlAudioFade
 import app.cutlyra.editor.edl.EdlRational
 import java.nio.ByteBuffer
@@ -82,9 +83,16 @@ internal class ClipGainAudioProcessor(
     private val speed: EdlRational = EdlRational(1, 1),
     /** Source ticks this item decodes; the fade-out is measured from its end. */
     private val sourceDurationTicks: Long = 0L,
+    /** Keyframed volume channel (`animations` path "volume"), or `null` for a
+     *  constant level. The preview has honoured these since the animation
+     *  layer landed; native export used to refuse the whole clip instead. */
+    private val volumeChannel: EdlAnimationChannel? = null,
 ) : Int16AudioProcessor() {
+    private val baseVolumeDb: Double = volumeDb
     private val linearGain: Float = 10.0.pow(volumeDb / 20.0).toFloat()
     private var limiter: LookaheadLimiter? = null
+    /** Non-null when this clip's level is keyframed. */
+    private var automation: VolumeAutomation? = null
 
     /** Interleaved channels in the incoming PCM; the envelope is per FRAME. */
     private var channels: Int = 1
@@ -96,15 +104,24 @@ internal class ClipGainAudioProcessor(
         audioFade != null && (audioFade.inTicks > 0L || audioFade.outTicks > 0L)
 
     override fun isActive(): Boolean =
-        super.isActive() && (hasFade || kotlin.math.abs(linearGain - 1f) > 1e-4f)
+        super.isActive() &&
+            (hasFade || volumeChannel != null || kotlin.math.abs(linearGain - 1f) > 1e-4f)
 
     override fun onConfigure(
         inputAudioFormat: AudioProcessor.AudioFormat,
     ): AudioProcessor.AudioFormat {
         val format = super.onConfigure(inputAudioFormat)
-        limiter = LookaheadLimiter(sampleRate = format.sampleRate)
-        channels = format.channelCount.coerceAtLeast(1)
-        framesProcessed = 0L
+        		limiter = LookaheadLimiter(sampleRate = format.sampleRate)
+		channels = format.channelCount.coerceAtLeast(1)
+		framesProcessed = 0L
+		automation = volumeChannel?.let {
+			VolumeAutomation(
+				channel = it,
+				baseVolumeDb = baseVolumeDb,
+				ticksPerSecond = ticksPerSecond,
+				sampleRate = format.sampleRate,
+			)
+		}
         val fade = audioFade
         windows = if (hasFade && fade != null) {
             AudioFadeMath.windowsFor(
@@ -128,27 +145,36 @@ internal class ClipGainAudioProcessor(
         framesProcessed = 0L
     }
 
-    override fun transform(samples: FloatArray, count: Int) {
-        val fade = windows
-        if (fade == null) {
-            for (i in 0 until count) samples[i] *= linearGain
-        } else {
-            val frameCount = count / channels
-            for (frame in 0 until frameCount) {
-                val envelope = AudioFadeMath.gainAt(
-                    frameIndex = framesProcessed + frame,
-                    frameCount = fade.totalFrames,
-                    fadeInFrames = fade.fadeInFrames,
-                    fadeOutFrames = fade.fadeOutFrames,
-                )
-                val gain = linearGain * envelope
-                val base = frame * channels
-                for (channel in 0 until channels) {
-                    samples[base + channel] *= gain
-                }
-            }
-            framesProcessed += frameCount
-        }
+    	override fun transform(samples: FloatArray, count: Int) {
+		val fade = windows
+		val auto = automation
+		if (fade == null && auto == null) {
+			for (i in 0 until count) samples[i] *= linearGain
+		} else {
+			val frameCount = count / channels
+			for (frame in 0 until frameCount) {
+				val frameIndex = framesProcessed + frame
+				// Keyframed level replaces the constant when present; the fade
+				// envelope multiplies on top of either, exactly like preview.
+				val level = if (auto != null) auto.gainAtFrame(frameIndex) else linearGain
+				val envelope = if (fade != null) {
+					AudioFadeMath.gainAt(
+						frameIndex = frameIndex,
+						frameCount = fade.totalFrames,
+						fadeInFrames = fade.fadeInFrames,
+						fadeOutFrames = fade.fadeOutFrames,
+					)
+				} else {
+					1f
+				}
+				val gain = level * envelope
+				val base = frame * channels
+				for (channel in 0 until channels) {
+					samples[base + channel] *= gain
+				}
+			}
+			framesProcessed += frameCount
+		}
         // Limited here too, not just at the mix: this processor's own output
         // goes back out as int16, so a boosted clip would be clamped at THIS
         // boundary before the mixer ever saw it.

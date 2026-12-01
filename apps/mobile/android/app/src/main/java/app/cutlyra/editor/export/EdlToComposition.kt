@@ -937,7 +937,7 @@ object EdlToComposition {
         if (unsupportedKeyframes.isNotEmpty()) {
             throw ExportUnsupportedException(
                 "clip ${clip.clipId} has keyframes on ${unsupportedKeyframes.joinToString()}; native export " +
-                    "supports keyframes on transform.* and opacity only (round 47)",
+                    "supports keyframes on transform.*, opacity and volume only",
             )
         }
         // GitHub #48 / PAV-142: effects are MAPPED, not refused. This used
@@ -1118,8 +1118,16 @@ object EdlToComposition {
             // with hasAudio=false (see audibleClips above). Keep this guard so
             // any future regression fails with a Cutlyra diagnostic instead
             // of Media3's IllegalStateException.
+                            throw ExportUnsupportedException(
+                    "clip ${clip.clipId} (${asset.name}) has no audio stream and cannot be used in an audio-only export sequence",
+                )
+            }
+        // Keyframed volume on a clip whose audio is dropped would be a silent
+        // drop: the file would be the constant-level version of the same clip.
+        // Refuse it by name instead (the preview still honours it).
+        if (effectiveRemoveAudio && KeyframeEvaluator.volumeChannel(clip) != null) {
             throw ExportUnsupportedException(
-                "clip ${clip.clipId} (${asset.name}) has no audio stream and cannot be used in an audio-only export sequence",
+                "clip ${clip.clipId} (${asset.name}) has keyframed volume but no audio in this export",
             )
         }
 
@@ -1140,6 +1148,7 @@ object EdlToComposition {
                                 ticksPerSecond = ticksPerSecond,
                                 speed = clip.speed,
                                 sourceDurationTicks = clip.sourceEndTicks - clip.sourceStartTicks,
+                                volumeChannel = KeyframeEvaluator.volumeChannel(clip),
                             ),
                         )
                     },
