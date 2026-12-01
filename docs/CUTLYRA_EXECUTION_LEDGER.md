@@ -416,3 +416,38 @@ All seven CI checks green (API-35 16m5s, R8 17m8s).
   here touches export.
 - **Phase C status** — snapping, ripple/gap removal (`cutDeadSpace`, magnetic
   delete), blend modes, keyframe graph and multi-selection are all in.
+
+## Mission V3 — Phase D first increment (keyframed clip volume export)
+
+Branch `feat/volume-keyframe-export`, squash `335ded6` on `main` (PR #122).
+All seven CI checks green (API-35 16m28s, R8 12m39s).
+
+- **The gap** — `resolveEffectiveAudioGain` in the shared engine interpolates
+  the `volume` animation channel, so the preview already played keyframed
+  levels, but `EdlToComposition` refused every clip whose EDL carried keyframes
+  outside `transform.*`/`opacity`. Such a project could not be exported at all.
+- **`VolumeAutomation`** (new, pure Kotlin, no Android types) — dB at audio
+  frame N of the clip's SOURCE audio through the shared `KeyframeEvaluator`,
+  then `10^(dB/20)`. Same hold/linear/bezier semantics and edge-hold rule as the
+  preview; source frames are the right clock because a keyframe is clip-local
+  and the processor sees only the decoded source stream.
+- **Gain stage** — `ClipGainAudioProcessor` multiplies the per-frame level by
+  the existing fade envelope inside the look-ahead limiter, so a keyframed boost
+  cannot clip at the processor boundary. Constant-level clips keep the exact
+  old one-multiply path.
+- **Supported paths made explicit** — `KeyframeEvaluator.AUDIO_PROPERTY_PATHS =
+  {"volume"}` plus `volumeChannel(clip)`; every other non-visual path is still
+  refused by name with the clip id.
+- **No silent drop** — a clip whose audio is removed from the export (muted or
+  no audio stream) still refuses when it carries volume keyframes, rather than
+  exporting the constant-level version of the same clip.
+- **Tests** — `VolumeAutomationTest` 5/5 on the JVM: constant channel,
+  frame-by-frame linear ramp unity→−60 dB with monotone checks, edge hold
+  instead of extrapolation, boost→cut crossing unity at the midpoint, authored
+  span. `KeyframeEvaluatorTest` and `AudioFadeMathTest` still pass.
+- **Not verified** — no decoded-AAC measurement of a keyframed ramp; the unit
+  tests pin gain math, not an exported file. A decoded-audio instrumentation
+  test is the follow-up.
+- **Not done** — the mobile UI still has no volume-keyframe authoring (the clip
+  diamond keys the transform/opacity group); this makes imported and
+  desktop-authored volume animation export correctly.
