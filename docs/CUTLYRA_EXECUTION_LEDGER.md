@@ -382,3 +382,37 @@ merged B tip because #119 predated the squash merge.
   retime/edl/timeline suites 128 pass; ESLint error count unchanged at 130.
 - **Not verified** — no new physical multi-touch capture of curve-point drags;
   gesture code is covered by unit tests and review only.
+
+- **Merged**: PR #120, squash `784a60f` on `main`. PR #118 (native) landed as
+  `b94e01b`; PR #115 (engine) as `7827d77`. #116/#117/#119 were closed as
+  superseded rather than force-pushed, per AGENTS.md.
+
+## Mission V3 — Phase C close-out (batch selection)
+
+Branch `feat/timeline-multi-select`, squash `a914b77` on `main` (PR #121).
+All seven CI checks green (API-35 16m5s, R8 17m8s).
+
+- **What was missing** — the engine already held an ordered `ElementRef[]`
+  selection and `deleteSelected`/`duplicateSelected` already took an array, but
+  the strip could only ever hold one clip, so batch verbs were unreachable.
+- **Multi-select mode** — the contextual row gains a **Select** verb. While
+  armed, a timeline tap adds a clip to the selection or removes it; the
+  contextual row becomes **Duplicate N clips / Delete N clips / Done** with the
+  count in the label and Delete disabled at zero.
+- **Highlight vs primary** — `TimelineClip` draws the selection border for
+  every selected clip (`isInSelection`) while trim handles and move-drag stay
+  gated on the primary (`isSelected`), so a multi-clip selection can never look
+  like it will batch-trim.
+- **One undo step** — batch delete reuses the existing magnetic
+  `TracksSnapshotCommand` path (removal + main-track re-butt in one command);
+  batch duplicate reuses `DuplicateElementsCommand`.
+- **Membership rules** — `packages/mobile-ui/src/timeline/multi-select.ts`
+  (pure): identity is track AND element id, order is preserved, the input array
+  is never mutated, and a repeat tap can empty the selection.
+- **Tests** — 8 new unit tests (`multi-select.test.ts`); `bun test
+  packages/mobile-ui` 201 pass / 0 fail (was 193); `check-types` clean; ESLint
+  error count unchanged at 130.
+- **Not verified** — no on-device physical-gesture run of this round; nothing
+  here touches export.
+- **Phase C status** — snapping, ripple/gap removal (`cutDeadSpace`, magnetic
+  delete), blend modes, keyframe graph and multi-selection are all in.
