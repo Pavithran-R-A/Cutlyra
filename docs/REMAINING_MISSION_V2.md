@@ -60,6 +60,13 @@ Implement volume envelopes, ducking, reversed audio, waveform accuracy, EQ and p
 offline noise reduction. Preserve voiceover privacy and existing limiter behaviour.
 Verify decoded AAC samples.
 
+**Volume envelopes: export side DONE (`335ded6`, PR #122).** Keyframed clip volume was
+honoured by preview but refused by the Android exporter; the gain stage now evaluates the
+`volume` channel per source frame through the shared evaluator and applies it inside the
+limiter, still refusing rather than silently dropping when a clip's audio is removed.
+**Outstanding in D:** mobile UI authoring of volume keys, ducking, reversed audio, waveform
+accuracy, EQ, offline noise reduction, and decoded-AAC measurement of a keyframed ramp.
+
 ## E. Creator tools
 Verify all 12 templates, Emoji/Flags/Shapes, animated stickers and GIFs through actual
 Android UI-to-export journeys. Improve template previews and asset variety. Investigate
