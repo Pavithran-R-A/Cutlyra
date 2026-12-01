@@ -42,9 +42,14 @@ Wipe, dip-to-black/white and blur transitions are DONE (PR #113). Frame stepping
   **Limitations:** a single-clip portrait EDL still exports a 320x240 landscape
   container (pre-existing exporter geometry, asserted for timing only); ramped audio
   pitch matching was not measured on decoded MP4 audio tracks.
-- **PR C — curve editor: OPEN (PR #120).** Normal/Curve modes, draggable points,
-  easing, live duration/scrubbing, reset and undo/redo, with
+- **PR C — curve editor: MERGED (`784a60f`, PR #120).** Normal/Curve modes,
+  draggable points, easing, live duration/scrubbing, reset and undo/redo, with
   `SPEED_RAMP_UI_ENABLED` now `true` because PR B is green.
+- **Batch selection: MERGED (`a914b77`, PR #121).** A **Select** verb arms
+  multi-select; taps add/remove clips, every selected clip is highlighted, and
+  the contextual row becomes Duplicate/Delete/Done with the count. Batch delete
+  is one magnetic undo step. That closes Phase C's last named gap — snapping,
+  ripple/gap removal, blend modes and the keyframe graph were already in.
 
 Snapping, ripple/gap removal, multi-selection, blend modes, keyframe improvements and
 additional native effects remain. Inspect existing implementations first. Require
