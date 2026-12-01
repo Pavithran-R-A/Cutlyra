@@ -35,6 +35,7 @@ import { getClipKeyframeEasing } from "../../editor/keyframes";
 import {
 	useLiveEditor,
 	useSelectedElement,
+	useSelectedElementRefs,
 	useCurrentTimeSeconds,
 	useIsPlaying,
 	useProjectDurationSeconds,
@@ -46,6 +47,7 @@ import {
 	splitAtPlayhead,
 	deleteSelected,
 	duplicateSelected,
+	toggleElementSelection,
 	setRetime,
 	setRetimeConfig,
 	rotateVisualElement,
@@ -89,7 +91,17 @@ import {
 	type DeadSpaceCutOutcome,
 } from "../../editor/actions";
 import { SPEED_RAMP_UI_ENABLED } from "../../editor/feature-flags";
-import { Scissors, ScissorsLineDashed, Trash2, CopyPlus, SlidersHorizontal, Spline, Type } from "lucide-react";
+import {
+	Scissors,
+	ScissorsLineDashed,
+	Trash2,
+	CopyPlus,
+	SlidersHorizontal,
+	Spline,
+	Type,
+	ListChecks,
+	Check,
+} from "lucide-react";
 import { PanelSheet } from "../panel-sheet";
 import { SheetHeader } from "../sheet-header";
 import { ProgressOverlay } from "../progress-overlay";
@@ -172,6 +184,15 @@ const EDIT_TEXT_ITEM: ToolbarItemDef = { id: "edit-text", label: "Edit text", ic
  *  the contextual row once the selected clip has a keyframe. */
 const GRAPH_ITEM: ToolbarItemDef = { id: "graph", label: "Graph", icon: Spline };
 
+/** Phase C: batch editing. Arms multi-select — subsequent timeline taps add to
+ *  or subtract from the selection instead of replacing it, and the contextual
+ *  row becomes the batch bar (Duplicate / Delete / Done). */
+const MULTI_SELECT_ITEM: ToolbarItemDef = {
+	id: "multi-select",
+	label: "Select",
+	icon: ListChecks,
+};
+
 /** The contextual row for a selection: type-specific lead verb, the direct
  *  verbs, then situational extras, with the sheet-opening "Edit" last. */
 function buildContextualItems({
@@ -182,12 +203,25 @@ function buildContextualItems({
 	hasKeyframes: boolean;
 }): ToolbarItemDef[] {
 	const lead = element.type === "text" || element.type === "caption" ? [EDIT_TEXT_ITEM] : [];
-	const extras: ToolbarItemDef[] = [];
+	const extras: ToolbarItemDef[] = [MULTI_SELECT_ITEM];
 	if (AUDIBLE_ELEMENT_TYPES.has(element.type)) extras.push(CUT_GAPS_ITEM);
 	if (hasKeyframes) extras.push(GRAPH_ITEM);
 	// Before "Edit": the direct verbs stay together and the sheet-opener
 	// stays last.
 	return [...lead, ...CONTEXTUAL_ITEMS.slice(0, -1), ...extras, ...CONTEXTUAL_ITEMS.slice(-1)];
+}
+
+/** The batch bar: what a multi-clip selection can do in one undoable step.
+ *  Labels carry the count so the blast radius is never ambiguous, Delete is
+ *  disabled at zero (the selection can be toggled empty), and Done exits the
+ *  mode while keeping the selection. */
+function buildBatchItems({ count }: { count: number }): ToolbarItemDef[] {
+	const suffix = count === 1 ? "1 clip" : `${count} clips`;
+	return [
+		{ id: "duplicate", label: `Duplicate ${suffix}`, icon: CopyPlus, disabled: count === 0 },
+		{ id: "delete", label: `Delete ${suffix}`, icon: Trash2, disabled: count === 0 },
+		{ id: "done", label: "Done", icon: Check },
+	];
 }
 
 function formatKeyframeTime(time: MediaTime): string {
@@ -332,6 +366,10 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 	 *  "rendered more hooks than during the previous render" (error #310) the
 	 *  moment the editor finishes loading. */
 	const [chromaPickArmed, setChromaPickArmed] = useState(false);
+	/** Multi-select mode (Phase C: batch delete/duplicate). While armed, a
+	 *  timeline tap ADDS/REMOVES the clip instead of replacing the selection;
+	 *  the batch bar takes over the contextual row. */
+	const [multiSelectMode, setMultiSelectMode] = useState(false);
 
 	const runCutDeadSpace = ({ ref }: { ref: ElementRef }) => {
 		if (deadSpaceProgress) return; // one analysis at a time
@@ -540,6 +578,8 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 	}, []);
 
 	const [selectedRef, selectedElement] = useSelectedElement();
+	/** Every selected clip, in authored order — what the batch bar acts on. */
+	const selectedRefs = useSelectedElementRefs();
 	/** The selected clip's freeze hold, when it IS a frozen still. */
 	const selectedFreeze = selectedRef
 		? freezeFrameStateFor({ editor, ref: selectedRef })
@@ -666,11 +706,22 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 					<TimelineView
 						project={timelineProject}
 						onTimeChange={({ timeSec }) => seekToSeconds({ editor, seconds: timeSec })}
-						onSelectClip={({ clipId, trackId }) =>
-							selectElement({ editor, ref: { trackId, elementId: clipId } })
+						onSelectClip={({ clipId, trackId }) => {
+							const ref = { trackId, elementId: clipId };
+							if (multiSelectMode) {
+								toggleElementSelection({ editor, ref });
+								return;
+							}
+							selectElement({ editor, ref });
+						}}
+						selectedClipId={multiSelectMode ? null : (selectedRef?.elementId ?? null)}
+						selectedClipIds={
+							multiSelectMode ? selectedRefs.map((ref) => ref.elementId) : undefined
 						}
-						selectedClipId={selectedRef?.elementId ?? null}
-						onClearSelection={() => selectElement({ editor, ref: null })}
+						onClearSelection={() => {
+							setMultiSelectMode(false);
+							selectElement({ editor, ref: null });
+						}}
 						onTrimClip={({ clipId, trackId, edge, boundarySec }) =>
 							commitElementTrim({ editor, trackId, elementId: clipId, edge, boundarySec })
 						}
@@ -754,7 +805,26 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 				<ProgressOverlay percent={deadSpaceProgress.percent} label="Listening for dead space…" />
 			)}
 
-			{selectedRef && selectedElement && (
+			{multiSelectMode ? (
+				<SubToolbar
+					items={buildBatchItems({ count: selectedRefs.length })}
+					activeId={null}
+					onSelect={(id) => {
+						if (id === "duplicate") {
+							duplicateSelected({ editor, refs: selectedRefs });
+							return;
+						}
+						if (id === "delete") {
+							deleteSelected({ editor, refs: selectedRefs });
+							setMultiSelectMode(false);
+							return;
+						}
+						setMultiSelectMode(false);
+					}}
+				/>
+			) : (
+				selectedRef &&
+				selectedElement && (
 				<SubToolbar
 					items={buildContextualItems({
 						element: selectedElement,
@@ -762,6 +832,11 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 					})}
 					activeId={activeSheet}
 					onSelect={(id) => {
+						if (id === "multi-select") {
+							setActiveSheet(null);
+							setMultiSelectMode(true);
+							return;
+						}
 						if (id === "edit-text") {
 							setActiveSheet(selectedElement.type === "caption" ? "captions" : "text");
 							return;
@@ -787,9 +862,10 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 							runCutDeadSpace({ ref: selectedRef });
 							return;
 						}
-						setActiveSheet(id as SheetId);
-					}}
-				/>
+													setActiveSheet(id as SheetId);
+						}}
+					/>
+				)
 			)}
 
 			<BottomToolbar
@@ -797,6 +873,9 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 				activeId={activeSheet}
 				onSelect={(id) => {
 					setChromaPickArmed(false);
+					// Leaving multi-select makes the clip a sheet acts on explicit:
+					// the strip falls back to the primary clip's lone highlight.
+					setMultiSelectMode(false);
 					setActiveSheet(id as SheetId);
 				}}
 			/>

@@ -33,6 +33,11 @@ interface TimelineClipProps {
 	viewStartSec: number;
 	viewEndSec: number;
 	isSelected: boolean;
+	/** Part of a multi-clip selection but NOT the primary clip: still draws the
+	 *  selection border (the user must see every clip they are about to act
+	 *  on) while the primary-only affordances — trim handles, move-drag — stay
+	 *  on `isSelected`. */
+	isInSelection?: boolean;
 	onSelect: (params: { clipId: string }) => void;
 	onTrimPreview: (params: {
 		clipId: string;
@@ -82,6 +87,7 @@ export function TimelineClip({
 	viewStartSec,
 	viewEndSec,
 	isSelected,
+	isInSelection,
 	onSelect,
 	onTrimPreview,
 	onTrimCommit,
@@ -378,10 +384,11 @@ export function TimelineClip({
 	);
 
 	const durationLabel = formatClipDuration({ durationSec: effectiveDurationSec });
+	const highlighted = isSelected || Boolean(isInSelection);
 
 	return (
 		<div
-			className={`cc-timeline__clip cc-timeline__clip--${clip.kind}${isSelected ? " cc-timeline__clip--selected" : ""}`}
+			className={`cc-timeline__clip cc-timeline__clip--${clip.kind}${highlighted ? " cc-timeline__clip--selected" : ""}`}
 			style={{ left: leftPx, width: widthPx }}
 			onPointerDown={handleClipPointerDown}
 			onPointerMove={handleClipPointerMove}
@@ -389,8 +396,8 @@ export function TimelineClip({
 			onPointerCancel={handleClipPointerEnd}
 			role="button"
 			tabIndex={0}
-			aria-label={`${clip.name}, ${durationLabel}${isSelected ? ", selected" : ""}`}
-			aria-pressed={isSelected}
+			aria-label={`${clip.name}, ${durationLabel}${highlighted ? ", selected" : ""}`}
+			aria-pressed={highlighted}
 		>
 			{(clip.kind === "video" || clip.kind === "image") && (
 				<ClipFilmstrip

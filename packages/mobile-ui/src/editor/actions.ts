@@ -24,6 +24,7 @@ import type {
 	TemplateTextOverrides,
 } from "@cutlyra/editor-core/templates";
 import { applyTemplateToNewProject } from "@cutlyra/editor-core/templates";
+import { toggleRefInSelection } from "../timeline/multi-select";
 import {
 	DuplicateElementsCommand,
 	SplitElementsCommand,
@@ -301,6 +302,24 @@ export function getElement({
 
 export function selectElement({ editor, ref }: { editor: EditorCore; ref: ElementRef | null }): void {
 	editor.selection.setSelectedElements({ elements: ref ? [ref] : [] });
+}
+
+/**
+ * Multi-select tap: adds the clip to the current element selection, or takes
+ * it out when it is already in it. The engine already holds an ordered
+ * `ElementRef[]`, so batch Delete/Duplicate work with no new command; this is
+ * only the membership rule (see `timeline/multi-select.ts`).
+ */
+export function toggleElementSelection({
+	editor,
+	ref,
+}: {
+	editor: EditorCore;
+	ref: ElementRef;
+}): void {
+	editor.selection.setSelectedElements({
+		elements: toggleRefInSelection({ refs: editor.selection.getSelectedElements(), ref }),
+	});
 }
 
 // ----------------------------- Edit panel (clip) ----------------------------

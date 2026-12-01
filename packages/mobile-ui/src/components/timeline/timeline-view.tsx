@@ -103,6 +103,10 @@ export const TimelineView = forwardRef<TimelineViewHandle, {
 	 *  preview highlights here too. Local tap state remains the fallback
 	 *  for the dev harness. */
 	selectedClipId?: string | null;
+	/** Multi-select highlights: every listed clip draws the selection border
+	 *  while `selectedClipId` stays the primary clip (trim handles, move-drag).
+	 *  Omitted by the dev harness, which stays single-select. */
+	selectedClipIds?: readonly string[];
 	/** Fired when the strip background is tapped (deselect). The live shell
 	 *  clears the engine selection here; the harness's local state clears
 	 *  either way. */
@@ -179,6 +183,7 @@ export const TimelineView = forwardRef<TimelineViewHandle, {
 		onQuickAddText,
 		leadingChips,
 		selectedClipId: selectedClipIdProp,
+		selectedClipIds,
 		onClearSelection,
 		transitions: transitionsProp,
 		onTransitionCommit,
@@ -737,6 +742,7 @@ export const TimelineView = forwardRef<TimelineViewHandle, {
 							viewEndSec={viewEndSec + VIEW_OVERSCAN_SEC}
 							durationSec={project.durationSec}
 							selectedClipId={selectedClipId}
+							selectedClipIds={selectedClipIds}
 							onSelectClip={({ clipId }) => {
 								setSelectedClipId(clipId);
 								onSelectClip?.({ clipId, trackId: track.id });
