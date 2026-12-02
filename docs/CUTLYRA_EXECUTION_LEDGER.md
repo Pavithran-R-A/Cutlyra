@@ -260,7 +260,7 @@ editing features; it existed only in the web app's keyboard bindings.
 - **Merged**: PR #114, squash `6290bd2` on `main`.
 - **Not verified here** — no on-device tap run of the new buttons; the seek
   math is unit-tested and both shells typecheck.
-- **Next**: Phase C — speed ramps, snapping, ripple/gap removal, multi-selection.
+- **Next**: Phase C — speed ramps, snapping, ripple/gap removal, multi-selection.
 
 ## Mission V3 — Speed ramps, PR A (shared retime engine)
 
@@ -440,14 +440,52 @@ All seven CI checks green (API-35 16m28s, R8 12m39s).
   refused by name with the clip id.
 - **No silent drop** — a clip whose audio is removed from the export (muted or
   no audio stream) still refuses when it carries volume keyframes, rather than
-  exporting the constant-level version of the same clip.
+  exporting the constant-level version of the same clip. **Superseded in D0.2**:
+  the preview plays silence for that clip, so the export now skips the gain
+  stage instead of failing the project; measured in
+  `ExportVolumeKeyframesInstrumentedTest` on API-35 and R8.
 - **Tests** — `VolumeAutomationTest` 5/5 on the JVM: constant channel,
   frame-by-frame linear ramp unity→−60 dB with monotone checks, edge hold
   instead of extrapolation, boost→cut crossing unity at the midpoint, authored
   span. `KeyframeEvaluatorTest` and `AudioFadeMathTest` still pass.
 - **Not verified** — no decoded-AAC measurement of a keyframed ramp; the unit
   tests pin gain math, not an exported file. A decoded-audio instrumentation
-  test is the follow-up.
+  test is the follow-up. **Closed in D0.3**: decoded AAC showed the frames
+  arrive in SOURCE time, so the envelope was on the wrong clock at any speed
+  other than 1x; `RetimeAudioClock` maps source ticks to clip ticks and the
+  decoded export now follows the clip's own timeline (see the D0 log below).
 - **Not done** — the mobile UI still has no volume-keyframe authoring (the clip
   diamond keys the transform/opacity group); this makes imported and
   desktop-authored volume animation export correctly.
+
+## Mission D0 — export evidence (2026-12-02)
+
+Evidence first: two instrumented suites that decode the exported file, plus the
+fixes they found. Merged `022116f` (PR #123) and `3ce323d` (PR #124).
+
+- **D0.1 portrait export, measured — the exporter was right.** Media3 1.11.0
+  writes a portrait sequence as landscape coded dimensions plus a `KEY_ROTATION`
+  sample entry and players present it upright. `ExportOrientationInstrumentedTest`
+  asserts the PRESENTED geometry (coded width/height with the rotation applied)
+  and decodes a half-RED/half-BLUE fixture: a proxy-transcoded `320x240` + `+90`
+  source presents `240x320` with red on the top half, a landscape control stays
+  `320x240` and red left, a 1x portrait fixture presents `240x320`, and the proxy
+  transcode keeps the rotation. Green on API-35 (14m01s) and R8 (11m38s).
+  The first CI run of the new test failed only its pixel probes — the fixture's
+  default block is the centre third, so 25%/75% sampled the background twice;
+  the presented-geometry assertions had already passed.
+- **D0.2 muted clip with volume keys, measured.** D0 refused such a clip on
+  purpose; the preview plays silence, so the export now skips the gain stage.
+  `ExportVolumeKeyframesInstrumentedTest` exports the keyframed clip with its
+  audio muted and requires the export to finish with any surviving audio track
+  silent. Same file also covers D0.3.
+- **D0.3 volume envelope on the clip clock, measured.** Decoded AAC showed the
+  processor is handed SOURCE frames: a 1 s clip at 2x with a linear 0 → −60 dB
+  `volume` channel read 0.46x of the unshaped control over [0.15s, 0.35s) of the
+  clip, and the integrated prediction for the clip timeline is 0.439x — source-time
+  evaluation would give 0.11x. `RetimeAudioClock` (pure Kotlin, exact inverse of
+  `RampSpeedProvider`'s piecewise table for ramps, one step for constants) now
+  feeds the envelope; `RampSpeedProviderTest` and `RetimeAudioClockTest` (7)
+  pin it, with `VolumeAutomationTest` (8) and the neighbouring gain/fade tests.
+- **Not done** — ramps stay pitch-changing by policy (no pitch-preserving
+  ramp audio); the mobile UI still has no volume-keyframe authoring.
