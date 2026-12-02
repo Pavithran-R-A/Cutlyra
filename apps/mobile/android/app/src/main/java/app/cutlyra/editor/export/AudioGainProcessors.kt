@@ -6,6 +6,7 @@ import androidx.media3.common.audio.BaseAudioProcessor
 import app.cutlyra.editor.edl.EdlAnimationChannel
 import app.cutlyra.editor.edl.EdlAudioFade
 import app.cutlyra.editor.edl.EdlRational
+import app.cutlyra.editor.edl.EdlSpeedRamp
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.pow
@@ -87,6 +88,10 @@ internal class ClipGainAudioProcessor(
      *  constant level. The preview has honoured these since the animation
      *  layer landed; native export used to refuse the whole clip instead. */
     private val volumeChannel: EdlAnimationChannel? = null,
+    /** Authored speed ramp on this clip, or `null` for a constant rate. */
+    private val speedRamp: EdlSpeedRamp? = null,
+    /** Timeline span of the clip; required to invert a ramp back to clip time. */
+    private val clipDurationTicks: Long = 0L,
 ) : Int16AudioProcessor() {
     private val baseVolumeDb: Double = volumeDb
     private val linearGain: Float = 10.0.pow(volumeDb / 20.0).toFloat()
@@ -120,6 +125,7 @@ internal class ClipGainAudioProcessor(
 				baseVolumeDb = baseVolumeDb,
 				ticksPerSecond = ticksPerSecond,
 				sampleRate = format.sampleRate,
+				clock = audioClock(),
 			)
 		}
         val fade = audioFade
@@ -135,6 +141,37 @@ internal class ClipGainAudioProcessor(
             null
         }
         return format
+    }
+
+    /**
+     * Source-time -> clip-time mapping for the volume envelope.
+     *
+     * Keyframes are authored on the clip's timeline; the frame counter here
+     * walks the decoded SOURCE audio. They coincide at 1x, so only a retimed
+     * clip needs the inverse of its speed table — a constant rate, or the exact
+     * piecewise table [RampSpeedProvider] built for the same ramp.
+     */
+    private fun audioClock(): RetimeAudioClock? {
+        val ramp = speedRamp
+        if (ramp != null && clipDurationTicks > 0L && sourceDurationTicks > 0L) {
+            val provider = RampSpeedProvider.create(
+                ramp = ramp,
+                clipDurationTicks = clipDurationTicks,
+                sourceSpanTicks = sourceDurationTicks,
+                ticksPerSecond = ticksPerSecond,
+            )
+            val ticksPerMicrosecond = ticksPerSecond.toDouble() / 1_000_000.0
+            fun toTicks(boundaries: LongArray): LongArray =
+                LongArray(boundaries.size) { index ->
+                    Math.round(boundaries[index] * ticksPerMicrosecond)
+                }
+            return RetimeAudioClock.ofSteps(
+                sourceBounds = toTicks(provider.sourceStepBoundariesUs()),
+                clipBounds = toTicks(provider.outputStepBoundariesUs()),
+            )
+        }
+        val rate = speed.toDouble()
+        return if (kotlin.math.abs(rate - 1.0) < 1e-9) null else RetimeAudioClock.constant(rate)
     }
 
     override fun onFlush() {

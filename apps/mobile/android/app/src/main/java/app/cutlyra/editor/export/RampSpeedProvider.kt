@@ -48,6 +48,10 @@ class RampSpeedProvider private constructor(
     /** Clip-local SOURCE microseconds at which the speed changes. */
     private val changeTimesUs: LongArray,
     private val speeds: FloatArray,
+    /** Full source-time step boundary table (one entry per step, plus the end). */
+    private val sourceBoundariesUs: LongArray,
+    /** Full output-time step boundary table, parallel to the source table. */
+    private val outputBoundariesUs: LongArray,
     /** Output duration this provider produces, in microseconds. */
     val expectedDurationUs: Long,
 ) : SpeedProvider {
@@ -79,6 +83,16 @@ class RampSpeedProvider private constructor(
 
     /** Source-time boundaries per emitted step, for diagnostics/tests. */
     fun stepChangeTimesUs(): LongArray = changeTimesUs.copyOf()
+
+    /** Full source-time boundary table (steps + 1). Audio retiming reads this. */
+    fun sourceStepBoundariesUs(): LongArray = sourceBoundariesUs.copyOf()
+
+    /**
+     * Full output-time boundary table (steps + 1), index-aligned with
+     * [sourceStepBoundariesUs]. Together they invert the curve back to clip
+     * time for the volume envelope (`RetimeAudioClock`).
+     */
+    fun outputStepBoundariesUs(): LongArray = outputBoundariesUs.copyOf()
 
     companion object {
         /**
@@ -242,6 +256,8 @@ class RampSpeedProvider private constructor(
             return RampSpeedProvider(
                 changeTimesUs = changeTimes,
                 speeds = speeds,
+                sourceBoundariesUs = sourceBoundaries.toLongArray(),
+                outputBoundariesUs = outputBoundaries.toLongArray(),
                 expectedDurationUs = expectedDurationUs,
             )
         }
