@@ -28,6 +28,13 @@ object ColorBlockVideoFactory {
         blockRight: Int = width * 7 / 10,
         blockTop: Int = height * 3 / 10,
         blockBottom: Int = height * 7 / 10,
+        /**
+         * Container display matrix hint, as a phone camera writes it: the
+         * CODED frame stays [width]x[height] and the player is told to rotate
+         * it. Zero writes no hint. Passed to `MediaMuxer.setOrientationHint`
+         * before `start()`, which is where the MP4 display matrix comes from.
+         */
+        orientationHintDegrees: Int = 0,
     ): File {
         require(width % 2 == 0 && height % 2 == 0)
         require(blockLeft % 2 == 0 && blockRight % 2 == 0)
@@ -59,6 +66,9 @@ object ColorBlockVideoFactory {
                     index == MediaCodec.INFO_TRY_AGAIN_LATER -> return false
                     index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         track = muxer.addTrack(codec.outputFormat)
+                        if (orientationHintDegrees != 0) {
+                            muxer.setOrientationHint(orientationHintDegrees)
+                        }
                         muxer.start()
                         started = true
                     }

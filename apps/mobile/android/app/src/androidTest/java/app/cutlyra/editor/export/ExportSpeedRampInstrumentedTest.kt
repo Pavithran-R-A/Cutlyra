@@ -458,11 +458,48 @@ class ExportSpeedRampInstrumentedTest {
         		assertDuration(file, durationTicks, "portrait")
 		assertTimestamps(file, durationTicks, "portrait")
 
-		// Container geometry for a single-clip portrait EDL is a pre-existing
-		// exporter property (the encode comes out at the source's landscape
-		// geometry), tracked separately from speed ramps — see the PR notes.
-		// What this test owns is that ramped TIMING does not depend on the
-		// source's shape: the clip lasts its ramp duration and every frame is
-		// presented in order.
+		// A portrait project must PRESENT a portrait video. Media3 1.11.0 is
+		// allowed to store the frame landscape-coded with a 90° display
+		// rotation, so the assertion is on coded size + display rotation (what
+		// a player shows), never on the coded size alone.
+		assertEquals(240 to 320, presentedSize(file))
     }
+
+	/**
+	 * Coded track size with the container display rotation applied — the
+	 * geometry a player actually presents. Media3 1.11.0 encodes portrait
+	 * frames landscape-coded plus a 90° matrix, so the coded size alone
+	 * cannot tell a correct portrait export from a sideways one.
+	 */
+	private fun presentedSize(file: File): Pair<Int, Int> {
+		val extractor = MediaExtractor()
+		try {
+			extractor.setDataSource(file.absolutePath)
+			for (index in 0 until extractor.trackCount) {
+				val format = extractor.getTrackFormat(index)
+				val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+				if (!mime.startsWith("video/")) continue
+				val width = if (format.containsKey(MediaFormat.KEY_WIDTH)) {
+					format.getInteger(MediaFormat.KEY_WIDTH)
+				} else {
+					0
+				}
+				val height = if (format.containsKey(MediaFormat.KEY_HEIGHT)) {
+					format.getInteger(MediaFormat.KEY_HEIGHT)
+				} else {
+					0
+				}
+				val rotation = if (format.containsKey(MediaFormat.KEY_ROTATION)) {
+					format.getInteger(MediaFormat.KEY_ROTATION)
+				} else {
+					0
+				}
+				val quarterTurn = ((rotation % 360) + 360) % 360 % 180 == 90
+				return if (quarterTurn) height to width else width to height
+			}
+			throw AssertionError("export has no video track: ${file.name}")
+		} finally {
+			extractor.release()
+		}
+	}
 }
