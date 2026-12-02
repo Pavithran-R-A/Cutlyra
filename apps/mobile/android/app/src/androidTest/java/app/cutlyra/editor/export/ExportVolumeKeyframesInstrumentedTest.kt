@@ -116,7 +116,11 @@ class ExportVolumeKeyframesInstrumentedTest {
      * 1 s clip at 2x (2 s of source), optionally keyframed. `animations` is the
      * only difference between the control export and the measured one.
      */
-    private fun buildEdl(wav: File, animations: List<EdlAnimationChannel>): Edl {
+    private fun buildEdl(
+        wav: File,
+        animations: List<EdlAnimationChannel>,
+        muted: Boolean = false,
+    ): Edl {
         val clipDurationTicks = ticksPerSecond
         val sourceSpanTicks = 2 * ticksPerSecond
         val video = createVideoOnlyFixture()
@@ -179,7 +183,7 @@ class ExportVolumeKeyframesInstrumentedTest {
             speed = EdlRational(2, 1),
             maintainPitch = false,
             volumeDb = 0.0,
-            muted = false,
+            muted = muted,
             hidden = false,
             transform = identityTransform(),
             opacity = 1.0,
@@ -502,5 +506,28 @@ class ExportVolumeKeyframesInstrumentedTest {
         assertWithin("quarter of the clip [0.15s, 0.35s)", early, expectedGainRms(0.15, 0.35))
         assertWithin("clip midpoint [0.40s, 0.60s)", middle, expectedGainRms(0.40, 0.60))
         assertTrue("the ramp must fall across the clip ($early -> $middle)", middle < early)
+    }
+
+    /**
+     * D0.2: a muted clip that still carries volume keys exports instead of
+     * failing. There is no audio for the envelope to shape — the preview plays
+     * silence too — so the export succeeds and, if it keeps an audio track at
+     * all, that track is silent.
+     */
+    @Test
+    fun a_muted_clip_carrying_volume_keys_exports_instead_of_failing() {
+        val wav = synthesizeWav(440.0)
+        val edl = buildEdl(
+            wav = wav,
+            animations = listOf(volumeRamp(ticksPerSecond)),
+            muted = true,
+        )
+        val output = export(edl, "muted")
+
+        // Silence may be represented either by an absent audio track or by a
+        // silent one; both are the preview's behaviour.
+        val decoded = runCatching { decodeAudio(output) }.getOrNull() ?: return
+        val level = windowRms(decoded, 0.0, 5.0)
+        assertTrue("a muted clip must export silence, got RMS $level", level < 1.0)
     }
 }
