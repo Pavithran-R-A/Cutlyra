@@ -445,6 +445,34 @@ class ExportVolumeKeyframesInstrumentedTest {
         return sqrt(sumsq / (to - from))
     }
 
+    /**
+     * Expected RMS, relative to an unshaped tone, of the authored ramp over
+     * [fromSeconds, toSeconds) when it is read on the CLIP timeline.
+     *
+     * The channel is 0 dB -> -60 dB across a 1 s clip, so amplitude at clip
+     * time t is 10^(-60t/20) = 10^(-1.5t). A window has to be integrated
+     * rather than sampled at its centre: over 0.2 s the ramp falls 12 dB, and
+     * the RMS is dominated by the loud end of the window.
+     */
+    private fun expectedGainRms(fromSeconds: Double, toSeconds: Double): Double {
+        val steps = 2_000
+        var sumsq = 0.0
+        for (index in 0 until steps) {
+            val t = fromSeconds + (toSeconds - fromSeconds) * (index + 0.5) / steps
+            val gain = Math.pow(10.0, -1.5 * t)
+            sumsq += gain * gain
+        }
+        return sqrt(sumsq / steps)
+    }
+
+    private fun assertWithin(label: String, actual: Double, expected: Double, tolerance: Double = 0.25) {
+        assertTrue(
+            "$label: expected ${(expected * 100).toInt()}% of the control level +-${(tolerance * 100).toInt()}%, " +
+                "got ${(actual * 100).toInt()}%",
+            actual in (expected * (1 - tolerance))..(expected * (1 + tolerance)),
+        )
+    }
+
     @Test
     fun keyframed_volume_follows_the_clip_timeline_on_a_sped_clip() {
         val wav = synthesizeWav(440.0)
@@ -465,21 +493,14 @@ class ExportVolumeKeyframesInstrumentedTest {
             kotlin.math.abs(controlStart - controlEnd) < 0.2 * controlStart,
         )
 
-        // The authored ramp is 0 -> -60 dB across the CLIP, so the clip's
-        // quarter point is -15 dB (0.178x) and its midpoint is -30 dB
-        // (0.0316x) of the control level.
+        // Both windows are named by their position in the CLIP, which on this
+        // 1 s clip starting at 0 is also their position in the exported file.
+        // Reading the channel on source time would put the envelope at twice
+        // that position: ~11% here instead of ~44%, and ~1% instead of ~19%.
         val early = windowRms(measured, 0.15, 0.35) / controlStart
         val middle = windowRms(measured, 0.40, 0.60) / controlStart
-        assertTrue(
-            "at a quarter of the CLIP the ramp should be ~0.178x, got $early " +
-                "(source time would give ~0.032x)",
-            early in 0.10..0.30,
-        )
-        assertTrue(
-            "at the CLIP midpoint the ramp should be ~0.032x, got $middle " +
-                "(source time would give ~0.003x)",
-            middle in 0.010..0.070,
-        )
+        assertWithin("quarter of the clip [0.15s, 0.35s)", early, expectedGainRms(0.15, 0.35))
+        assertWithin("clip midpoint [0.40s, 0.60s)", middle, expectedGainRms(0.40, 0.60))
         assertTrue("the ramp must fall across the clip ($early -> $middle)", middle < early)
     }
 }
