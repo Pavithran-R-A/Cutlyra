@@ -181,7 +181,14 @@ class ExportOrientationInstrumentedTest {
         )
     }
 
-    /** Coded-left-RED / coded-right-BLUE fixture; [orientationHintDegrees] as a phone camera writes it. */
+    /**
+     * Coded-left-half RED / coded-right-half BLUE fixture; [orientationHintDegrees]
+     * as a phone camera writes it.
+     *
+     * The halves are spelled out instead of relying on the factory's default
+     * centre block, because the probes here sample at 25% and 75% of the frame:
+     * with the default block both probes land in the background.
+     */
     private fun fixture(name: String, width: Int, height: Int, orientationHintDegrees: Int = 0): File =
         ColorBlockVideoFactory.create(
             output = tmp(name),
@@ -190,6 +197,10 @@ class ExportOrientationInstrumentedTest {
             width = width,
             height = height,
             durationUs = 1_200_000L,
+            blockLeft = width / 2,
+            blockRight = width,
+            blockTop = 0,
+            blockBottom = height,
             orientationHintDegrees = orientationHintDegrees,
         )
 
