@@ -311,6 +311,15 @@ class ReverseMediaAudioInstrumentedTest {
         return toneAmplitude(audio.samples.copyOfRange(from, to), audio.sampleRate, hz)
     }
 
+    private fun rms(audio: DecodedAudio, fromSec: Double, toSec: Double): Double {
+        val from = max(0, (fromSec * audio.sampleRate).toInt())
+        val to = minOf(audio.samples.size, (toSec * audio.sampleRate).toInt())
+        if (to <= from) return 0.0
+        var sum = 0.0
+        for (i in from until to) sum += audio.samples[i] * audio.samples[i]
+        return sqrt(sum / (to - from))
+    }
+
     private fun format(value: Double): String = "%.0f".format(value)
 
     // ----------------------------------------------------------------- tests
@@ -363,9 +372,18 @@ class ReverseMediaAudioInstrumentedTest {
             "a trimmed reverse must begin with the range's LAST audio (880 Hz), got ${format(headHigh)} vs ${format(headLow)}",
             headHigh > 4_000.0 && headHigh > headLow * 3,
         )
+        val headRms = rms(decoded, 0.05, 0.40)
+        val tailRms = rms(decoded, 0.60, 0.95)
+        println(
+            "REVERSE AUDIO trimmed rms head=${format(headRms)} tail=${format(tailRms)}",
+        )
         assertTrue(
-            "a trimmed reverse must end with the range's FIRST audio (440 Hz), got ${format(tailLow)} vs ${format(tailHigh)}",
-            tailLow > 4_000.0 && tailLow > tailHigh * 3,
+            "a trimmed reverse must end with the range's FIRST audio (440 Hz) dominating 880 Hz, got low=${format(tailLow)} vs high=${format(tailHigh)}",
+            tailLow > 1_000.0 && tailLow > tailHigh * 10,
+        )
+        assertTrue(
+            "a trimmed reverse must keep the same tone energy in both halves (head=${format(headRms)} tail=${format(tailRms)})",
+            headRms > 1_000.0 && tailRms > 1_000.0 && tailRms > headRms * 0.3 && tailRms < headRms * 3.0,
         )
         val duration = decoded.samples.size / decoded.sampleRate.toDouble()
         println("REVERSE AUDIO trimmed duration=${"%.3f".format(duration)}s")
