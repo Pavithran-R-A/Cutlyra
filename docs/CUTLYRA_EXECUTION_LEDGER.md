@@ -533,3 +533,67 @@ fixes they found. Merged `022116f` (PR #123) and `3ce323d` (PR #124).
   and `RetimeAudioClockTest` are deleted; see D1.
 - **Not done** — ramps stay pitch-changing by policy (no pitch-preserving
   ramp audio); the mobile UI still has no volume-keyframe authoring (closed in D1).
+
+## Mission D2 — automatic music-bed ducking under voiceover (2026-12-03)
+
+Branch `feat/d2-voiceover-ducking`, squash `32cb765` on `main` (PR #127). All
+seven CI checks green (API-35 17m17s, R8 13m44s, Android APK 6m1s).
+
+- **Roles, not inference.** Ducking is driven by explicit `params.audioRole =
+  "dialogue" | "music"`; unassigned clips are never touched. Only music beds
+  duck, and dialogue is never reduced.
+- **One envelope, two targets.** `packages/editor-core/src/timeline/audio-ducking.ts`
+  defines settings (`enabled`, `reductionDb = -12`, `attackMs = 150`,
+  `releaseMs = 400`, all clamped), `collectDuckIntervals` (global→clip-local
+  timing, overlapping voiceovers merge), and `duckGainAtTick` (attack ramps in
+  BEFORE the first word, release from dialogue end, min-gain across intervals).
+  The Kotlin port `export/VoiceoverDucking.kt` mirrors it byte-for-byte.
+- **EDL contract.** `audioRole?` on elements and `output.audioDucking?` are
+  emitted ONLY when a music bed exists, so pre-ducking descriptors and golden
+  fixtures stay byte-identical. `project/types.ts` adds `audioDucking?`.
+- **Preview.** WebAudio automation includes the duck curve; the native audio
+  router is skipped for sessions with a ducked bed (constant-gain only).
+  `resolveEffectiveAudioGain`/`buildAudioGainAutomation` take an optional
+  `ClipDuckingContext`.
+- **UI.** Edit panel: audio role segmented control + duck enable/amount/attack/
+  release; `actions.ts` `readAudioRole`/`setAudioRole`/`readProjectAudioDucking`/
+  `setProjectAudioDucking`. `voiceover.ts` sets the dialogue role.
+- **Native.** `AudioGainProcessors` duck params (`ducking`, `clipStartTicks`);
+  `EdlToComposition` builds ONE envelope and passes it to music clips; parser
+  reads role + ducking.
+- **Tests.** `audio-ducking.test.ts` (TS), `edl-audio-ducking.test.ts`,
+  `VoiceoverDuckingTest.kt` (JVM) and `ExportDuckingInstrumentedTest.kt`
+  (4 tests, 6 exports, decoded AAC per frequency component before/during/after).
+- **Not verified** — no physical-device run; decoded-AAC evidence is emulator.
+  Reversed audio, waveform accuracy, EQ and offline noise reduction remain open.
+
+## Mission D3 — reversed audio in Reverse Video (2026-12-03)
+
+Branch `feat/d3-reversed-audio`, squash `4b9fcd6` on `main` (PR #128). All
+seven CI checks green (API-35 16m50s, R8 12m38s, Android APK 4m38s).
+
+- **Three-pass bounded audio.** `ReversedAudio.kt`: decode range → temp PCM file
+  with frame-count trim; encode backwards in 1024-frame blocks (channel frames
+  stay together, so stereo never swaps); mux video+audio by ascending
+  timestamps. Memory bounded to one block; trim boundaries honoured by frame
+  count.
+- **Generator.** `ReverseMediaGenerator.generate(includeAudio=)` finalizes the
+  video muxer first, then decodes/encodes/muxes audio, sets `hasAudio`. Temp
+  files deleted on success, failure and cancellation.
+- **Bridge/UI.** `NativeBridgePlugin.reverseVideo` reads `includeAudio`;
+  native-bridge types + `capacitor-bridge` updated; `actions.ts` `reverseClip
+  ({includeAudio})`, asset row records the generated file's real `hasAudio`;
+  `project/types.ts` adds `reverseAudio?`; edit panel gains a "Reverse audio
+  too" toggle persisted via `readReverseAudioEnabled`/`setReverseAudioEnabled`.
+  `includeAudio` absent defaults to the project setting (true).
+- **Silent reverse preserved.** `includeAudio: false` keeps the historical
+  silent path byte-for-byte (video-only output).
+- **Tests.** JVM `ReversedAudioTest` (block order, 3 cases); instrumented
+  `ReverseMediaAudioInstrumentedTest` (3 tests, decoded AAC) — a two-tone
+  fixture (440 Hz then 880 Hz) proving the halves swap, a trimmed 0.5..1.5 s
+  range reversing exactly that range, and the silent option writing a valid
+  video-only file.
+- **Not verified** — no physical-device run; decoded-AAC evidence is emulator.
+  Waveform accuracy, audio extraction, EQ (bass/mid/treble), offline noise
+  reduction and sound assets (D4), creator tools (E), Android QA (F) and
+  release qualification (G) remain open.
