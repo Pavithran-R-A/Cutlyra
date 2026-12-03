@@ -597,3 +597,21 @@ seven CI checks green (API-35 16m50s, R8 12m38s, Android APK 4m38s).
   Waveform accuracy, audio extraction, EQ (bass/mid/treble), offline noise
   reduction and sound assets (D4), creator tools (E), Android QA (F) and
   release qualification (G) remain open.
+
+## Mission D4.1 — waveform accuracy (2026-12-03)
+
+Branch `feat/d4-1-waveform-accuracy`, squash merged (PR #129). Invariants green on
+all three OSes, Android APK green, API-35 instrumentation green; the R8
+instrumentation job failed only because /dev/kvm was unavailable on that runner
+(infrastructure, not code) and was retried.
+
+- **Retime-aware peaks.** Mobile clip peaks now route every bucket through the
+  shared `buildWaveformSampleBuckets` + `getSourceTimeAtClipTime` mapper, so
+  multi-point speed ramps and trims stay aligned with the exported audio
+  instead of assuming a constant rate over the whole clip (previously only
+  `rate` and `trimStart` were honoured).
+- **Bounded decode.** `WaveformCache` refuses sources above 25 MiB before
+  `decodeAudioData`, preventing tab OOM on long media; the failure is cached as
+  a null summary (flat placeholder strip).
+- **Unchanged.** Peak/RMS bucketing, channel handling and source sampling remain
+  in `waveform-summary.ts`.
