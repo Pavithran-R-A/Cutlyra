@@ -430,7 +430,9 @@ All seven CI checks green (API-35 16m28s, R8 12m39s).
   frame N of the clip's SOURCE audio through the shared `KeyframeEvaluator`,
   then `10^(dB/20)`. Same hold/linear/bezier semantics and edge-hold rule as the
   preview; source frames are the right clock because a keyframe is clip-local
-  and the processor sees only the decoded source stream.
+  and the processor was believed to see only the decoded source stream.
+  **The clock claim was wrong — corrected in D1**: the gain processor runs after
+  Transformer's speed stage, so it sees output-rate frames.
 - **Gain stage** — `ClipGainAudioProcessor` multiplies the per-frame level by
   the existing fade envelope inside the look-ahead limiter, so a keyframed boost
   cannot clip at the processor boundary. Constant-level clips keep the exact
@@ -450,13 +452,54 @@ All seven CI checks green (API-35 16m28s, R8 12m39s).
   span. `KeyframeEvaluatorTest` and `AudioFadeMathTest` still pass.
 - **Not verified** — no decoded-AAC measurement of a keyframed ramp; the unit
   tests pin gain math, not an exported file. A decoded-audio instrumentation
-  test is the follow-up. **Closed in D0.3**: decoded AAC showed the frames
-  arrive in SOURCE time, so the envelope was on the wrong clock at any speed
-  other than 1x; `RetimeAudioClock` maps source ticks to clip ticks and the
-  decoded export now follows the clip's own timeline (see the D0 log below).
+  test is the follow-up. **Closed in D0.3 by decoded AAC**, then **corrected in
+  D1**: decoded frames arrive in CLIP time, because Media3 Transformer applies
+  clip speed in `preProcessingAudioProcessors` before user effects run. The D0.3
+  `RetimeAudioClock` was therefore retiming an already-retimed clock and has
+  been deleted (see D1 below).
 - **Not done** — the mobile UI still has no volume-keyframe authoring (the clip
   diamond keys the transform/opacity group); this makes imported and
-  desktop-authored volume animation export correctly.
+  desktop-authored volume animation export correctly. **Closed in D1.**
+
+## Mission D1 — volume envelopes end to end (2026-12-03)
+
+Branch `feat/d1-volume-keyframes`, squash `8fb3d45` on `main` (PR #126). All
+seven CI checks green (API-35 14m04s, R8 12m10s, Android APK 4m10s).
+
+- **Clock correction, from Transformer's own source.** Media3 1.11.0 adds
+  `SpeedChangingAudioProcessor` in `preProcessingAudioProcessors` via
+  `maybeAddSpeedChangingEffects`, and `EditedMediaItem.getDurationAfterEffectsApplied`
+  documents speed changing as happening "before samples reach user-provided
+  effects" — so `ClipGainAudioProcessor` already sees output-rate frames. D0's
+  source→clip division made every envelope run at `1/speed`.
+- **`RetimeAudioClock` deleted** with its 7-case test, and the
+  `speedRamp`/`clipDurationTicks` constructor plumbing removed from
+  `AudioGainProcessors`/`EdlToComposition`. `VolumeAutomation`'s frame counter is
+  clip time again; the file's doc comment now cites the Transformer behaviour.
+- **`VolumeAutomationTest`** rewritten for the output-frame clock.
+- **Decoded-AAC matrix completed** in `ExportVolumeKeyframesInstrumentedTest`:
+  the existing untrimmed 2x/1x pairs plus new cases for a trimmed keyframed clip,
+  a 0.5x clip and a speed-ramped clip. Each window is now measured against the
+  unshaped control over the *same* window (the earlier suite compared unequal
+  windows), so the assertion text reports a per-window ratio;
+  `expectedGainRms(from, to, duration)` predicts `10^(-3t/duration)`.
+- **Mobile UI authoring** — `packages/mobile-ui/src/editor/volume-keyframes.ts`
+  is a pure model (read/write/resolve/interpolate/reset, id-preserving moves, dB
+  clamp, smooth handles) over the engine's existing `volume` animation channel;
+  `components/panels/volume-keyframe-editor.tsx` draws a dB graph with tap-to-add,
+  drag, ±1 dB nudge, level slider, linear/smooth/hold, jump-to-point, reset and
+  undo/redo, sampling the curve from the engine's own resolver. Reachable from the
+  Edit panel's **Volume keys** button as a `PanelSheet`. Every gesture is a single
+  `UpdateElementsCommand`, so it is one undo step and persists through scene
+  serialization.
+- **Tests** — `volume-keyframes.test.ts` (8, model semantics) and
+  `volume-keyframe-persistence.test.ts` (2, real save/load plus EDL export of the
+  authored points), on top of the full `bun test packages` run (1104 pass) and
+  the JVM `VolumeAutomationTest`.
+- **Not verified** — no on-device gesture run of the new editor panel (Jest/`tsc`
+  coverage only); decoded-AAC parity covers trim, 2x/1x/0.5x, speed ramps and
+  mute, but not the editor's own output on a physical device. Ducking, reversed
+  audio, waveform accuracy, EQ and offline noise reduction remain open in D.
 
 ## Mission D0 — export evidence (2026-12-02)
 
@@ -479,13 +522,14 @@ fixes they found. Merged `022116f` (PR #123) and `3ce323d` (PR #124).
   `ExportVolumeKeyframesInstrumentedTest` exports the keyframed clip with its
   audio muted and requires the export to finish with any surviving audio track
   silent. Same file also covers D0.3.
-- **D0.3 volume envelope on the clip clock, measured.** Decoded AAC showed the
-  processor is handed SOURCE frames: a 1 s clip at 2x with a linear 0 → −60 dB
-  `volume` channel read 0.46x of the unshaped control over [0.15s, 0.35s) of the
-  clip, and the integrated prediction for the clip timeline is 0.439x — source-time
-  evaluation would give 0.11x. `RetimeAudioClock` (pure Kotlin, exact inverse of
-  `RampSpeedProvider`'s piecewise table for ramps, one step for constants) now
-  feeds the envelope; `RampSpeedProviderTest` and `RetimeAudioClockTest` (7)
-  pin it, with `VolumeAutomationTest` (8) and the neighbouring gain/fade tests.
+- **D0.3 volume envelope retiming — claimed measured, later found wrong.**
+  D0.3 read a 2x keyframed clip as 0.46x of the unshaped control over
+  [0.15s, 0.35s) and concluded the processor was handed SOURCE frames, adding
+  `RetimeAudioClock` (pure Kotlin, inverse of `RampSpeedProvider`'s piecewise
+  table). **D1 shows that reading was a mis-attribution**: that 0.46x is what a
+  correct clip-time envelope produces. The extra source→clip division then ran
+  every envelope at `1/speed` — measured at −30 dB/s over an authored −60 dB/s on
+  a 2x clip, and at twice the authored rate on a 0.5x clip. `RetimeAudioClock`
+  and `RetimeAudioClockTest` are deleted; see D1.
 - **Not done** — ramps stay pitch-changing by policy (no pitch-preserving
-  ramp audio); the mobile UI still has no volume-keyframe authoring.
+  ramp audio); the mobile UI still has no volume-keyframe authoring (closed in D1).

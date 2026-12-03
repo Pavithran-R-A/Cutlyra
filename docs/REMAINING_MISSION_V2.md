@@ -60,12 +60,15 @@ Implement volume envelopes, ducking, reversed audio, waveform accuracy, EQ and p
 offline noise reduction. Preserve voiceover privacy and existing limiter behaviour.
 Verify decoded AAC samples.
 
-**Volume envelopes: export side DONE (`335ded6`, PR #122).** Keyframed clip volume was
-honoured by preview but refused by the Android exporter; the gain stage now evaluates the
-`volume` channel per source frame through the shared evaluator and applies it inside the
-limiter, still refusing rather than silently dropping when a clip's audio is removed.
-**Outstanding in D:** mobile UI authoring of volume keys, ducking, reversed audio, waveform
-accuracy, EQ, offline noise reduction, and decoded-AAC measurement of a keyframed ramp.
+**Volume envelopes: DONE end to end (`335ded6` PR #122, `8fb3d45` PR #126).** The Android
+gain stage evaluates the `volume` channel per CLIP-time frame through the shared evaluator
+and applies it inside the limiter; Media3 runs its speed stage in pre-processing, so the
+D0.3 source-clock retime was wrong and has been removed. Decoded-AAC gates now cover trim,
+2x/1x/0.5x, speed ramps and mute, each window compared with the unshaped control over the
+same window. The mobile UI authors keys in a new **Volume keys** panel (add/drag/nudge,
+dB level, linear/smooth/hold, jump, reset, undo/redo, persistence).
+**Outstanding in D:** ducking, reversed audio, waveform accuracy, EQ and offline noise
+reduction; the new editor panel is unit-tested but was not driven on a device.
 
 ## E. Creator tools
 Verify all 12 templates, Emoji/Flags/Shapes, animated stickers and GIFs through actual
