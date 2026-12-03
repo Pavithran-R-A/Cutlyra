@@ -81,6 +81,10 @@ import {
 	seekToClipKeyframeTime,
 	setClipKeyframeEasing,
 	setAudioFades,
+	setAudioRole,
+	readAudioRole,
+	readProjectAudioDucking,
+	setProjectAudioDucking,
 	freezeFrameAtPlayhead,
 	reverseClip,
 	cancelReverseClip,
@@ -941,6 +945,20 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 					onSetRetime={(retime) => setRetimeConfig({ editor, ref: selectedRef, retime })}
 					speedCurveEnabled={SPEED_RAMP_UI_ENABLED}
 					onSetVolume={(db) => setElementParam({ editor, ref: selectedRef, key: "volume", value: db })}
+					audioRole={
+						AUDIBLE_ELEMENT_TYPES.has(selectedElement.type)
+							? readAudioRole({ element: selectedElement })
+							: null
+					}
+					onSetAudioRole={
+						AUDIBLE_ELEMENT_TYPES.has(selectedElement.type)
+							? (role) => setAudioRole({ editor, ref: selectedRef, role })
+							: undefined
+					}
+					ducking={readProjectAudioDucking({ editor })}
+					onChangeDucking={(settings) =>
+						setProjectAudioDucking({ editor, settings })
+					}
 					onOpenVolumeKeys={
 						AUDIBLE_ELEMENT_TYPES.has(selectedElement.type)
 							? () => setActiveSheet("volume")

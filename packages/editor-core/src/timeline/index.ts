@@ -15,6 +15,7 @@ export * from "./transition-definitions";
 export * from "./export-video-end";
 export * from "./group-resize";
 export * from "./replace-media";
+export * from "./audio-ducking";
 
 export function calculateTotalDuration({
 	tracks,

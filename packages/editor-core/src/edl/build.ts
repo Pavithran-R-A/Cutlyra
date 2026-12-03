@@ -26,6 +26,11 @@ import {
 	shouldMaintainPitchForRetime,
 } from "@/retime/ramp";
 import { buildAudioFadeEnvelope } from "@/timeline/audio-fades";
+import {
+	DEFAULT_AUDIO_DUCKING,
+	clampDuckingSettings,
+	normalizeAudioRole,
+} from "@/timeline/audio-ducking";
 import { computeMainTrackPlacements } from "@/timeline/transitions";
 import {
 	deriveTransitionIncomingChannels,
@@ -340,6 +345,9 @@ function buildClip({ element }: { element: TimelineElement }): EdlClip {
 		durationTicks: element.duration,
 		ticksPerSecond: TICKS_PER_SECOND,
 	});
+	// Explicit audio role. Omitted when unassigned, which is every clip in a
+	// pre-ducking project and keeps the golden descriptor unchanged.
+	const audioRole = normalizeAudioRole(element.params.audioRole);
 
 	return {
 		clipId: element.id,
@@ -361,6 +369,7 @@ function buildClip({ element }: { element: TimelineElement }): EdlClip {
 		framing: readFramingFromParams({ params: element.params }),
 		...(isFullCrop(crop) ? {} : { crop }),
 		...(audioFade ? { audioFade } : {}),
+		...(audioRole ? { audioRole } : {}),
 		opacity: readOpacityFromParams({ params: element.params }),
 		blendMode: readBlendModeFromParams({ params: element.params }),
 		effects:
@@ -639,6 +648,24 @@ export function buildEdl({
 		resolution: output.resolution ?? { width: canvas.width, height: canvas.height },
 		includeAudio: output.includeAudio,
 	};
+	// Ducking is only emitted when it can do something: enabled AND a clip is
+	// explicitly designated as a music bed (see timeline/audio-ducking.ts).
+	// Absent is the legacy descriptor, so every existing EDL fixture and every
+	// project with no roles stays byte-identical.
+	const hasMusicBed = tracks.some((track) =>
+		track.clips.some((clip) => clip.audioRole === "music"),
+	);
+	const ducking = clampDuckingSettings(
+		{ settings: project.settings.audioDucking ?? DEFAULT_AUDIO_DUCKING },
+	);
+	if (ducking.enabled && hasMusicBed) {
+		edlOutput.audioDucking = {
+			enabled: true,
+			reductionDb: ducking.reductionDb,
+			attackMs: ducking.attackMs,
+			releaseMs: ducking.releaseMs,
+		};
+	}
 
 	return {
 		$schema: EDL_SCHEMA_ID,

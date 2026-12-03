@@ -611,6 +611,18 @@ object EdlToComposition {
             }
         }.filter { it.isNotEmpty() }
 
+        // Automatic ducking: ONE envelope for the whole export, built from the
+        // dialogue clips actually placed (already remapped to the output
+        // timeline and already muted-filtered by `audibleClips`). Only
+        // `music`-role clips are attenuated; nothing else is touched. Null
+        // when the document has no ducking settings or no dialogue, which is
+        // every project saved before this feature.
+        val duckingEnvelope = VoiceoverDucking.from(
+            settings = edl.output.audioDucking,
+            dialogueClips = audioSources.flatten(),
+            ticksPerSecond = tps,
+        )
+
         fun addAudioSequence(audible: List<EdlClip>) {
             var seqBuilder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
             var cursorTicks = 0L
@@ -649,6 +661,7 @@ object EdlToComposition {
                         outputHeight = edl.output.resolutionHeight,
                         removeAudio = false,
                         removeVideo = true,
+                        ducking = if (clip.audioRole == "music") duckingEnvelope else null,
                     ),
                 )
                 cursorTicks = clip.startTicks + clip.durationTicks
@@ -932,6 +945,10 @@ object EdlToComposition {
         backgroundBlurIntensity: Float = 0f,
         /** Derived transition passes (wipe/dip/blur) for this item. */
         transitionEffects: List<Effect> = emptyList(),
+        /** Automatic ducking envelope for this item, or `null` when it is not
+         *  a designated music bed (see `VoiceoverDucking`). Only audio-only
+         *  sequence items ever get one. */
+        ducking: VoiceoverDucking? = null,
     ): EditedMediaItem {
         val unsupportedKeyframes = KeyframeEvaluator.unsupportedAnimationPaths(clip)
         if (unsupportedKeyframes.isNotEmpty()) {
@@ -1147,6 +1164,8 @@ object EdlToComposition {
                                 speed = clip.speed,
                                 sourceDurationTicks = clip.sourceEndTicks - clip.sourceStartTicks,
                                 volumeChannel = KeyframeEvaluator.volumeChannel(clip),
+                                ducking = ducking,
+                                clipStartTicks = clip.startTicks,
                             ),
                         )
                     },

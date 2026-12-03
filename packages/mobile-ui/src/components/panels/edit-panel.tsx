@@ -4,6 +4,7 @@ import { CC_ICON_STROKE } from "../../tokens";
 import { FreezeFrameIcon } from "../../icons";
 import { FREEZE_HOLD_LIMITS } from "../../editor/actions";
 import { PanelSheet } from "../panel-sheet";
+import { ToggleRow } from "../editor/param-row";
 import { SheetHeader } from "../sheet-header";
 import { SegmentedControl } from "../segmented-control";
 import { ParamRow } from "../editor/param-row";
@@ -17,6 +18,12 @@ const FRAMING_TYPES = new Set(["video", "image"]);
 const FRAMING_SEGMENTS = [
 	{ id: "fit", label: "Fit" },
 	{ id: "fill", label: "Fill" },
+] as const;
+
+const AUDIO_ROLE_SEGMENTS = [
+	{ id: "none", label: "None" },
+	{ id: "dialogue", label: "Dialogue" },
+	{ id: "music", label: "Music bed" },
 ] as const;
 
 interface EditPanelProps {
@@ -37,6 +44,15 @@ interface EditPanelProps {
 	/** Native ramp export verified? Gates the Curve mode. */
 	speedCurveEnabled?: boolean;
 	onSetVolume: (db: number) => void;
+	/** Explicit audio role: `dialogue` triggers ducking, `music` is ducked. */
+	audioRole?: import("@cutlyra/editor-core/timeline").AudioRole | null;
+	onSetAudioRole?: (role: import("@cutlyra/editor-core/timeline").AudioRole | null) => void;
+	/** Project-wide ducking settings, shared by preview and both exporters. */
+	ducking?: import("@cutlyra/editor-core/timeline").AudioDuckingSettings;
+	onChangeDucking?: (
+		settings: Partial<import("@cutlyra/editor-core/timeline").AudioDuckingSettings>,
+	) => void;
+
 	/** Opens the volume-envelope editor. Present only for audio-capable clips —
 	 *  the row is hidden rather than shown-and-disabled otherwise. */
 	onOpenVolumeKeys?: () => void;
@@ -103,6 +119,10 @@ export function EditPanel({
 	speedCurveEnabled = false,
 	onSetVolume,
 	onOpenVolumeKeys,
+	audioRole = null,
+	onSetAudioRole,
+	ducking,
+	onChangeDucking,
 	onSetAudioFade,
 	onSetFraming,
 	onRotate,
@@ -329,6 +349,79 @@ export function EditPanel({
 							<Spline size={20} strokeWidth={CC_ICON_STROKE} />
 							<span>Volume keys</span>
 						</button>
+					)}
+					{onSetAudioRole && (
+						<div className="cc-param-row">
+							<div className="cc-param-row__head">
+								<span className="cc-param-row__label">Audio role</span>
+								<span className="cc-param-row__value">
+									{audioRole === "dialogue"
+										? "Dialogue"
+										: audioRole === "music"
+											? "Music bed"
+											: "Unassigned"}
+								</span>
+							</div>
+							<SegmentedControl
+								aria-label="Audio role"
+								segments={AUDIO_ROLE_SEGMENTS}
+								activeId={audioRole ?? "none"}
+								onSelect={(id) =>
+									onSetAudioRole(
+										id === "dialogue" ? "dialogue" : id === "music" ? "music" : null,
+									)
+								}
+							/>
+							<p className="cc-hint" style={{ marginTop: 6, fontSize: 12, opacity: 0.72 }}>
+								Dialogue triggers automatic ducking and keeps its own level. Music
+								beds drop while dialogue plays; unassigned clips are never
+								attenuated.
+							</p>
+							{ducking && onChangeDucking && (
+								<>
+									<ToggleRow
+										label="Auto-duck music beds"
+										active={ducking.enabled}
+										onToggle={() => onChangeDucking({ enabled: !ducking.enabled })}
+									/>
+									<ParamRow
+										label="Duck amount"
+										value={ducking.reductionDb}
+										min={0}
+										max={40}
+										step={1}
+										formatValue={(v) => `-${Math.round(v)} dB`}
+										onChange={(v) => onChangeDucking({ reductionDb: v })}
+									/>
+									<ParamRow
+										label="Attack"
+										value={ducking.attackMs}
+										min={0}
+										max={1000}
+										step={10}
+										formatValue={(v) => `${Math.round(v)} ms`}
+										onChange={(v) => onChangeDucking({ attackMs: v })}
+									/>
+									<ParamRow
+										label="Release"
+										value={ducking.releaseMs}
+										min={0}
+										max={2000}
+										step={10}
+										formatValue={(v) => `${Math.round(v)} ms`}
+										onChange={(v) => onChangeDucking({ releaseMs: v })}
+									/>
+									<p
+										className="cc-hint"
+										style={{ marginTop: 6, fontSize: 12, opacity: 0.72 }}
+									>
+										Applies to the whole project in preview and export. Attack
+										ramps in before the first word; release starts when the
+										dialogue ends.
+									</p>
+								</>
+							)}
+						</div>
 					)}
 					{onSetAudioFade && (
 						<>

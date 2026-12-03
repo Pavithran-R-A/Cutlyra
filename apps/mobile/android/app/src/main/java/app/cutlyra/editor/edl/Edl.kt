@@ -196,6 +196,13 @@ data class EdlClip(
     val crop: EdlCrop = EdlCrop(),
     /** Optional fade envelope; `null` means no fade (additive v1 field). */
     val audioFade: EdlAudioFade? = null,
+    /**
+     * Explicit audio role, additive to v1: `"dialogue"` triggers automatic
+     * ducking and is never attenuated, `"music"` is a bed that ducks while
+     * dialogue plays. `null` means unassigned — neither a trigger nor ducked,
+     * which is every clip saved before this field existed.
+     */
+    val audioRole: String? = null,
     /** Optional multi-point speed ramp; `null` is a constant-rate clip. */
     val speedRamp: EdlSpeedRamp? = null,
     val effects: List<EdlEffect>,
@@ -303,6 +310,21 @@ data class EdlOutput(
     val resolutionWidth: Int,
     val resolutionHeight: Int,
     val includeAudio: Boolean,
+    /** Additive v1 field: automatic music-bed ducking. `null` = off/absent. */
+    val audioDucking: EdlAudioDucking? = null,
+)
+
+/**
+ * Project-level ducking settings (`output.audioDucking`). `reductionDb` is a
+ * positive magnitude: 12 means the bed drops to -12 dB while dialogue plays.
+ * The envelope itself lives in `export/VoiceoverDucking.kt`, the Kotlin port of
+ * `packages/editor-core/src/timeline/audio-ducking.ts`.
+ */
+data class EdlAudioDucking(
+    val enabled: Boolean = true,
+    val reductionDb: Double = 12.0,
+    val attackMs: Double = 150.0,
+    val releaseMs: Double = 400.0,
 )
 
 data class Edl(

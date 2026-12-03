@@ -327,6 +327,15 @@ export interface EdlClip {
 	volumeDb: number;
 	/** Optional per-clip fade envelope. Absent = no fade (legacy path). */
 	audioFade?: EdlAudioFade;
+	/**
+	 * Explicit audio role, ADDITIVE to v1. `dialogue` clips trigger automatic
+	 * ducking and are never attenuated by it; `music` clips are the beds that
+	 * duck while dialogue is present. Absent means unassigned — such a clip is
+	 * neither a trigger nor ducked, so every pre-ducking project keeps its
+	 * exact previous mix. See `output.audioDucking` and
+	 * `timeline/audio-ducking.ts`, the shared envelope definition.
+	 */
+	audioRole?: "dialogue" | "music";
 	muted: boolean;
 	hidden: boolean;
 	transform: EdlTransform;
@@ -422,6 +431,21 @@ export interface EdlOutput {
 	fps: EdlRational;
 	resolution: { width: number; height: number };
 	includeAudio: boolean;
+	/**
+	 * Automatic ducking settings, additive to v1. Emitted only when the project
+	 * enables ducking AND at least one clip carries role `music`, so a project
+	 * without ducking produces a byte-identical descriptor. The reducer is
+	 * `reductionDb` (positive magnitude), and the envelope is the one in
+	 * `timeline/audio-ducking.ts`.
+	 */
+	audioDucking?: EdlAudioDucking;
+}
+
+export interface EdlAudioDucking {
+	enabled: boolean;
+	reductionDb: number;
+	attackMs: number;
+	releaseMs: number;
 }
 
 export interface Edl {

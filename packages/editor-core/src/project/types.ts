@@ -1,4 +1,5 @@
 import type { FrameRate } from "opencut-wasm";
+import type { AudioDuckingSettings } from "@/timeline/audio-ducking";
 import type { TScene } from "@/timeline/types";
 import type { MediaTime } from "@/wasm";
 
@@ -33,6 +34,10 @@ export interface TProjectSettings {
 	lastCustomCanvasSize?: TCanvasSize | null;
 	originalCanvasSize?: TCanvasSize | null;
 	background: TBackground;
+	/** Automatic music-bed ducking under dialogue. Absent means the shared
+	 *  defaults (enabled, -12 dB, 150 ms attack, 400 ms release); a project
+	 *  with no `music`-role clip exports identically either way. */
+	audioDucking?: AudioDuckingSettings;
 }
 
 export interface TTimelineViewState {
