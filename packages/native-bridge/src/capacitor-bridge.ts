@@ -220,6 +220,7 @@ interface NativeBridgePluginSpec {
 		startMs: number;
 		endMs: number;
 		fps?: number;
+		includeAudio?: boolean;
 		referencedReversePaths?: string[];
 	}): Promise<{
 		assetId: string;
