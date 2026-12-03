@@ -1628,6 +1628,9 @@ class NativeBridgePlugin : Plugin() {
 			return
 		}
 		val fps = call.getInt("fps") ?: 30
+		// Reversed AUDIO is opt-in from the UI; absent keeps the historical
+		// silent reverse.
+		val includeAudio = call.getBoolean("includeAudio") ?: false
 		val referencedPaths = call.getArray("referencedReversePaths")?.let { array ->
 			(0 until array.length())
 				.map { array.optString(it) }
@@ -1651,6 +1654,7 @@ class NativeBridgePlugin : Plugin() {
 					endMs = endMs,
 					fps = fps,
 					custodyRoot = context.noBackupFilesDir,
+					includeAudio = includeAudio,
 					isCancelled = { reverseCancelRequested },
 					onProgress = { done, total ->
 						notifyListeners(

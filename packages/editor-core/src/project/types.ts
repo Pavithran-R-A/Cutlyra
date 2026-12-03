@@ -38,6 +38,9 @@ export interface TProjectSettings {
 	 *  defaults (enabled, -12 dB, 150 ms attack, 400 ms release); a project
 	 *  with no `music`-role clip exports identically either way. */
 	audioDucking?: AudioDuckingSettings;
+	/** Reverse Video's audio policy: absent = reverse the source audio too;
+	 *  false keeps the historical silent reverse. */
+	reverseAudio?: boolean;
 }
 
 export interface TTimelineViewState {

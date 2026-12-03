@@ -2703,18 +2703,23 @@ function bridgeErrorCode(error: unknown): string | null {
  * untouched, trim/retime/duration are preserved, and transform/crop/framing/
  * effects keep applying on top.
  *
- * Audio policy: the generated file has no audio track, so the reversed clip is
- * silent. Callers must show that; nothing here pretends reversed audio exists.
+ * Audio policy: with `includeAudio` (the default, and the project's
+ * `settings.reverseAudio`) the source range's audio is decoded to PCM,
+ * reversed frame-by-frame and muxed into the generated file; passing false
+ * keeps the historical silent reverse. Either way the ORIGINAL media is never
+ * modified and the asset row records which one it is.
  *
  * Resolves only after the asset is persisted and the timeline edit ran.
  */
 export async function reverseClip({
 	editor,
 	ref,
+	includeAudio,
 	onProgress,
 }: {
 	editor: EditorCore;
 	ref: ElementRef;
+	includeAudio?: boolean;
 	onProgress?: (progress: { done: number; total: number; progress: number }) => void;
 }): Promise<ReverseClipOutcome> {
 	const element = getElement({ editor, ref });
@@ -2776,6 +2781,8 @@ export async function reverseClip({
 			startMs,
 			endMs,
 			fps: REVERSE_DEFAULT_FPS,
+			includeAudio:
+				includeAudio ?? project.settings.reverseAudio !== false,
 			referencedReversePaths,
 		}, onProgress);
 	} catch (error) {
@@ -2803,7 +2810,7 @@ export async function reverseClip({
 		width: generated.width,
 		height: generated.height,
 		duration: generated.durationMs / 1000,
-		hasAudio: false,
+		hasAudio: generated.hasAudio,
 		nativeRelativePath: generated.relativePath,
 		url: generated.uri,
 		// Native-custody asset: zero-byte JS stub, real bytes behind `url`.
@@ -2841,4 +2848,24 @@ export async function reverseClip({
 export async function cancelReverseClip(): Promise<void> {
 	const bridge = await getNativeBridge();
 	await bridge.cancelReverseVideo?.();
+}
+
+/** Reverse Video's audio policy (absent = reverse the audio too). */
+export function readReverseAudioEnabled({
+	editor,
+}: {
+	editor: EditorCore;
+}): boolean {
+	return editor.project.getActiveOrNull()?.settings.reverseAudio !== false;
+}
+
+/** Persisted choice between reversed audio and the silent reverse. */
+export function setReverseAudioEnabled({
+	editor,
+	enabled,
+}: {
+	editor: EditorCore;
+	enabled: boolean;
+}): void {
+	new UpdateProjectSettingsCommand({ reverseAudio: enabled }).execute();
 }
