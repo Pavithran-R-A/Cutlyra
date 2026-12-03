@@ -39,25 +39,31 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Decoded-AAC proof for keyframed clip volume (D0.3).
+ * Decoded-AAC proof for keyframed clip volume (D0.3, corrected in D1).
  *
- * The envelope is authored on the CLIP's timeline, but Media3's audio graph
- * hands [ClipGainAudioProcessor] one frame per decoded SOURCE sample. On an
- * untimed clip those are the same clock; at 2x the clip lasts 1 s while the
- * source plays 2 s, and before the retime the envelope was read at source
- * time — so a ramp that should be half-way at the clip's midpoint was already
- * finished twice as early.
+ * The envelope is authored on the CLIP's timeline, and the gain stage sees clip
+ * time: media3 Transformer applies a clip's speed in its PRE-PROCESSING audio
+ * pipeline (`SpeedChangingAudioProcessor`, added by
+ * `maybeAddSpeedChangingEffects`) so the item's own effects are handed
+ * output-rate frames — `EditedMediaItem.getDurationAfterEffectsApplied` says
+ * speed changing happens "before samples reach user-provided effects".
+ *
+ * D0 read that as "decoded SOURCE samples" and divided the frame clock by the
+ * clip's speed. D1's matrix measured the result on API-35: a 2x clip's
+ * envelope fell at -30 dB/s over an authored -60 dB/s, and a 0.5x clip's at
+ * twice its authored rate — 1/speed of the authored curve in both cases. The
+ * clock is gone; the frame counter is the clip clock again, which is what the
+ * preview resolves.
  *
  * Harness: a full-scale sine-tone WAV on an audio track, a video-only main
- * track (contributes no audio), a 1 s clip at 2x whose `volume` channel ramps
- * 0 dB -> -60 dB linearly across the CLIP, then decode the export's AAC and
- * measure RMS in windows. The same project is exported again WITHOUT the
- * channel as the control.
+ * track (contributes no audio), a clip whose `volume` channel ramps 0 dB ->
+ * -60 dB linearly across the CLIP, then decode the export's AAC and measure
+ * RMS in windows. The same project is exported again WITHOUT the channel as the
+ * control, so speed, trim and duration cancel out.
  *
- * Expected linear gains (dB -> amplitude): -15 dB = 0.178 at 0.25 s of the
- * clip, -30 dB = 0.0316 at 0.5 s. Reading the channel on source time would
- * instead give 0.0316 at 0.25 s (source 0.5 s) and 0.0032 at 0.5 s (source
- * 1 s), which the tolerances below reject.
+ * Expected linear gains (dB -> amplitude) for a 1 s ramp: -15 dB = 0.178 at
+ * 0.25 s of the clip, -30 dB = 0.0316 at 0.5 s; windows are integrated because
+ * a 0.2 s window covers 12 dB of ramp.
  */
 @RunWith(AndroidJUnit4::class)
 class ExportVolumeKeyframesInstrumentedTest {
@@ -511,8 +517,9 @@ class ExportVolumeKeyframesInstrumentedTest {
 
         // Both windows are named by their position in the CLIP, which on this
         // 1 s clip starting at 0 is also their position in the exported file.
-        // Reading the channel on source time would put the envelope at twice
-        // that position: ~11% here instead of ~44%, and ~1% instead of ~19%.
+        // A source-time envelope would be finished half-way through the clip;
+        // a speed-scaled frame clock (the removed D0 retime) ran it at half
+        // the authored rate, which is what D1 measured and reverted.
         val early = windowRms(measured, 0.15, 0.35) / controlStart
         val middle = windowRms(measured, 0.40, 0.60) / controlStart
         assertWithin("quarter of the clip [0.15s, 0.35s)", early, expectedGainRms(0.15, 0.35))

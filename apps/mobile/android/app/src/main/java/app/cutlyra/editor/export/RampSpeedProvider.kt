@@ -89,8 +89,8 @@ class RampSpeedProvider private constructor(
 
     /**
      * Full output-time boundary table (steps + 1), index-aligned with
-     * [sourceStepBoundariesUs]. Together they invert the curve back to clip
-     * time for the volume envelope (`RetimeAudioClock`).
+     * [sourceStepBoundariesUs] — the piecewise map from source time to clip
+     * (output) time the rendered speed curve defines.
      */
     fun outputStepBoundariesUs(): LongArray = outputBoundariesUs.copyOf()
 

@@ -1147,8 +1147,6 @@ object EdlToComposition {
                                 speed = clip.speed,
                                 sourceDurationTicks = clip.sourceEndTicks - clip.sourceStartTicks,
                                 volumeChannel = KeyframeEvaluator.volumeChannel(clip),
-                                speedRamp = clip.speedRamp,
-                                clipDurationTicks = clip.durationTicks,
                             ),
                         )
                     },
