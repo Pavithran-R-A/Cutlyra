@@ -102,6 +102,15 @@ import {
 	snapLocalTimeToFrame,
 	type ClipKeyframeEasing,
 } from "./keyframes";
+import {
+	buildVolumeAnimations,
+	readVolumeInterpolation,
+	readVolumeKeyframePoints,
+	removeVolumeAnimations,
+	resolveVolumeDbAtTime,
+	type VolumeInterpolation,
+	type VolumeKeyframePoint,
+} from "./volume-keyframes";
 import { getNativeBridge } from "@cutlyra/native-bridge";
 import {
 	ensureLibraryAudioAsset,
@@ -2021,6 +2030,108 @@ export function setVisualParamKeyframeAware({
 }
 
 export { hasClipKeyframes };
+
+// ---------------------------- volume keyframes -------------------------------
+// D1: the mobile volume envelope. Same engine channel the preview and the
+// native exporter already read (`volume`, clip-local ticks, dB), authored here
+// as points. Every mutation is ONE `UpdateElementsCommand`, so a whole drag is
+// a single undo step and the change persists with the project like any other
+// `animations` map.
+
+export interface VolumeKeyframeState {
+	/** The clip's authored points, clip-local ticks, ascending. */
+	points: VolumeKeyframePoint[];
+	/** Playhead as a clip-local, frame-snapped time. */
+	localTime: MediaTime;
+	/** Effective level at the playhead (envelope first, else static volume). */
+	dbAtPlayhead: number;
+	/** Every segment's preset, `"mixed"`, or `null` below two points. */
+	interpolation: VolumeInterpolation | "mixed" | null;
+	/** A frame in ticks — the unit the point times and gaps are kept on. */
+	frameTicks: number;
+	/** The clip's length in ticks. */
+	durationTicks: number;
+}
+
+/** Everything the volume-keyframe sheet renders from. Pure read. */
+export function readVolumeKeyframeState({
+	editor,
+	ref,
+	element = getElement({ editor, ref }),
+}: {
+	editor: EditorCore;
+	ref: ElementRef;
+	element?: TimelineElement | null;
+}): VolumeKeyframeState | null {
+	if (!element) return null;
+	const fps = editor.project.getActive().settings.fps;
+	const localTime = snapLocalTimeToFrame({
+		localTime: clipLocalTime({ element, timelineTime: editor.playback.getCurrentTime() }),
+		fps,
+		duration: element.duration,
+	});
+	return {
+		points: readVolumeKeyframePoints({ element }),
+		localTime,
+		dbAtPlayhead: resolveVolumeDbAtTime({ element, localTime }),
+		interpolation: readVolumeInterpolation({ element }),
+		frameTicks: frameTicksFor({ fps }),
+		durationTicks: element.duration,
+	};
+}
+
+/** Commit a whole point list (add/move/remove/level/interpolation) as one
+ *  undoable command. Returns false when nothing changed. */
+export function applyVolumeKeyframePoints({
+	editor,
+	ref,
+	points,
+	interpolation,
+}: {
+	editor: EditorCore;
+	ref: ElementRef;
+	points: readonly VolumeKeyframePoint[];
+	interpolation: VolumeInterpolation;
+}): boolean {
+	const element = getElement({ editor, ref });
+	if (!element) return false;
+	const animations = buildVolumeAnimations({ element, points, interpolation });
+	if (animations === element.animations) return false;
+	editor.timeline.updateElements({
+		updates: [{ trackId: ref.trackId, elementId: ref.elementId, patch: { animations } }],
+	});
+	return true;
+}
+
+/** Reset: drop every volume key and pin the static volume to the level that
+ *  was audible at the playhead, so the clip does not audibly jump and the
+ *  slider agrees with what the user just heard. One undoable command. */
+export function resetVolumeKeyframes({
+	editor,
+	ref,
+}: {
+	editor: EditorCore;
+	ref: ElementRef;
+}): boolean {
+	const element = getElement({ editor, ref });
+	if (!element) return false;
+	const state = readVolumeKeyframeState({ editor, ref, element });
+	if (!state || state.points.length === 0) return false;
+	const animations = removeVolumeAnimations({ element });
+	editor.timeline.updateElements({
+		updates: [
+			{
+				trackId: ref.trackId,
+				elementId: ref.elementId,
+				patch: {
+					animations,
+					params: { ...element.params, volume: state.dbAtPlayhead },
+				},
+			},
+		],
+	});
+	return true;
+}
 
 // --------------------------- Replace clip (#74) ------------------------------
 

@@ -2,9 +2,6 @@ package app.cutlyra.editor.export
 
 import app.cutlyra.editor.edl.EdlAnimationChannel
 import app.cutlyra.editor.edl.EdlKeyframe
-import app.cutlyra.editor.edl.EdlRational
-import app.cutlyra.editor.edl.EdlSpeedPoint
-import app.cutlyra.editor.edl.EdlSpeedRamp
 import kotlin.math.abs
 import kotlin.math.pow
 import org.junit.Assert.assertEquals
@@ -18,6 +15,12 @@ import org.junit.Test
  * `volume` keyframe channel must reach decoded export audio as the same dB
  * curve the preview plays. Before this, `EdlToComposition` refused the whole
  * clip, so a keyframed volume ramp exported as an error rather than as audio.
+ *
+ * The frame counter is CLIP time: Media3 Transformer applies speed in its
+ * pre-processing audio pipeline, so this processor already sees output-rate
+ * frames (see [VolumeAutomation]'s clock note). That is why nothing here takes
+ * a speed — a 2 s envelope over a 2 s clip resolves the same way whatever the
+ * clip's rate is.
  */
 class VolumeAutomationTest {
 
@@ -113,85 +116,20 @@ class VolumeAutomationTest {
     }
 
     /**
-     * The D0.3 defect: keyframes are clip-local, but the processor counts
-     * SOURCE frames. At 0.5x a 1 s clip consumes 2 s of source, so the
-     * envelope must be half-way through after 1 s of source audio.
+     * D1: a 2 s envelope authored over a 2 s clip reaches its end at frame
+     * 2 s — the output clock, not a source clock scaled by the clip's speed.
      */
     @Test
-    fun halfSpeedClipPlaysTheEnvelopeOnItsOwnTimeline() {
-        // 1 s of source at 0.5x occupies 2 s of timeline, and the keyframes
-        // are authored over that 2 s timeline.
+    fun aTwoSecondClipReachesTheEndOfItsEnvelopeOnTheOutputClock() {
         val automation = VolumeAutomation(
             channel = channel(keyframe(0L, 0.0), keyframe(2 * ticksPerSecond, -60.0)),
-            baseVolumeDb = 0.0,
-            ticksPerSecond = ticksPerSecond,
-            sampleRate = 1000,
-            clock = RetimeAudioClock.constant(0.5),
-        )
-        // frame 500 = 0.5 s of source = 1 s of the 2 s clip -> -30 dB.
-        assertEquals(linear(-30.0), automation.gainAtFrame(500).toDouble(), 2e-3)
-        assertEquals(linear(0.0), automation.gainAtFrame(0).toDouble(), 1e-3)
-        // 1 s of source is the whole 2 s clip: the authored end.
-        assertTrue(automation.gainAtFrame(1000) < 0.01f)
-    }
 
-    @Test
-    fun doubleSpeedClipReachesTheEndOfTheEnvelopeHalfWayThroughTheSource() {
-        val automation = VolumeAutomation(
-            channel = channel(keyframe(0L, 0.0), keyframe(ticksPerSecond, -60.0)),
             baseVolumeDb = 0.0,
             ticksPerSecond = ticksPerSecond,
             sampleRate = 1000,
-            clock = RetimeAudioClock.constant(2.0),
         )
-        // At 2x the clip burns 2 s of source per 1 s of timeline, so 1 s of
-        // source is the clip's midpoint (-30 dB) and 2 s is its authored end.
         assertEquals(linear(-30.0), automation.gainAtFrame(1000).toDouble(), 2e-3)
         assertTrue(automation.gainAtFrame(2000) < 0.01f)
         assertEquals(linear(0.0), automation.gainAtFrame(0).toDouble(), 1e-3)
-    }
-
-    /**
-     * The ramp case uses the SAME piecewise table the exporter hands media3,
-     * inverted - not a constant mean, and not a fresh approximation.
-     */
-    @Test
-    fun rampClockFollowsTheProvidersOwnStepTable() {
-        val clipDurationTicks = ticksPerSecond
-        val sourceSpanTicks = 2 * ticksPerSecond
-        val ramp = EdlSpeedRamp(
-            easing = "linear",
-            points = listOf(
-                EdlSpeedPoint(0L, EdlRational(2, 1)),
-                EdlSpeedPoint(clipDurationTicks, EdlRational(2, 1)),
-            ),
-        )
-        val provider = RampSpeedProvider.create(
-            ramp = ramp,
-            clipDurationTicks = clipDurationTicks,
-            sourceSpanTicks = sourceSpanTicks,
-            ticksPerSecond = ticksPerSecond,
-        )
-        assertTrue("provider table is empty", provider.outputStepBoundariesUs().isNotEmpty())
-        // Same conversion the processor applies: us -> EDL ticks.
-        val ticksPerMicrosecond = ticksPerSecond.toDouble() / 1_000_000.0
-        fun toTicks(boundaries: LongArray): LongArray =
-            LongArray(boundaries.size) { index -> Math.round(boundaries[index] * ticksPerMicrosecond) }
-        val clock = RetimeAudioClock.ofSteps(
-            sourceBounds = toTicks(provider.sourceStepBoundariesUs()),
-            clipBounds = toTicks(provider.outputStepBoundariesUs()),
-        )
-        // 2 s of source is the whole 1 s clip.
-        assertEquals(
-            clipDurationTicks.toDouble(),
-            clock.clipTicksAt(sourceSpanTicks).toDouble(),
-            1_000.0,
-        )
-        assertEquals(
-            clipDurationTicks / 2.0,
-            clock.clipTicksAt(ticksPerSecond).toDouble(),
-            1_000.0,
-        )
-        assertEquals(0L, clock.clipTicksAt(0L))
     }
 }

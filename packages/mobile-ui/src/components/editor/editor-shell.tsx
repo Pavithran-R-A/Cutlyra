@@ -30,6 +30,7 @@ import { ChromaKeyPanel } from "../panels/chroma-key-panel";
 import { CHROMA_KEY_EFFECT_TYPE } from "@cutlyra/editor-core/effects/chroma-key";
 import { ExportSheet } from "../panels/export-sheet";
 import { KeyframeGraphSheet } from "../panels/keyframe-graph-sheet";
+import { VolumeKeyframeEditor } from "../panels/volume-keyframe-editor";
 import { KeyframeControl } from "../timeline/keyframe-control";
 import { getClipKeyframeEasing } from "../../editor/keyframes";
 import {
@@ -106,7 +107,7 @@ import { PanelSheet } from "../panel-sheet";
 import { SheetHeader } from "../sheet-header";
 import { ProgressOverlay } from "../progress-overlay";
 
-type SheetId = PrimaryToolId | "export" | "graph";
+type SheetId = PrimaryToolId | "export" | "graph" | "volume";
 
 interface EditorShellProps {
 	className?: string;
@@ -940,6 +941,11 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 					onSetRetime={(retime) => setRetimeConfig({ editor, ref: selectedRef, retime })}
 					speedCurveEnabled={SPEED_RAMP_UI_ENABLED}
 					onSetVolume={(db) => setElementParam({ editor, ref: selectedRef, key: "volume", value: db })}
+					onOpenVolumeKeys={
+						AUDIBLE_ELEMENT_TYPES.has(selectedElement.type)
+							? () => setActiveSheet("volume")
+							: undefined
+					}
 					onSetAudioFade={({ fadeIn, fadeOut }) =>
 						setAudioFades({ editor, ref: selectedRef, fadeIn, fadeOut })
 					}
@@ -1297,6 +1303,15 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 						}
 					}}
 					onClose={closeSheet}
+				/>
+			)}
+
+			{activeSheet === "volume" && selectedRef && selectedElement && AUDIBLE_ELEMENT_TYPES.has(selectedElement.type) && (
+				<VolumeKeyframeEditor
+					editor={editor}
+					elementRef={selectedRef}
+					element={selectedElement}
+					onClose={() => setActiveSheet("edit")}
 				/>
 			)}
 
