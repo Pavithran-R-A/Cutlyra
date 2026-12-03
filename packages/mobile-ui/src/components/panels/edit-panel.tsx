@@ -76,6 +76,9 @@ interface EditPanelProps {
 	/** Reverse failure, shown verbatim. */
 	reverseError?: string | null;
 	onCancelReverse?: () => void;
+	/** Reverse audio policy: true reverses the source audio too. */
+	reverseIncludesAudio?: boolean;
+	onSetReverseIncludesAudio?: (enabled: boolean) => void;
 	/** Freeze Frame at the playhead (video clips only). */
 	onFreeze?: () => void;
 	/** Non-null while a frame is being captured and the edit is committed. */
@@ -134,6 +137,8 @@ export function EditPanel({
 	reverseProgress = null,
 	reverseError = null,
 	onCancelReverse,
+	reverseIncludesAudio = true,
+	onSetReverseIncludesAudio,
 	onFreeze,
 	freezeBusy = false,
 	freezeError = null,
@@ -268,10 +273,26 @@ export function EditPanel({
 			)}
 
 			{onReverse && (
-				<p className="cc-replace-prompt__text">
-					Reversing rewrites this clip's frames into a new file; the original
-					stays in the project. Reversed clips are silent.
-				</p>
+				<>
+					<p className="cc-replace-prompt__text">
+						Reversing rewrites this clip's frames into a new file; the original
+						stays in the project.
+					</p>
+					{onSetReverseIncludesAudio && (
+						<ToggleRow
+							label="Reverse audio too"
+							active={reverseIncludesAudio}
+							onToggle={() =>
+								onSetReverseIncludesAudio(!reverseIncludesAudio)
+							}
+						/>
+					)}
+					<p className="cc-hint" style={{ marginTop: 6, fontSize: 12, opacity: 0.72 }}>
+						{reverseIncludesAudio
+							? "Audio in the reversed range is reversed sample-for-sample and muxed into the new file."
+							: "Silent reverse: the new file carries video only."}
+					</p>
+				</>
 			)}
 
 			{freezeHoldSeconds !== undefined && (

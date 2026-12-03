@@ -334,7 +334,8 @@ export interface FreezeFrameCapture {
 /**
  * One generated reversed file. `uri` is a playback URI for the WebView;
  * `relativePath` is the durable custody-relative identity the media asset row
- * stores. `hasAudio` is false by construction — see `reverseVideo`.
+ * stores. `hasAudio` says whether the source audio was reversed into the
+ * generated file; a silent reverse reports false.
  */
 export interface ReverseVideoResult {
 	assetId: string;
@@ -345,7 +346,7 @@ export interface ReverseVideoResult {
 	/** Length of the generated file: exactly the clip's source span. */
 	durationMs: number;
 	frameCount: number;
-	hasAudio: false;
+	hasAudio: boolean;
 	startMs: number;
 	endMs: number;
 }
@@ -685,6 +686,8 @@ export interface NativeBridge {
 			startMs: number;
 			endMs: number;
 			fps?: number;
+			/** Reverse the source audio into the generated file too. */
+			includeAudio?: boolean;
 			referencedReversePaths?: string[];
 		},
 		onProgress?: (progress: {

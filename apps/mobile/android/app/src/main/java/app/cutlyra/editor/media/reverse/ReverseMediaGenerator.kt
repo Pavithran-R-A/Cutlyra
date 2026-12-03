@@ -117,6 +117,9 @@ object ReverseMediaGenerator {
         endMs: Long,
         fps: Int,
         custodyRoot: File,
+        /** Reverse the source audio into the generated file too. False keeps
+         *  the historical silent reverse. */
+        includeAudio: Boolean = false,
         isCancelled: () -> Boolean = { false },
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): GeneratedMedia {
@@ -303,6 +306,59 @@ object ReverseMediaGenerator {
                 }
             }
 
+            // Finalize the video file BEFORE the audio pass: the muxer only
+            // writes its index on stop(), and the mux step reads the file back.
+            runCatching { encoder.stop() }
+            runCatching { encoder.release() }
+            encoder = null
+            if (muxerStarted) {
+                runCatching { muxer?.stop() }
+                muxerStarted = false
+            }
+            runCatching { muxer?.release() }
+            muxer = null
+
+            var hasAudio = false
+            if (includeAudio) {
+                val pcm = ReversedAudio.decodeReversedSource(
+                    sourceFile = sourceFile,
+                    startMs = startMs,
+                    endMs = effectiveEnd,
+                    tempDir = directory,
+                    isCancelled = isCancelled,
+                )
+                if (pcm != null) {
+                    val audioFile = File(directory, "reverse-audio-${UUID.randomUUID()}.mp4")
+                    val muxedFile = File(directory, "reverse-mux-${UUID.randomUUID()}.mp4")
+                    try {
+                        if (isCancelled()) {
+                            throw ReverseException("CANCELLED", "Reverse generation was cancelled")
+                        }
+                        ReversedAudio.encodeReversedAudio(
+                            pcm = pcm,
+                            destination = audioFile,
+                            isCancelled = isCancelled,
+                        )
+                        ReversedAudio.muxVideoAndAudio(
+                            videoFile = file,
+                            audioFile = audioFile,
+                            destination = muxedFile,
+                        )
+                        if (!file.delete() || !muxedFile.renameTo(file)) {
+                            throw ReverseException(
+                                "IO_ERROR",
+                                "Could not replace the reversed video with its audio-muxed version",
+                            )
+                        }
+                        hasAudio = true
+                    } finally {
+                        pcm.pcmFile.delete()
+                        audioFile.delete()
+                        muxedFile.delete()
+                    }
+                }
+            }
+
             return GeneratedMedia(
                 relativePath = "$REVERSE_SUBDIR/${file.name}",
                 file = file,
@@ -310,6 +366,7 @@ object ReverseMediaGenerator {
                 height = height,
                 durationMs = effectiveEnd - startMs,
                 frameCount = frameCount,
+                hasAudio = hasAudio,
             )
         } catch (e: ReverseException) {
             outputFile?.delete()

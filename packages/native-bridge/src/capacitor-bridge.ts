@@ -220,6 +220,7 @@ interface NativeBridgePluginSpec {
 		startMs: number;
 		endMs: number;
 		fps?: number;
+		includeAudio?: boolean;
 		referencedReversePaths?: string[];
 	}): Promise<{
 		assetId: string;
@@ -678,6 +679,7 @@ export function createCapacitorBridge({
 				startMs,
 				endMs,
 				fps,
+				includeAudio,
 				referencedReversePaths,
 			}: {
 				assetId: string;
@@ -685,6 +687,7 @@ export function createCapacitorBridge({
 				startMs: number;
 				endMs: number;
 				fps?: number;
+				includeAudio?: boolean;
 				referencedReversePaths?: string[];
 			},
 			onProgress?: (progress: { done: number; total: number; progress: number }) => void,
@@ -709,6 +712,7 @@ export function createCapacitorBridge({
 					startMs,
 					endMs,
 					fps,
+					includeAudio: includeAudio === true,
 					referencedReversePaths,
 				});
 				return {
@@ -719,8 +723,7 @@ export function createCapacitorBridge({
 					height: result.height,
 					durationMs: result.durationMs,
 					frameCount: result.frameCount,
-					// Video-only by construction (see `reverseVideo`).
-					hasAudio: false,
+					hasAudio: result.hasAudio === true,
 					startMs: result.startMs,
 					endMs: result.endMs,
 				};

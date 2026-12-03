@@ -85,6 +85,8 @@ import {
 	readAudioRole,
 	readProjectAudioDucking,
 	setProjectAudioDucking,
+	readReverseAudioEnabled,
+	setReverseAudioEnabled,
 	freezeFrameAtPlayhead,
 	reverseClip,
 	cancelReverseClip,
@@ -908,6 +910,10 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 							: undefined
 					}
 					reverseBusy={reverseBusy}
+					reverseIncludesAudio={readReverseAudioEnabled({ editor })}
+					onSetReverseIncludesAudio={(enabled) =>
+						setReverseAudioEnabled({ editor, enabled })
+					}
 					reverseProgress={reverseProgress}
 					reverseError={reverseError}
 					onCancelReverse={() => {
