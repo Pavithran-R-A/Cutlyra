@@ -47,7 +47,10 @@ import { mediaTimeToSeconds } from "@cutlyra/editor-core/wasm";
 import { calculateTotalDuration } from "@cutlyra/editor-core/timeline";
 import type { SceneTracks, TimelineElement, TimelineTrack } from "@cutlyra/editor-core/timeline";
 import type { MediaAsset } from "@cutlyra/editor-core";
-import { sampleSourceWaveformSummary } from "@cutlyra/editor-core/media/waveform-summary";
+import {
+	sampleSourceWaveformSummary,
+	buildWaveformSampleBuckets,
+} from "@cutlyra/editor-core/media/waveform-summary";
 import type { FrameRate } from "opencut-wasm";
 import {
 	getWaveformsVersion,
@@ -143,26 +146,30 @@ function audioClipPeaks({
 	const summary = getWaveformSummary(asset.id);
 	if (!summary) return undefined;
 
-	const rate =
-		"retime" in element && element.retime ? element.retime.rate : 1;
 	const trimStartSec = mediaTimeToSeconds({ time: element.trimStart });
 	const durationSec = mediaTimeToSeconds({ time: element.duration });
-	const windowSec = durationSec * rate;
-	const startSample = Math.max(0, trimStartSec * summary.sampleRate);
-	const endSample = Math.min(
-		summary.totalSamples,
-		startSample + windowSec * summary.sampleRate,
-	);
-	if (endSample <= startSample) return undefined;
+	if (durationSec <= 0) return undefined;
+	const retime =
+		"retime" in element && element.retime ? element.retime : undefined;
 	const bucketCount = Math.min(400, Math.max(16, Math.round(durationSec * 20)));
-	const span = (endSample - startSample) / bucketCount;
-	return sampleSourceWaveformSummary({
-		summary,
-		buckets: Array.from({ length: bucketCount }, (_, i) => ({
-			bucketStart: startSample + i * span,
-			bucketEnd: startSample + (i + 1) * span,
-		})),
+	// Route every bucket through the shared retime-aware mapper so speed ramps
+	// (linear and multi-point) and trims stay aligned with the exported audio,
+	// instead of assuming a constant rate over the whole clip.
+	const sampleBuckets = buildWaveformSampleBuckets({
+		clipLeftPx: 0,
+		clipRightPx: bucketCount,
+		barCount: bucketCount,
+		pixelsPerSecond: bucketCount / durationSec,
+		clipDurationSec: durationSec,
+		sourceStartSec: trimStartSec,
+		retime,
+		sampleRate: summary.sampleRate,
+		maxSampleExclusive: summary.totalSamples,
+		barStepPx: 1,
 	});
+	const peaks = sampleSourceWaveformSummary({ summary, buckets: sampleBuckets });
+	if (peaks.every((value) => value === 0)) return undefined;
+	return peaks;
 }
 
 function keyframeVMs({ element }: { element: TimelineElement }): TimelineClipVM["keyframes"] {

@@ -80,6 +80,16 @@ export class WaveformCache {
 			throw new Error(`No waveform source available for ${sourceKey}`);
 		}
 
+		// Bound memory: decoding multi-hundred-MB media into an AudioBuffer
+		// can exhaust the tab. Refuse huge sources up front instead of OOMing;
+		// callers cache the failure as a null summary (flat placeholder strip).
+		const MAX_WAVEFORM_SOURCE_BYTES = 25 * 1024 * 1024;
+		if (arrayBuffer.byteLength > MAX_WAVEFORM_SOURCE_BYTES) {
+			throw new Error(
+				`Waveform source too large (${arrayBuffer.byteLength} bytes > ${MAX_WAVEFORM_SOURCE_BYTES}) for ${sourceKey}`,
+			);
+		}
+
 		const audioContext = createAudioContext();
 		try {
 			const buffer = await audioContext.decodeAudioData(arrayBuffer.slice(0));
