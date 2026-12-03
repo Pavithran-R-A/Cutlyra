@@ -14,12 +14,17 @@
  * ## Mixing policy (implemented, not implied)
  *
  * A voiceover is mixed at **unity gain** (element volume 1.0, i.e. 0 dB) and
- * SUMMED with the clip audio underneath it — there is no automatic ducking of
- * the bed and no side-chain compression. The exporter's `LimitingAudioMixer`
- * caps the sum at full scale, so a loud voiceover over loud music is limited
- * rather than clipped. Users who want ducking lower the clip's own volume or
- * the voiceover's, per element — both are ordinary audio-element params.
- * `ExportVoiceoverInstrumentedTest` measures the unity gain against the bed.
+ * SUMMED with the clip audio underneath it. The take's element carries
+ * `params.audioRole = "dialogue"`, which is what automatic music-bed ducking
+ * triggers on (`timeline/audio-ducking.ts`): clips the user designates as
+ * `"music"` drop by a configurable amount while a dialogue interval plays,
+ * and nothing else is touched. An unassigned clip is neither a trigger nor
+ * ducked, so a project with no roles keeps the exact unity-gain sum this
+ * comment used to describe. The exporter's `LimitingAudioMixer` caps the sum at
+ * full scale, so a loud voiceover over loud music is limited rather than
+ * clipped. `ExportVoiceoverInstrumentedTest` and
+ * `ExportDuckingInstrumentedTest` measure the mix and the envelope from
+ * decoded AAC.
  *
  * ## Limits and lifecycle
  *
@@ -167,14 +172,19 @@ export async function commitVoiceoverTake({
 		voiceoverTakeId: take.relativePath.replace(/^.*\//, "").replace(/\.wav$/, ""),
 	};
 	const addAsset = new AddMediaAssetCommand({ projectId, asset });
-	const insert = new InsertElementCommand({
-		element: buildElementFromMedia({
+	const element = buildElementFromMedia({
 			mediaId: addAsset.getAssetId(),
 			mediaType: "audio",
 			name,
 			duration: mediaTimeFromSeconds({ seconds: durationSeconds }),
 			startTime: mediaTimeFromSeconds({ seconds: startSeconds }),
-		}),
+		});
+	// The take IS dialogue: the role is what the ducking envelope triggers on.
+	// Written in the same undo step as the insert (the element is part of the
+	// InsertElementCommand), so undo removes it with the clip.
+	element.params = { ...element.params, audioRole: "dialogue" };
+	const insert = new InsertElementCommand({
+		element,
 		placement: { mode: "auto", trackType: "audio" },
 	});
 	editor.command.execute({ command: new BatchCommand([addAsset, insert]) });

@@ -9,8 +9,18 @@ import type { AudioClipSource } from "@/media/audio";
 import { createAudioContext, collectAudioClips } from "@/media/audio";
 import {
 	buildAudioGainAutomation,
+	getElementAudioRole,
 	hasAnimatedVolume,
+	hasAudioDucking,
+	type ClipDuckingContext,
 } from "@/timeline/audio-state";
+import {
+	DEFAULT_AUDIO_DUCKING,
+	clampDuckingSettings,
+	collectDuckIntervals,
+	type AudioDuckingSettings,
+	type DuckInterval,
+} from "@/timeline/audio-ducking";
 import { createAudioMasteringChain } from "@/media/audio-mastering";
 import {
 	getClipTimeAtSourceTime,
@@ -75,6 +85,10 @@ export class AudioManager {
 	 *  above 0 means some clip is silent this session and a
 	 *  `[cutlyra-audio]` warn named it. */
 	private lastNativeSkippedCount = 0;
+	/** Music-bed ducking for the current playback session, computed from the
+	 *  same placed clips the mix uses (see `timeline/audio-ducking.ts`). */
+	private duckIntervals: DuckInterval[] = [];
+	private duckSettings: AudioDuckingSettings = DEFAULT_AUDIO_DUCKING;
 	private unsubscribers: Array<() => void> = [];
 
 	constructor(private editor: EditorCore) {
@@ -254,6 +268,16 @@ export class AudioManager {
 		const schedule: NativeAudioRouterClip[] = [];
 		this.lastNativeSkippedCount = 0;
 		let skippedCount = 0;
+		// The native router takes ONE constant gain per clip, so it cannot
+		// express the ducking envelope. A session with any ducked bed therefore
+		// must run on WebAudio, where the envelope is scheduled sample-
+		// accurately — otherwise the preview would not duck while the export
+		// does.
+		for (const clip of this.clips) {
+			if (hasAudioDucking({ element: clip.timelineElement, ducking: this.duckingContextFor({ clip }) })) {
+				return false;
+			}
+		}
 		for (const clip of this.clips) {
 			if (clip.muted) continue;
 			// The native router takes ONE rate per clip, so a speed ramp cannot
@@ -353,6 +377,23 @@ export class AudioManager {
 
 		this.clips = await collectAudioClips({ tracks, mediaAssets });
 		if (!this.editor.playback.getIsPlaying()) return;
+
+		this.duckSettings = clampDuckingSettings(
+			{
+				settings:
+					this.editor.project.getActive()?.settings.audioDucking ??
+					DEFAULT_AUDIO_DUCKING,
+			},
+		);
+		this.duckIntervals = collectDuckIntervals({
+			clips: this.clips.map((clip) => ({
+				startTime: clip.startTime,
+				duration: clip.duration,
+				muted: clip.muted,
+				audioRole: getElementAudioRole({ element: clip.timelineElement }),
+			})),
+			ticksPerSecond: TICKS_PER_SECOND,
+		});
 
 		this.playbackStartTime = time;
 		this.playbackStartContextTime = audioContext.currentTime;
@@ -704,8 +745,23 @@ export class AudioManager {
 				"undefined" ||
 			this.hasCurveRetime({ clip }) ||
 			hasAnimatedVolume({ element: clip.timelineElement }) ||
+			hasAudioDucking({ element: clip.timelineElement, ducking: this.duckingContextFor({ clip }) }) ||
 			shouldMaintainPitchForRetime({ retime: clip.retime })
 		);
+	}
+
+	/** The ducking view of one placed clip (its own output-timeline start). */
+	private duckingContextFor({
+		clip,
+	}: {
+		clip: AudioClipSource;
+	}): ClipDuckingContext {
+		return {
+			intervals: this.duckIntervals,
+			settings: this.duckSettings,
+			clipStartTicks: Math.round(clip.startTime * TICKS_PER_SECOND),
+			ticksPerSecond: TICKS_PER_SECOND,
+		};
 	}
 
 	private hasCurveRetime({ clip }: { clip: AudioClipSource }): boolean {
@@ -733,7 +789,9 @@ export class AudioManager {
 		clipGain.gain.cancelScheduledValues(startTimestamp);
 		clipGain.gain.setValueAtTime(clip.volume, startTimestamp);
 
-		if (!hasAnimatedVolume({ element: clip.timelineElement })) {
+		const ducking = this.duckingContextFor({ clip });
+		const ducked = hasAudioDucking({ element: clip.timelineElement, ducking });
+		if (!hasAnimatedVolume({ element: clip.timelineElement }) && !ducked) {
 			return;
 		}
 
@@ -741,6 +799,7 @@ export class AudioManager {
 			element: clip.timelineElement,
 			fromLocalTime: startLocalTime,
 			toLocalTime: clip.duration,
+			ducking: ducked ? ducking : null,
 		});
 
 		if (points.length === 0) {

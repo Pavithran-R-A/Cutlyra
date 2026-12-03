@@ -16,6 +16,13 @@ import type {
 } from "@cutlyra/editor-core";
 import { referencedCustodyPaths } from "@cutlyra/editor-core";
 import type { CaptionWord, ElementRef, RetimeConfig, TimelineElement } from "@cutlyra/editor-core/timeline";
+import {
+	DEFAULT_AUDIO_DUCKING,
+	clampDuckingSettings,
+	normalizeAudioRole,
+	type AudioDuckingSettings,
+	type AudioRole,
+} from "@cutlyra/editor-core/timeline";
 import type { ParamValues } from "@cutlyra/editor-core/params";
 import type {
 	Template,
@@ -2134,6 +2141,77 @@ export function resetVolumeKeyframes({
 }
 
 // --------------------------- Replace clip (#74) ------------------------------
+
+// ----------------------- audio roles and ducking (D2) ------------------------
+
+/** The role the clip explicitly carries, or null when unassigned. */
+export function readAudioRole({
+	element,
+}: {
+	element: TimelineElement;
+}): AudioRole | null {
+	return normalizeAudioRole(element.params.audioRole);
+}
+
+/**
+ * Designate a clip as dialogue (ducking TRIGGER) or a music bed (DUCKED), or
+ * clear the designation. One undoable command, persisted in `params` with the
+ * rest of the element — so save/reopen, backup/restore and undo/redo all work
+ * exactly like any other param edit.
+ */
+export function setAudioRole({
+	editor,
+	ref,
+	role,
+}: {
+	editor: EditorCore;
+	ref: ElementRef;
+	role: AudioRole | null;
+}): boolean {
+	const element = getElement({ editor, ref });
+	if (!element) return false;
+	if (readAudioRole({ element }) === role) return false;
+	const params = { ...element.params };
+	if (role) params.audioRole = role;
+	else delete params.audioRole;
+	editor.timeline.updateElements({
+		updates: [{ trackId: ref.trackId, elementId: ref.elementId, patch: { params } }],
+	});
+	return true;
+}
+
+/** Project-wide ducking settings (absent = the shared defaults). */
+export function readProjectAudioDucking({
+	editor,
+}: {
+	editor: EditorCore;
+}): AudioDuckingSettings {
+	return clampDuckingSettings(
+		{
+			settings:
+				editor.project.getActive()?.settings.audioDucking ?? DEFAULT_AUDIO_DUCKING,
+		},
+	);
+}
+
+/**
+ * Write the ducking settings as ONE undoable project-settings command. The
+ * preview and both exporters read the same values, so this is the only way the
+ * numbers can change.
+ */
+export function setProjectAudioDucking({
+	editor,
+	settings,
+}: {
+	editor: EditorCore;
+	settings: Partial<AudioDuckingSettings>;
+}): boolean {
+	const next = clampDuckingSettings({
+		settings: { ...readProjectAudioDucking({ editor }), ...settings },
+	});
+	new UpdateProjectSettingsCommand({ audioDucking: next }).execute();
+	return true;
+}
 
 /** What picking a replacement file produced. Nothing here has mutated the
  *  project yet: a picked-but-unapplied asset is deliberately NOT registered in

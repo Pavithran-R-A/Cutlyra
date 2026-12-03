@@ -362,6 +362,31 @@ function validateClip({
 		}
 	}
 
+	// Explicit audio role. Absent is legal (unassigned); anything else must be
+	// one of the two roles the ducking envelope understands, otherwise a native
+	// mapper would silently treat a typo as "unassigned" and the preview and
+	// export would disagree about which clip is the bed.
+	if (
+		clip.audioRole !== undefined &&
+		clip.audioRole !== "dialogue" &&
+		clip.audioRole !== "music"
+	) {
+		issues.error({
+			path: `${path}.audioRole`,
+			message: `expected "dialogue", "music" or absent, got ${JSON.stringify(clip.audioRole)}`,
+		});
+	}
+	if (
+		clip.audioRole !== undefined &&
+		clip.kind !== "video" &&
+		clip.kind !== "audio"
+	) {
+		issues.warn({
+			path: `${path}.audioRole`,
+			message: `a "${clip.kind}" clip has no audio, so its audioRole has no effect`,
+		});
+	}
+
 	const needsAsset =
 		clip.kind === "video" || clip.kind === "image" || clip.kind === "audio";
 	if (needsAsset) {
@@ -766,6 +791,28 @@ export function validateEdl({
 
 	// --- output -------------------------------------------------------------
 	issues.rational({ path: "output.fps", value: edl.output?.fps });
+	if (edl.output?.audioDucking) {
+		const ducking = edl.output.audioDucking;
+		if (typeof ducking.enabled !== "boolean") {
+			issues.error({
+				path: "output.audioDucking.enabled",
+				message: `expected a boolean, got ${JSON.stringify(ducking.enabled)}`,
+			});
+		}
+		const numeric = [
+			["reductionDb", ducking.reductionDb, 0, 40],
+			["attackMs", ducking.attackMs, 0, 2_000],
+			["releaseMs", ducking.releaseMs, 0, 4_000],
+		] as const;
+		for (const [key, value, min, max] of numeric) {
+			if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
+				issues.error({
+					path: `output.audioDucking.${key}`,
+					message: `expected a number in [${min}, ${max}], got ${JSON.stringify(value)}`,
+				});
+			}
+		}
+	}
 	if (!isInt(edl.output?.bitrate) || edl.output.bitrate <= 0) {
 		issues.error({
 			path: "output.bitrate",

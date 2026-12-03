@@ -88,6 +88,13 @@ internal class ClipGainAudioProcessor(
      *  constant level. The preview has honoured these since the animation
      *  layer landed; native export used to refuse the whole clip instead. */
     private val volumeChannel: EdlAnimationChannel? = null,
+    /** Automatic music-bed ducking, or `null` when this clip is not a
+     *  designated music bed (or no dialogue is over it). The envelope is the
+     *  shared port in `VoiceoverDucking.kt`. */
+    private val ducking: VoiceoverDucking? = null,
+    /** This clip's position on the OUTPUT timeline: the offset that turns a
+     *  clip-local frame into the global tick the ducking envelope reads. */
+    private val clipStartTicks: Long = 0L,
 ) : Int16AudioProcessor() {
     private val baseVolumeDb: Double = volumeDb
     private val linearGain: Float = 10.0.pow(volumeDb / 20.0).toFloat()
@@ -100,13 +107,18 @@ internal class ClipGainAudioProcessor(
     /** Non-null only when this clip actually fades. */
     private var windows: AudioFadeMath.Windows? = null
     private var framesProcessed: Long = 0L
+    /** Ticks advanced by one audio frame; only used by the ducking clock. */
+    private var frameTicks: Double = 0.0
 
     private val hasFade: Boolean =
         audioFade != null && (audioFade.inTicks > 0L || audioFade.outTicks > 0L)
 
     override fun isActive(): Boolean =
         super.isActive() &&
-            (hasFade || volumeChannel != null || kotlin.math.abs(linearGain - 1f) > 1e-4f)
+            (hasFade ||
+                volumeChannel != null ||
+                ducking != null ||
+                kotlin.math.abs(linearGain - 1f) > 1e-4f)
 
     override fun onConfigure(
         inputAudioFormat: AudioProcessor.AudioFormat,
@@ -115,6 +127,7 @@ internal class ClipGainAudioProcessor(
         		limiter = LookaheadLimiter(sampleRate = format.sampleRate)
 		channels = format.channelCount.coerceAtLeast(1)
 		framesProcessed = 0L
+		frameTicks = ticksPerSecond.toDouble() / format.sampleRate.coerceAtLeast(1).toDouble()
 					automation = volumeChannel?.let {
 			VolumeAutomation(
 				channel = it,
@@ -149,7 +162,8 @@ internal class ClipGainAudioProcessor(
     	override fun transform(samples: FloatArray, count: Int) {
 		val fade = windows
 		val auto = automation
-		if (fade == null && auto == null) {
+		val duck = ducking
+		if (fade == null && auto == null && duck == null) {
 			for (i in 0 until count) samples[i] *= linearGain
 		} else {
 			val frameCount = count / channels
@@ -168,7 +182,17 @@ internal class ClipGainAudioProcessor(
 				} else {
 					1f
 				}
-				val gain = level * envelope
+				// Ducking is a GLOBAL-timeline function: the clip's own output
+				// start is what makes a moved/trimmed/retimed clip duck against
+				// the dialogue actually over it.
+				val duckGain = if (duck != null) {
+					duck.gainAt(
+						clipStartTicks.toDouble() + frameIndex.toDouble() * frameTicks,
+					)
+				} else {
+					1f
+				}
+				val gain = level * envelope * duckGain
 				val base = frame * channels
 				for (channel in 0 until channels) {
 					samples[base + channel] *= gain

@@ -180,6 +180,13 @@ object EdlParser {
                     outTicks = fade.getLong("outTicks"),
                 )
             },
+            audioRole = o.optStringOrNull("audioRole")?.also { role ->
+                if (role != "dialogue" && role != "music") {
+                    throw EdlParseException(
+                        "clip ${o.getString("clipId")} has audioRole '$role'; expected 'dialogue' or 'music'",
+                    )
+                }
+            },
             speedRamp = o.optJSONObject("speedRamp")?.let { ramp ->
                 parseSpeedRamp(ramp, durationTicks)
             },
@@ -321,6 +328,14 @@ object EdlParser {
             resolutionWidth = o.getJSONObject("resolution").getInt("width"),
             resolutionHeight = o.getJSONObject("resolution").getInt("height"),
             includeAudio = o.getBoolean("includeAudio"),
+            audioDucking = o.optJSONObject("audioDucking")?.let { ducking ->
+                EdlAudioDucking(
+                    enabled = ducking.optBoolean("enabled", true),
+                    reductionDb = ducking.optDouble("reductionDb", 12.0),
+                    attackMs = ducking.optDouble("attackMs", 150.0),
+                    releaseMs = ducking.optDouble("releaseMs", 400.0),
+                )
+            },
         )
 
     private fun jsonObjectToMap(o: JSONObject): Map<String, Any?> {
