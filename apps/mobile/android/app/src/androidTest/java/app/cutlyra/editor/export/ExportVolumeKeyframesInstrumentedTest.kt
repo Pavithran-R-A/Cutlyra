@@ -17,6 +17,8 @@ import app.cutlyra.editor.edl.EdlKeyframe
 import app.cutlyra.editor.edl.EdlMeta
 import app.cutlyra.editor.edl.EdlOutput
 import app.cutlyra.editor.edl.EdlRational
+import app.cutlyra.editor.edl.EdlSpeedPoint
+import app.cutlyra.editor.edl.EdlSpeedRamp
 import app.cutlyra.editor.edl.EdlTrack
 import app.cutlyra.editor.edl.EdlTrackKind
 import app.cutlyra.editor.edl.EdlTrackType
@@ -120,9 +122,14 @@ class ExportVolumeKeyframesInstrumentedTest {
         wav: File,
         animations: List<EdlAnimationChannel>,
         muted: Boolean = false,
+        durationTicks: Long = ticksPerSecond,
+        sourceStartTicks: Long = 0L,
+        sourceEndTicks: Long = 2 * ticksPerSecond,
+        speed: EdlRational = EdlRational(2, 1),
+        speedRamp: EdlSpeedRamp? = null,
     ): Edl {
-        val clipDurationTicks = ticksPerSecond
-        val sourceSpanTicks = 2 * ticksPerSecond
+        val clipDurationTicks = durationTicks
+        val sourceSpanTicks = sourceEndTicks - sourceStartTicks
         val video = createVideoOnlyFixture()
         tempFiles += video
         val videoAsset = EdlAsset(
@@ -177,16 +184,17 @@ class ExportVolumeKeyframesInstrumentedTest {
             name = wav.name,
             startTicks = 0,
             durationTicks = clipDurationTicks,
-            sourceStartTicks = 0,
-            sourceEndTicks = sourceSpanTicks,
-            // 2x: the clip plays the whole 2 s of source in 1 s of timeline.
-            speed = EdlRational(2, 1),
+            sourceStartTicks = sourceStartTicks,
+            sourceEndTicks = sourceEndTicks,
+            // 2x by default: the clip plays the whole 2 s of source in 1 s.
+            speed = speed,
             maintainPitch = false,
             volumeDb = 0.0,
             muted = muted,
             hidden = false,
             transform = identityTransform(),
             opacity = 1.0,
+            speedRamp = speedRamp,
             effects = emptyList(),
             hasMasks = false,
             animations = animations,
@@ -261,12 +269,12 @@ class ExportVolumeKeyframesInstrumentedTest {
         return out
     }
 
-    /** Full-scale-ish 2 s sine tone at 44100 Hz / 16-bit PCM mono. */
-    private fun synthesizeWav(toneHz: Double): File {
+    /** Full-scale-ish sine tone at 44100 Hz / 16-bit PCM mono. */
+    private fun synthesizeWav(toneHz: Double, toneSeconds: Double = 2.0): File {
         val file = File(context.cacheDir, "volume_tone_${System.nanoTime()}.wav")
         tempFiles += file
         val sampleRate = 44_100
-        val seconds = 2.0
+        val seconds = toneSeconds
         val samples = (sampleRate * seconds).toInt()
         val dataBytes = samples * 2
         val out = java.io.DataOutputStream(file.outputStream().buffered())
@@ -458,12 +466,16 @@ class ExportVolumeKeyframesInstrumentedTest {
      * rather than sampled at its centre: over 0.2 s the ramp falls 12 dB, and
      * the RMS is dominated by the loud end of the window.
      */
-    private fun expectedGainRms(fromSeconds: Double, toSeconds: Double): Double {
+    private fun expectedGainRms(
+        fromSeconds: Double,
+        toSeconds: Double,
+        durationSeconds: Double = 1.0,
+    ): Double {
         val steps = 2_000
         var sumsq = 0.0
         for (index in 0 until steps) {
             val t = fromSeconds + (toSeconds - fromSeconds) * (index + 0.5) / steps
-            val gain = Math.pow(10.0, -1.5 * t)
+            val gain = Math.pow(10.0, -3.0 * t / durationSeconds)
             sumsq += gain * gain
         }
         return sqrt(sumsq / steps)
@@ -506,6 +518,122 @@ class ExportVolumeKeyframesInstrumentedTest {
         assertWithin("quarter of the clip [0.15s, 0.35s)", early, expectedGainRms(0.15, 0.35))
         assertWithin("clip midpoint [0.40s, 0.60s)", middle, expectedGainRms(0.40, 0.60))
         assertTrue("the ramp must fall across the clip ($early -> $middle)", middle < early)
+    }
+
+    /**
+     * D1: at 1x the clip clock is the output clock, so a source trim must not
+     * move the envelope. The clip takes the second second of a 3 s tone.
+     */
+    @Test
+    fun keyframed_volume_keeps_the_clip_clock_under_a_source_trim() {
+        val wav = synthesizeWav(440.0, toneSeconds = 3.0)
+        assertEnvelopeMatches(
+            name = "trimmed",
+            edlFor = { animations ->
+                buildEdl(
+                    wav = wav,
+                    animations = animations,
+                    durationTicks = ticksPerSecond,
+                    sourceStartTicks = ticksPerSecond,
+                    sourceEndTicks = 2 * ticksPerSecond,
+                    speed = EdlRational(1, 1),
+                )
+            },
+            durationSeconds = 1.0,
+        )
+    }
+
+    /**
+     * D1: 0.5x stretches a 1 s source span over a 2 s clip. The envelope is
+     * authored across those 2 s, so the export must fall over the whole clip,
+     * not over the first second of it.
+     */
+    @Test
+    fun keyframed_volume_keeps_the_clip_clock_at_half_speed() {
+        val wav = synthesizeWav(440.0, toneSeconds = 3.0)
+        val clipTicks = 2 * ticksPerSecond
+        assertEnvelopeMatches(
+            name = "halfspeed",
+            edlFor = { animations ->
+                buildEdl(
+                    wav = wav,
+                    animations = animations,
+                    durationTicks = clipTicks,
+                    sourceStartTicks = ticksPerSecond,
+                    sourceEndTicks = 2 * ticksPerSecond,
+                    speed = EdlRational(1, 2),
+                )
+            },
+            durationSeconds = 2.0,
+            windows = listOf(0.3 to 0.7, 0.8 to 1.2),
+        )
+    }
+
+    /**
+     * D1: a multi-point (linear 1x -> 3x) ramp consumes 2 s of source across a
+     * 1 s clip, so its mean rate is 2x — but the envelope still runs on the
+     * clip's 1 s, exactly as it does for a constant 2x clip.
+     */
+    @Test
+    fun keyframed_volume_keeps_the_clip_clock_across_a_speed_ramp() {
+        val wav = synthesizeWav(440.0, toneSeconds = 3.0)
+        val ramp = EdlSpeedRamp(
+            easing = "linear",
+            points = listOf(
+                EdlSpeedPoint(atTicks = 0L, rate = EdlRational(1, 1)),
+                EdlSpeedPoint(atTicks = ticksPerSecond, rate = EdlRational(3, 1)),
+            ),
+        )
+        assertEnvelopeMatches(
+            name = "ramped",
+            edlFor = { animations ->
+                buildEdl(
+                    wav = wav,
+                    animations = animations,
+                    durationTicks = ticksPerSecond,
+                    sourceStartTicks = 0L,
+                    sourceEndTicks = 2 * ticksPerSecond,
+                    speed = EdlRational(2, 1),
+                    speedRamp = ramp,
+                )
+            },
+            durationSeconds = 1.0,
+            tolerance = 0.30,
+        )
+    }
+
+    /**
+     * Measures the exported envelope against the authored ramp, integrated over
+     * the same windows. The control is the SAME project without the channel, so
+     * speed, trim and duration cancel out and only the envelope differs.
+     */
+    private fun assertEnvelopeMatches(
+        name: String,
+        edlFor: (List<EdlAnimationChannel>) -> Edl,
+        durationSeconds: Double,
+        windows: List<Pair<Double, Double>> = listOf(0.15 to 0.35, 0.40 to 0.60),
+        tolerance: Double = 0.25,
+    ) {
+        val control = decodeAudio(export(edlFor(emptyList()), "$name-control"))
+        val measured = decodeAudio(export(edlFor(listOf(volumeRamp((durationSeconds * ticksPerSecond).toLong()))), name))
+        val first = windows.first()
+        val firstControl = windowRms(control, first.first, first.second)
+        assertTrue("control should be audible: $firstControl", firstControl > 500.0)
+        for ((windowFrom, windowTo) in windows) {
+            // Each window is measured against the UNSHAPED control over the same
+            // window: the ratio is then the envelope alone, with the source
+            // tone, its trim and its retiming cancelled out.
+            val controlLevel = windowRms(control, windowFrom, windowTo)
+            assertTrue("control should be audible in [$windowFrom, $windowTo): $controlLevel", controlLevel > 500.0)
+            val ratio = windowRms(measured, windowFrom, windowTo) / controlLevel
+            val expected = expectedGainRms(windowFrom, windowTo, durationSeconds)
+            assertTrue(
+                "$name [${windowFrom}s, ${windowTo}s) of a ${durationSeconds}s clip: " +
+                    "expected ${(expected * 100).toInt()}% of the control +-" +
+                    "${(tolerance * 100).toInt()}%, got ${(ratio * 100).toInt()}%",
+                ratio in (expected * (1 - tolerance))..(expected * (1 + tolerance)),
+            )
+        }
     }
 
     /**

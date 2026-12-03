@@ -1815,6 +1815,85 @@
 	gap: 12px;
 }
 
+/* D1 volume envelope: dB on the vertical axis, clip time on the horizontal.
+   Same 44px touch-target handles as the speed curve. */
+.cc-volume__plot {
+	position: relative;
+	height: 160px;
+	margin-top: 12px;
+	border-radius: 14px;
+	background: var(--cc-surface-2, rgba(255, 255, 255, 0.06));
+	border: 1px solid var(--cc-border, rgba(255, 255, 255, 0.12));
+	overflow: hidden;
+	touch-action: none;
+}
+
+.cc-volume__grid,
+.cc-volume__curve {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+.cc-volume__grid line {
+	stroke: var(--cc-border, rgba(255, 255, 255, 0.18));
+	stroke-width: 1;
+	stroke-dasharray: 3 3;
+	vector-effect: non-scaling-stroke;
+}
+
+.cc-volume__curve path {
+	fill: none;
+	stroke: var(--cc-accent, #4da3ff);
+	stroke-width: 2;
+}
+
+.cc-volume__playhead {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 1px;
+	background: var(--cc-accent, #4da3ff);
+	opacity: 0.5;
+	pointer-events: none;
+}
+
+.cc-volume__handle {
+	position: absolute;
+	padding: 0;
+	margin: 0;
+	transform: translate(-50%, -50%);
+	background: transparent;
+	border: 0;
+	display: grid;
+	place-items: center;
+}
+
+.cc-volume__dot {
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: var(--cc-accent, #4da3ff);
+	border: 3px solid var(--cc-surface-1, #14161a);
+	box-shadow: 0 0 0 1px var(--cc-accent, #4da3ff);
+}
+
+.cc-volume__handle[aria-pressed="true"] .cc-volume__dot {
+	width: 22px;
+	height: 22px;
+}
+
+.cc-volume__readout {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	margin-top: 8px;
+	font-size: 13px;
+	color: var(--cc-text-2, rgba(255, 255, 255, 0.72));
+}
+
 .cc-speed__plot {
 	position: relative;
 	height: 160px;
