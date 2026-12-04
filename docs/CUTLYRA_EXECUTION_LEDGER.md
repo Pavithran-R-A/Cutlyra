@@ -674,3 +674,46 @@ EdlToComposition into ClipGainAudioProcessor, three-band biquad EQ in the native
 PCM gain stage with per-channel state, flush reset and limiter integration.
 Gradle compileDebugKotlin BUILD SUCCESSFUL. Preview parity and mobile UI (PR C)
 remain.
+
+## Stage 3B qualification + CI repair (2026-12-04, continued)
+
+- CI repair: PR #133/#134 introduced 133 lint errors (baseline 131). Root cause:
+  `packages/editor-core/src/edl/build.ts` had mixed CRLF/CR line endings
+  (784 stray CR characters) that doubled eslint line numbers, leaving the
+  `eslint-disable-next-line` directive misaligned (unused-directive error) and
+  the `JSON.parse(json) as Edl` assertion flagged. Also `validate.ts` cast
+  `clip.eq` through `as unknown as Record<string, unknown>` (unsafe assertion).
+  Fixed by normalizing build.ts line endings to LF and removing the validate.ts
+  assertion (use the typed EdlEq directly). Lint restored to 130 (within 131).
+  Invariants green (1204 tests pass, 0 fail).
+
+- Native EQ onFlush: `onFlush()` previously set `limiter = null`, disabling
+  clipping protection for the remainder of a stream after a flush. Fixed by
+  recreating the LookaheadLimiter (resetting state) instead of dropping it;
+  sample rate is now stored from onConfigure. Gradle compileDebugKotlin BUILD
+  SUCCESSFUL.
+
+- Added TS tests: `packages/editor-core/src/audio/eq.test.ts` (12 tests:
+  clamp, normalize, presets, isEqDefault, flat/bypass magnitude, band boost
+  direction, coefficient finiteness across sample rates, max-boost safety,
+  nyquist safety). All pass.
+
+- Added Web Audio preview helper: `packages/editor-core/src/audio/eq-webaudio.ts`
+  (`createEqFilterChain`, `connectWithEq`) builds an IIRFilterNode chain using
+  the same biquad coefficients as eq.ts, so preview and export share one
+  difference equation. Returns null when flat/bypassed. Typecheck + lint clean.
+
+## Remaining (Stage 3C → 8)
+
+- Stage 3C: mobile EQ panel (sliders, frequency-response graph, Flat/Warm/
+  Bright/Vocal presets, bypass/reset, live preview, undo/redo, persistence) and
+  end-to-end import→EQ→preview→save→reopen→export→decoded AAC verification.
+- Stage 4: offline noise reduction (shared model, DSP, native export, preview,
+  UI) — not started.
+- Stage 5: offline sound library (categories, search, previews, insertion,
+  original/licensed assets) — not started.
+- Stage 6: creator tools + feature freeze verification — not started.
+- Stage 7: comprehensive QA (bounded streaming waveform, persistent audio
+  separation linkage, release-blocking defects) — not started.
+- Stage 8: final release qualification (performance, normal/R8 builds, lint
+  reduction, QA APK/AAB, checksums, R8 mapping, release notes) — not started.
