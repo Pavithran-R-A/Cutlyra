@@ -362,6 +362,34 @@ function validateClip({
 		}
 	}
 
+	// Three-band EQ. Absent means flat. When present, gains must be finite
+	// numbers within the supported range and bypass a boolean.
+	if (clip.eq !== undefined) {
+		const eq = clip.eq as unknown as Record<string, unknown>;
+		if (typeof clip.eq !== "object" || clip.eq === null) {
+			issues.error({
+				path: `${path}.eq`,
+				message: `expected an object, got ${JSON.stringify(eq)}`,
+			});
+		} else {
+			for (const band of ["bass", "mid", "treble"] as const) {
+				const value = eq[band];
+				if (typeof value !== "number" || !Number.isFinite(value)) {
+					issues.error({
+						path: `${path}.eq.${band}`,
+						message: `expected a finite number, got ${JSON.stringify(value)}`,
+					});
+				}
+			}
+			if (typeof eq.bypass !== "boolean") {
+				issues.error({
+					path: `${path}.eq.bypass`,
+					message: `expected a boolean, got ${JSON.stringify(eq.bypass)}`,
+				});
+			}
+		}
+	}
+
 	// Explicit audio role. Absent is legal (unassigned); anything else must be
 	// one of the two roles the ducking envelope understands, otherwise a native
 	// mapper would silently treat a typo as "unassigned" and the preview and

@@ -182,6 +182,17 @@ export interface EdlAudioFade {
 	outTicks: number;
 }
 
+/**
+ * Three-band equalizer gains in dB. Absent means flat (no EQ applied),
+ * keeping pre-EQ descriptors byte-identical.
+ */
+export interface EdlEq {
+	bass: number;
+	mid: number;
+	treble: number;
+	bypass: boolean;
+}
+
 export interface EdlTransform {
 	positionX: number;
 	positionY: number;
@@ -327,6 +338,8 @@ export interface EdlClip {
 	volumeDb: number;
 	/** Optional per-clip fade envelope. Absent = no fade (legacy path). */
 	audioFade?: EdlAudioFade;
+	/** Optional three-band EQ. Absent = flat (no EQ). */
+	eq?: EdlEq;
 	/**
 	 * Explicit audio role, ADDITIVE to v1. `dialogue` clips trigger automatic
 	 * ducking and are never attenuated by it; `music` clips are the beds that
