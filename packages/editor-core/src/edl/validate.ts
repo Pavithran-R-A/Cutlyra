@@ -365,7 +365,7 @@ function validateClip({
 	// Three-band EQ. Absent means flat. When present, gains must be finite
 	// numbers within the supported range and bypass a boolean.
 	if (clip.eq !== undefined) {
-		const eq = clip.eq as unknown as Record<string, unknown>;
+		const eq = clip.eq;
 		if (typeof clip.eq !== "object" || clip.eq === null) {
 			issues.error({
 				path: `${path}.eq`,
