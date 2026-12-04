@@ -14,6 +14,7 @@ import type {
 	SceneTracks,
 	TimelineElement,
 	VideoElement,
+	AudioElement,
 } from "@/timeline/types";
 import { generateUUID } from "@/utils/id";
 
@@ -50,14 +51,11 @@ export class ToggleSourceAudioSeparationCommand extends Command {
 		const videoElement: VideoElement = sourceElement;
 
 		if (isSourceAudioSeparated({ element: videoElement })) {
-			editor.timeline.updateTracks(
-				updateSourceAudioEnabled({
-					tracks: this.savedState,
-					trackId: this.params.trackId,
-					elementId: this.params.elementId,
-					isSourceAudioEnabled: true,
-				}),
-			);
+			this.recoverSourceAudio({
+				editor,
+				savedState: this.savedState,
+				videoElement,
+			});
 			return;
 		}
 
@@ -68,6 +66,24 @@ export class ToggleSourceAudioSeparationCommand extends Command {
 			return;
 		}
 		if (videoElement.duration <= 0) {
+			return;
+		}
+
+		// Avoid creating a duplicate separated audio element if one already
+		// exists for this source (e.g. a previous partial extraction).
+		const existingSeparated = findSeparatedAudioElement(
+			this.savedState,
+			videoElement,
+		);
+		if (existingSeparated) {
+			editor.timeline.updateTracks(
+				updateSourceAudioEnabled({
+					tracks: this.savedState,
+					trackId: this.params.trackId,
+					elementId: this.params.elementId,
+					isSourceAudioEnabled: false,
+				}),
+			);
 			return;
 		}
 
@@ -110,6 +126,40 @@ export class ToggleSourceAudioSeparationCommand extends Command {
 		);
 	}
 
+	private recoverSourceAudio({
+		editor,
+		savedState,
+		videoElement,
+	}: {
+		editor: ReturnType<typeof EditorCore.getInstance>;
+		savedState: SceneTracks;
+		videoElement: VideoElement;
+	}): void {
+		const separated = findSeparatedAudioElement(savedState, videoElement);
+
+		// If the separated audio element was independently edited, keep it and
+		// leave the original source audio muted to avoid doubled playback.
+		if (separated && isSeparatedAudioEdited(separated, videoElement)) {
+			// Do not re-enable original audio: the edited track remains the
+			// authoritative audio for this clip.
+			return;
+		}
+
+		// Remove the (unedited) separated audio element, if present, and
+		// restore the original source audio.
+		let tracks = savedState;
+		if (separated) {
+			tracks = removeAudioElement(tracks, separated.id);
+		}
+		tracks = updateSourceAudioEnabled({
+			tracks,
+			trackId: this.params.trackId,
+			elementId: this.params.elementId,
+			isSourceAudioEnabled: true,
+		});
+		editor.timeline.updateTracks(tracks);
+	}
+
 	undo(): void {
 		if (!this.savedState) {
 			return;
@@ -142,4 +192,53 @@ function updateSourceAudioEnabled({
 			isSourceAudioEnabled,
 		}),
 	});
+}
+
+function findSeparatedAudioElement(
+	tracks: SceneTracks,
+	videoElement: VideoElement,
+): AudioElement | null {
+	for (const track of tracks.audio) {
+		for (const element of track.elements) {
+			if (
+				element.type === "audio" &&
+				element.sourceType === "upload" &&
+				element.mediaId === videoElement.mediaId &&
+				Math.abs(element.startTime - videoElement.startTime) < 1e-6 &&
+				Math.abs(element.duration - videoElement.duration) < 1e-6
+			) {
+				return element as AudioElement;
+			}
+		}
+	}
+	return null;
+}
+
+function isSeparatedAudioEdited(
+	separated: AudioElement,
+	source: VideoElement,
+): boolean {
+	const rebuilt = buildSeparatedAudioElement({ sourceElement: source });
+	return (
+		separated.trimStart !== rebuilt.trimStart ||
+		separated.trimEnd !== rebuilt.trimEnd ||
+		separated.duration !== rebuilt.duration ||
+		separated.startTime !== rebuilt.startTime ||
+		separated.sourceDuration !== rebuilt.sourceDuration ||
+		separated.params?.volume !== rebuilt.params?.volume ||
+		separated.params?.muted !== rebuilt.params?.muted ||
+		JSON.stringify(separated.retime) !== JSON.stringify(rebuilt.retime) ||
+		JSON.stringify(separated.animations) !==
+			JSON.stringify(rebuilt.animations)
+	);
+}
+
+function removeAudioElement(tracks: SceneTracks, elementId: string): SceneTracks {
+	return {
+		...tracks,
+		audio: tracks.audio.map((track) => ({
+			...track,
+			elements: track.elements.filter((el) => el.id !== elementId),
+		})),
+	};
 }
