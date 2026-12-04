@@ -637,3 +637,40 @@ original source audio; when the separated audio was independently edited it is
 preserved and the original source audio stays muted, so there is no doubled playback.
 Repeated extraction no longer creates duplicate separated audio elements. Undo/redo
 and persistence are unchanged (full scene snapshot).
+
+## Stage 0 — CI repair (2026-12-04)
+
+- PR #130 CI failure inspected: ubuntu invariants 133 lint errors vs baseline 131.
+  Root cause: new helper functions in toggle-source-audio-separation.ts used
+  positional parameters, violating opencut/prefer-object-params (3 errors).
+  Fixed by converting to single object parameters. Baseline restored to 131.
+  PR #131 (Stage 1) merged after; merged-main CI re-verified via gradle compile.
+
+## Stage 1 — audio separation hardening (2026-12-04)
+
+PR #131 (merged). Added optional sourceElementId to BaseAudioElement (backward
+compatible). buildSeparatedAudioElement stamps originating video element id.
+Recovery lookup prefers persistent link; falls back to mediaId+timing only for
+older projects. Prevents removing unrelated audio elements whose media/timing
+match.
+
+## Stage 2 — waveform safety (2026-12-04)
+
+PR #132 (merged). WaveformCache gains AbortSignal support, fetch abort
+propagation, and a bounded 16-entry LRU cache with eviction. The 25 MiB
+safeguard is retained. Full streaming decode remains a follow-up.
+
+## Stage 3A — shared EQ model (2026-12-04)
+
+PR #133 (merged). packages/editor-core/src/audio/eq.ts: EqParams, defaults,
+presets, clamping, normalization, deterministic biquad coefficients (low shelf,
+mid peak, high shelf) and frequency-response helper. EDL gains EdlEq type, build
+emission (omitted when flat) and validation.
+
+## Stage 3B — native Android EQ (2026-12-04)
+
+PR #134 (merged). EdlEq data class + parser, eq threaded through
+EdlToComposition into ClipGainAudioProcessor, three-band biquad EQ in the native
+PCM gain stage with per-channel state, flush reset and limiter integration.
+Gradle compileDebugKotlin BUILD SUCCESSFUL. Preview parity and mobile UI (PR C)
+remain.
