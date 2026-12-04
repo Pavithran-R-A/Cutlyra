@@ -31,6 +31,7 @@ import { CHROMA_KEY_EFFECT_TYPE } from "@cutlyra/editor-core/effects/chroma-key"
 import { ExportSheet } from "../panels/export-sheet";
 import { KeyframeGraphSheet } from "../panels/keyframe-graph-sheet";
 import { VolumeKeyframeEditor } from "../panels/volume-keyframe-editor";
+import { EqPanel } from "../panels/eq-panel";
 import { KeyframeControl } from "../timeline/keyframe-control";
 import { getClipKeyframeEasing } from "../../editor/keyframes";
 import {
@@ -113,7 +114,7 @@ import { PanelSheet } from "../panel-sheet";
 import { SheetHeader } from "../sheet-header";
 import { ProgressOverlay } from "../progress-overlay";
 
-type SheetId = PrimaryToolId | "export" | "graph" | "volume";
+type SheetId = PrimaryToolId | "export" | "graph" | "volume" | "eq";
 
 interface EditorShellProps {
 	className?: string;
@@ -970,6 +971,11 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 							? () => setActiveSheet("volume")
 							: undefined
 					}
+					onOpenEq={
+						AUDIBLE_ELEMENT_TYPES.has(selectedElement.type)
+							? () => setActiveSheet("eq")
+							: undefined
+					}
 					onSetAudioFade={({ fadeIn, fadeOut }) =>
 						setAudioFades({ editor, ref: selectedRef, fadeIn, fadeOut })
 					}
@@ -1332,6 +1338,15 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 
 			{activeSheet === "volume" && selectedRef && selectedElement && AUDIBLE_ELEMENT_TYPES.has(selectedElement.type) && (
 				<VolumeKeyframeEditor
+					editor={editor}
+					elementRef={selectedRef}
+					element={selectedElement}
+					onClose={() => setActiveSheet("edit")}
+				/>
+			)}
+
+			{activeSheet === "eq" && selectedRef && selectedElement && AUDIBLE_ELEMENT_TYPES.has(selectedElement.type) && (
+				<EqPanel
 					editor={editor}
 					elementRef={selectedRef}
 					element={selectedElement}

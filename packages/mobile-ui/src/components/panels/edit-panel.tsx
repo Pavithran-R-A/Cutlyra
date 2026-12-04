@@ -1,4 +1,4 @@
-import { Copy, FlipHorizontal2, FlipVertical2, RefreshCw, RotateCcw, RotateCw, Scissors, ScissorsLineDashed, Spline, Trash2 } from "lucide-react";
+import { Copy, FlipHorizontal2, FlipVertical2, RefreshCw, RotateCcw, RotateCw, Scissors, ScissorsLineDashed, SlidersHorizontal, Spline, Trash2 } from "lucide-react";
 import { setElementParam } from "../../editor/actions";
 import { CC_ICON_STROKE } from "../../tokens";
 import { FreezeFrameIcon } from "../../icons";
@@ -56,6 +56,8 @@ interface EditPanelProps {
 	/** Opens the volume-envelope editor. Present only for audio-capable clips —
 	 *  the row is hidden rather than shown-and-disabled otherwise. */
 	onOpenVolumeKeys?: () => void;
+	/** Opens the EQ panel. Present only for audio-capable clips. */
+	onOpenEq?: () => void;
 	/** Fade lengths in SECONDS; the engine clamps in + out to the clip. */
 	onSetAudioFade?: (args: { fadeIn: number; fadeOut: number }) => void;
 	onSetFraming?: (mode: "fit" | "fill") => void;
@@ -122,6 +124,7 @@ export function EditPanel({
 	speedCurveEnabled = false,
 	onSetVolume,
 	onOpenVolumeKeys,
+	onOpenEq,
 	audioRole = null,
 	onSetAudioRole,
 	ducking,
@@ -369,6 +372,16 @@ export function EditPanel({
 						>
 							<Spline size={20} strokeWidth={CC_ICON_STROKE} />
 							<span>Volume keys</span>
+						</button>
+					)}
+					{onOpenEq && (
+						<button
+							type="button"
+							className="cc-panel-actions__btn"
+							onClick={onOpenEq}
+						>
+							<SlidersHorizontal size={20} strokeWidth={CC_ICON_STROKE} />
+							<span>Equalizer</span>
 						</button>
 					)}
 					{onSetAudioRole && (

@@ -732,11 +732,22 @@ remain.
   reference values across gains/sample rates; all pass. Gradle compile + tests
   green.
 
+## Stage 3C progress
+
+- Mobile EQ panel implemented (`packages/mobile-ui/src/components/panels/eq-panel.tsx`):
+  Bass/Mid/Treble sliders -12..+12 dB, frequency-response SVG graph, Flat/Warm/
+  Bright/Vocal presets via SegmentedControl, bypass toggle, reset, undo/redo,
+  persistence through `params.eq` via `setElementEq`. Wired into editor shell as
+  "eq" sheet reachable from Edit panel for audible clips. Package export
+  `@cutlyra/editor-core/audio/eq` added. Mobile-ui + editor-core typecheck green.
+- Android `ExportEqInstrumentedTest` added (androidTest) covering flat/bypass
+  equivalence, bass boost/cut, treble boost, max-boost clipping protection,
+  decoded-AAC verification. Compiles (`:app:compileDebugAndroidTestKotlin`
+  BUILD SUCCESSFUL).
+
 ## Remaining
 
-- Stage 3C mobile EQ panel (sliders, frequency-response graph, Flat/Warm/
-  Bright/Vocal presets, bypass/reset, live preview, undo/redo, persistence)
-  and end-to-end import→EQ→preview→save→reopen→export→decoded AAC verification.
+- End-to-end import→EQ→preview→save→reopen→export→decoded AAC verification on device.
 - Stage 4 offline noise reduction.
 - Stage 5 sound library.
 - Stage 6 creator tools + feature freeze.

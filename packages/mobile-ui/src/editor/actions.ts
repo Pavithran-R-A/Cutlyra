@@ -828,6 +828,30 @@ export function setAudioFades({
 	});
 }
 
+export function setElementEq({
+	editor,
+	ref,
+	value,
+}: {
+	editor: EditorCore;
+	ref: ElementRef;
+	value: unknown;
+}): void {
+	const element = getElement({ editor, ref });
+	if (!element) return;
+	editor.command.execute({
+		command: new UpdateElementsCommand({
+			updates: [
+				{
+					trackId: ref.trackId,
+					elementId: ref.elementId,
+					patch: { params: { ...element.params, eq: value } as ParamValues },
+				},
+			],
+		}),
+	});
+}
+
 export function setElementParam({
 	editor,
 	ref,
