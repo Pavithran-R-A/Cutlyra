@@ -170,6 +170,12 @@ interface BaseAudioElement extends BaseTimelineElement {
 	type: "audio";
 	buffer?: AudioBuffer;
 	retime?: RetimeConfig;
+	/**
+	 * Persistent link to the video element this audio was separated from.
+	 * Optional for backward compatibility with older projects; falls back to
+	 * mediaId + timing heuristics when absent.
+	 */
+	sourceElementId?: string;
 }
 
 export interface UploadAudioElement extends BaseAudioElement {
