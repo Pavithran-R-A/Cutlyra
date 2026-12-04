@@ -717,3 +717,28 @@ remain.
   separation linkage, release-blocking defects) — not started.
 - Stage 8: final release qualification (performance, normal/R8 builds, lint
   reduction, QA APK/AAB, checksums, R8 mapping, release notes) — not started.
+
+## Stage 3C — EQ preview integration + native parity (2026-12-04, continued)
+
+- Qualified current main: invariants green (130 lint within 131, 1204 tests pass).
+- Web Audio preview: `AudioManager` now inserts a per-clip IIRFilterNode chain
+  (from `createEqFilterChain`) between source and clipGain in both the streaming
+  (`runClipIterator`) and prepared-buffer (`schedulePreparedClip`) paths, with
+  cleanup on source `ended`. Native routing is bypassed when any clip has
+  active EQ (no native EQ stage), forcing WebAudio. Flat/bypass skips filtering.
+- Native coefficient parity: extracted `EqMath` (public object) from
+  `AudioGainProcessors.kt`; processor now calls `EqMath.*`. Added
+  `EqCoefficientParityTest` (JVM) comparing Kotlin coefficients to TS
+  reference values across gains/sample rates; all pass. Gradle compile + tests
+  green.
+
+## Remaining
+
+- Stage 3C mobile EQ panel (sliders, frequency-response graph, Flat/Warm/
+  Bright/Vocal presets, bypass/reset, live preview, undo/redo, persistence)
+  and end-to-end import→EQ→preview→save→reopen→export→decoded AAC verification.
+- Stage 4 offline noise reduction.
+- Stage 5 sound library.
+- Stage 6 creator tools + feature freeze.
+- Stage 7 comprehensive QA.
+- Stage 8 final release qualification.
