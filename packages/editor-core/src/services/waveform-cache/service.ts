@@ -11,7 +11,10 @@ interface GetSourceWaveformSummaryArgs {
 	audioBuffer?: AudioBuffer;
 	sourceFile?: File;
 	audioUrl?: string;
+	signal?: AbortSignal;
 }
+
+const MAX_WAVEFORM_CACHE_ENTRIES = 16;
 
 export class WaveformCache {
 	private summaries = new Map<string, Promise<SourceWaveformSummary>>();
@@ -21,10 +24,25 @@ export class WaveformCache {
 		audioBuffer,
 		sourceFile,
 		audioUrl,
+		signal,
 	}: GetSourceWaveformSummaryArgs): Promise<SourceWaveformSummary> {
 		const existing = this.summaries.get(sourceKey);
 		if (existing) {
+			// LRU touch.
+			this.summaries.delete(sourceKey);
+			this.summaries.set(sourceKey, existing);
 			return existing;
+		}
+
+		if (signal?.aborted) {
+			return Promise.reject(new Error("Waveform build aborted"));
+		}
+
+		// Bounded cache: evict oldest when full.
+		while (this.summaries.size >= MAX_WAVEFORM_CACHE_ENTRIES) {
+			const oldest = this.summaries.keys().next().value;
+			if (oldest === undefined) break;
+			this.summaries.delete(oldest);
 		}
 
 		const promise = this.buildSummary({
@@ -32,6 +50,7 @@ export class WaveformCache {
 			audioBuffer,
 			sourceFile,
 			audioUrl,
+			signal,
 		}).catch((error) => {
 			this.summaries.delete(sourceKey);
 			throw error;
@@ -54,7 +73,13 @@ export class WaveformCache {
 		audioBuffer,
 		sourceFile,
 		audioUrl,
+		signal,
 	}: GetSourceWaveformSummaryArgs): Promise<SourceWaveformSummary> {
+		const throwIfAborted = () => {
+			if (signal?.aborted) {
+				throw new Error("Waveform build aborted");
+			}
+		};
 		if (audioBuffer) {
 			return buildSourceWaveformSummary({ sourceKey, buffer: audioBuffer });
 		}
@@ -62,13 +87,15 @@ export class WaveformCache {
 		let arrayBuffer: ArrayBuffer | null = null;
 		if (sourceFile && sourceFile.size > 0) {
 			arrayBuffer = await sourceFile.arrayBuffer();
+			throwIfAborted();
 		} else if (audioUrl) {
 			// NOT gated on response.ok: Capacitor iOS serves media as a
 			// statusless URLResponse (status 0, ok=false, bytes fine) — the
 			// same trap readPlayableBytes documents. Empty bytes are the
 			// real failure signal.
-			const response = await fetch(audioUrl);
+			const response = await fetch(audioUrl, { signal });
 			arrayBuffer = await response.arrayBuffer();
+			throwIfAborted();
 			if (arrayBuffer.byteLength === 0) {
 				throw new Error(
 					`Failed to fetch waveform source (status ${response.status}, 0 bytes)`,
@@ -90,6 +117,7 @@ export class WaveformCache {
 			);
 		}
 
+		throwIfAborted();
 		const audioContext = createAudioContext();
 		try {
 			const buffer = await audioContext.decodeAudioData(arrayBuffer.slice(0));
