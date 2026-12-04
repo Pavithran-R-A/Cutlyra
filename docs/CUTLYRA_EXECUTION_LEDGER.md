@@ -615,3 +615,25 @@ instrumentation job failed only because /dev/kvm was unavailable on that runner
   a null summary (flat placeholder strip).
 - **Unchanged.** Peak/RMS bucketing, channel handling and source sampling remain
   in `waveform-summary.ts`.
+
+## Mission D4.0 — verification gaps (2026-12-04)
+
+- PR #129 R8 instrumentation re-checked: all 7 jobs now pass (Android (debug APK),
+  Android instrumentation API-35, Android instrumentation R8, iOS simulator, invariants
+  macos/ubuntu/windows). The earlier R8 failure was /dev/kvm infrastructure, not code.
+- Latest merged-main Mobile CI failure (`47150824079`) inspected: SDK manager exit code 1
+  during runner provisioning — infrastructure, not code. No source change required.
+- Stale mission entries for D2/D3 (PRs #127, #128) already corrected in
+  REMAINING_MISSION_V2.md; D4.1 (PR #129) recorded.
+
+## Mission D4.2 — audio separation verification (2026-12-04)
+
+Branch `feat/d4-2-audio-separation-verify`, squash merged (PR #130).
+
+Root cause fixed: `ToggleSourceAudioSeparationCommand` recovery branch re-enabled the
+video's original audio without removing the separated audio element, causing doubled
+playback. Recovery now removes the unedited separated audio element and restores the
+original source audio; when the separated audio was independently edited it is
+preserved and the original source audio stays muted, so there is no doubled playback.
+Repeated extraction no longer creates duplicate separated audio elements. Undo/redo
+and persistence are unchanged (full scene snapshot).
