@@ -5,6 +5,7 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import app.cutlyra.editor.edl.EdlAnimationChannel
 import app.cutlyra.editor.edl.EdlAudioFade
+import app.cutlyra.editor.edl.EdlEq
 import app.cutlyra.editor.edl.EdlRational
 import app.cutlyra.editor.edl.EdlSpeedRamp
 import java.nio.ByteBuffer
@@ -80,6 +81,7 @@ internal class ClipGainAudioProcessor(
     /** Clip fade envelope, or `null` for a clip that never set one — the
      *  unchanged legacy path (a constant gain). */
     private val audioFade: EdlAudioFade? = null,
+    private val eq: EdlEq? = null,
     private val ticksPerSecond: Long = 120_000L,
     private val speed: EdlRational = EdlRational(1, 1),
     /** Source ticks this item decodes; the fade-out is measured from its end. */
@@ -104,6 +106,10 @@ internal class ClipGainAudioProcessor(
 
     /** Interleaved channels in the incoming PCM; the envelope is per FRAME. */
     private var channels: Int = 1
+    // EQ biquad state: per (band, channel) two delay samples.
+    private var eqCoefs: Array<FloatArray>? = null // 3 bands x 5 coefs
+    private var eqZ1: FloatArray? = null
+    private var eqZ2: FloatArray? = null
     /** Non-null only when this clip actually fades. */
     private var windows: AudioFadeMath.Windows? = null
     private var framesProcessed: Long = 0L
@@ -113,11 +119,15 @@ internal class ClipGainAudioProcessor(
     private val hasFade: Boolean =
         audioFade != null && (audioFade.inTicks > 0L || audioFade.outTicks > 0L)
 
+    private val hasEq: Boolean =
+        eq != null && !eq.bypass && (kotlin.math.abs(eq.bass) > 1e-4 || kotlin.math.abs(eq.mid) > 1e-4 || kotlin.math.abs(eq.treble) > 1e-4)
+
     override fun isActive(): Boolean =
         super.isActive() &&
             (hasFade ||
                 volumeChannel != null ||
                 ducking != null ||
+                hasEq ||
                 kotlin.math.abs(linearGain - 1f) > 1e-4f)
 
     override fun onConfigure(
@@ -127,6 +137,20 @@ internal class ClipGainAudioProcessor(
         		limiter = LookaheadLimiter(sampleRate = format.sampleRate)
 		channels = format.channelCount.coerceAtLeast(1)
 		framesProcessed = 0L
+		if (hasEq && eq != null) {
+			val sr = format.sampleRate.toDouble()
+			eqCoefs = arrayOf(
+				lowShelfCoefs(eq.bass.toFloat(), sr),
+				peakingCoefs(eq.mid.toFloat(), sr),
+				highShelfCoefs(eq.treble.toFloat(), sr),
+			)
+			eqZ1 = FloatArray(channels * 3)
+			eqZ2 = FloatArray(channels * 3)
+		} else {
+			eqCoefs = null
+			eqZ1 = null
+			eqZ2 = null
+		}
 		frameTicks = ticksPerSecond.toDouble() / format.sampleRate.coerceAtLeast(1).toDouble()
 					automation = volumeChannel?.let {
 			VolumeAutomation(
@@ -151,8 +175,32 @@ internal class ClipGainAudioProcessor(
         return format
     }
 
+    private fun applyEq(samples: FloatArray, count: Int) {
+        val coefs = eqCoefs ?: return
+        val z1 = eqZ1 ?: return
+        val z2 = eqZ2 ?: return
+        val ch = channels.coerceAtLeast(1)
+        val frameCount = count / ch
+        for (frame in 0 until frameCount) {
+            for (c in 0 until ch) {
+                var x = samples[frame * ch + c]
+                for (band in 0 until 3) {
+                    val coef = coefs[band]
+                    val idx = c * 3 + band
+                    val y = coef[0] * x + z1[idx]
+                    z1[idx] = coef[1] * x - coef[3] * y + z2[idx]
+                    z2[idx] = coef[2] * x - coef[4] * y
+                    x = y
+                }
+                samples[frame * ch + c] = x
+            }
+        }
+    }
+
     override fun onFlush() {
         limiter = null
+        eqZ1?.fill(0f)
+        eqZ2?.fill(0f)
         // Media3 restarts the stream at flush; the fade clock restarts with
         // it (an export never seeks mid-clip, so this only happens between
         // items or on reconfiguration).
@@ -160,6 +208,7 @@ internal class ClipGainAudioProcessor(
     }
 
     	override fun transform(samples: FloatArray, count: Int) {
+		applyEq(samples, count)
 		val fade = windows
 		val auto = automation
 		val duck = ducking
@@ -205,4 +254,57 @@ internal class ClipGainAudioProcessor(
         // boundary before the mixer ever saw it.
         limiter?.process(samples, 0, count)
     }
+}
+
+private fun lowShelfCoefs(gainDb: Float, sr: Double): FloatArray {
+    val A = Math.pow(10.0, (gainDb / 40.0).toDouble()).toFloat()
+    val freq = 200.0
+    val q = 0.7071f
+    val w0 = (2.0 * Math.PI * freq / sr).toFloat()
+    val cosw0 = Math.cos(w0.toDouble()).toFloat()
+    val sinw0 = Math.sin(w0.toDouble()).toFloat()
+    val alpha = sinw0 / (2f * q)
+    val sqrtA = Math.sqrt(A.toDouble()).toFloat()
+    val b0 = A * ((A + 1f) - (A - 1f) * cosw0 + 2f * sqrtA * alpha)
+    val b1 = 2f * A * ((A - 1f) - (A + 1f) * cosw0)
+    val b2 = A * ((A + 1f) - (A - 1f) * cosw0 - 2f * sqrtA * alpha)
+    val a0 = (A + 1f) + (A - 1f) * cosw0 + 2f * sqrtA * alpha
+    val a1 = -2f * ((A - 1f) + (A + 1f) * cosw0)
+    val a2 = (A + 1f) + (A - 1f) * cosw0 - 2f * sqrtA * alpha
+    return floatArrayOf(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0)
+}
+
+private fun peakingCoefs(gainDb: Float, sr: Double): FloatArray {
+    val A = Math.pow(10.0, (gainDb / 40.0).toDouble()).toFloat()
+    val freq = 1000.0
+    val q = 1f
+    val w0 = (2.0 * Math.PI * freq / sr).toFloat()
+    val cosw0 = Math.cos(w0.toDouble()).toFloat()
+    val sinw0 = Math.sin(w0.toDouble()).toFloat()
+    val alpha = sinw0 / (2f * q)
+    val b0 = 1f + alpha * A
+    val b1 = -2f * cosw0
+    val b2 = 1f - alpha * A
+    val a0 = 1f + alpha / A
+    val a1 = -2f * cosw0
+    val a2 = 1f - alpha / A
+    return floatArrayOf(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0)
+}
+
+private fun highShelfCoefs(gainDb: Float, sr: Double): FloatArray {
+    val A = Math.pow(10.0, (gainDb / 40.0).toDouble()).toFloat()
+    val freq = 6000.0
+    val q = 0.7071f
+    val w0 = (2.0 * Math.PI * freq / sr).toFloat()
+    val cosw0 = Math.cos(w0.toDouble()).toFloat()
+    val sinw0 = Math.sin(w0.toDouble()).toFloat()
+    val alpha = sinw0 / (2f * q)
+    val sqrtA = Math.sqrt(A.toDouble()).toFloat()
+    val b0 = A * ((A + 1f) + (A - 1f) * cosw0 + 2f * sqrtA * alpha)
+    val b1 = -2f * A * ((A - 1f) + (A + 1f) * cosw0)
+    val b2 = A * ((A + 1f) + (A - 1f) * cosw0 - 2f * sqrtA * alpha)
+    val a0 = (A + 1f) - (A - 1f) * cosw0 + 2f * sqrtA * alpha
+    val a1 = 2f * ((A - 1f) - (A + 1f) * cosw0)
+    val a2 = (A + 1f) - (A - 1f) * cosw0 - 2f * sqrtA * alpha
+    return floatArrayOf(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0)
 }
