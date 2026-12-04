@@ -100,8 +100,9 @@ internal class ClipGainAudioProcessor(
 ) : Int16AudioProcessor() {
     private val baseVolumeDb: Double = volumeDb
     private val linearGain: Float = 10.0.pow(volumeDb / 20.0).toFloat()
-    private var limiter: LookaheadLimiter? = null
-    /** Non-null when this clip's level is keyframed. */
+    	private var limiter: LookaheadLimiter? = null
+	private var sampleRate: Int = 44100
+	/** Non-null when this clip's level is keyframed. */
     private var automation: VolumeAutomation? = null
 
     /** Interleaved channels in the incoming PCM; the envelope is per FRAME. */
@@ -135,6 +136,7 @@ internal class ClipGainAudioProcessor(
     ): AudioProcessor.AudioFormat {
         val format = super.onConfigure(inputAudioFormat)
         		limiter = LookaheadLimiter(sampleRate = format.sampleRate)
+		sampleRate = format.sampleRate
 		channels = format.channelCount.coerceAtLeast(1)
 		framesProcessed = 0L
 		if (hasEq && eq != null) {
@@ -197,10 +199,13 @@ internal class ClipGainAudioProcessor(
         }
     }
 
-    override fun onFlush() {
-        limiter = null
-        eqZ1?.fill(0f)
-        eqZ2?.fill(0f)
+    	override fun onFlush() {
+		// Keep clipping protection active across a flush: recreate the limiter
+		// (resetting its delay/state) instead of dropping it, so a boosted clip
+		// is still limited for the remainder of the stream.
+		limiter = LookaheadLimiter(sampleRate = sampleRate)
+		eqZ1?.fill(0f)
+		eqZ2?.fill(0f)
         // Media3 restarts the stream at flush; the fade clock restarts with
         // it (an export never seeks mid-clip, so this only happens between
         // items or on reconfiguration).
