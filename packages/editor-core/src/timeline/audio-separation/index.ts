@@ -81,6 +81,7 @@ export function buildSeparatedAudioElement({
 		type: "audio",
 		sourceType: "upload",
 		mediaId: sourceElement.mediaId,
+		sourceElementId: sourceElement.id,
 		name: sourceElement.name,
 		duration: sourceElement.duration,
 		startTime: sourceElement.startTime,
