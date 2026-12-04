@@ -22,6 +22,8 @@ import {
 	type DuckInterval,
 } from "@/timeline/audio-ducking";
 import { createAudioMasteringChain } from "@/media/audio-mastering";
+import { normalizeEqParams, isEqDefault } from "@/audio/eq";
+import { createEqFilterChain } from "@/audio/eq-webaudio";
 import {
 	getClipTimeAtSourceTime,
 	getSourceTimeAtClipTime,
@@ -266,6 +268,15 @@ export class AudioManager {
 		if (!router) return false;
 
 		const schedule: NativeAudioRouterClip[] = [];
+		// The native router has no EQ stage, so a session with any active EQ
+		// must run on WebAudio (where connectWithEq inserts the filter chain).
+		for (const clip of this.clips) {
+			const rawEq = (clip.timelineElement.params as { eq?: unknown } | undefined)?.eq;
+			if (rawEq && typeof rawEq === "object") {
+				const normalized = normalizeEqParams(rawEq as Partial<{ bass: number; mid: number; treble: number; bypass: boolean }>);
+				if (!normalized.bypass && !isEqDefault(normalized)) return false;
+			}
+		}
 		this.lastNativeSkippedCount = 0;
 		let skippedCount = 0;
 		// The native router takes ONE constant gain per clip, so it cannot
@@ -342,6 +353,25 @@ export class AudioManager {
 	private updateGain(): void {
 		if (!this.masterGain) return;
 		this.masterGain.gain.value = this.lastVolume;
+	}
+
+	/** Build the Web Audio EQ filter chain (if any) for a clip, based on
+	 *  its timeline element's `eq` params. Returns null when flat/bypassed
+	 *  so the caller connects source -> clipGain directly. */
+	private createEqNodesForClip({
+		audioContext,
+		clip,
+	}: {
+		audioContext: AudioContext;
+		clip: AudioClipSource;
+	}): AudioNode[] | null {
+		const rawEq = (clip.timelineElement.params as { eq?: unknown } | undefined)?.eq;
+		if (!rawEq || typeof rawEq !== "object") return null;
+		const normalized = normalizeEqParams(
+			rawEq as Partial<{ bass: number; mid: number; treble: number; bypass: boolean }>,
+		);
+		if (normalized.bypass || isEqDefault(normalized)) return null;
+		return createEqFilterChain({ context: audioContext, params: normalized });
 	}
 
 	private getPlaybackTime(): number {
@@ -534,7 +564,16 @@ export class AudioManager {
 			}
 			const clipGain = audioContext.createGain();
 			clipGain.gain.value = clip.volume;
-			node.connect(clipGain);
+			const eqNodes = this.createEqNodesForClip({ audioContext, clip });
+			if (eqNodes) {
+				node.connect(eqNodes[0]);
+				for (let i = 0; i < eqNodes.length - 1; i++) {
+					eqNodes[i].connect(eqNodes[i + 1]);
+				}
+				eqNodes[eqNodes.length - 1].connect(clipGain);
+			} else {
+				node.connect(clipGain);
+			}
 			clipGain.connect(this.masterGain ?? audioContext.destination);
 
 			const startTimestamp =
@@ -626,7 +665,16 @@ export class AudioManager {
 		const node = audioContext.createBufferSource();
 		node.buffer = buffer;
 		const clipGain = audioContext.createGain();
-		node.connect(clipGain);
+		const eqNodes = this.createEqNodesForClip({ audioContext, clip });
+		if (eqNodes) {
+			node.connect(eqNodes[0]);
+			for (let i = 0; i < eqNodes.length - 1; i++) {
+				eqNodes[i].connect(eqNodes[i + 1]);
+			}
+			eqNodes[eqNodes.length - 1].connect(clipGain);
+		} else {
+			node.connect(clipGain);
+		}
 		clipGain.connect(this.masterGain ?? audioContext.destination);
 
 		const startTimestamp =
@@ -657,6 +705,7 @@ export class AudioManager {
 		this.queuedSources.add(node);
 		node.addEventListener("ended", () => {
 			node.disconnect();
+			if (eqNodes) for (const n of eqNodes) n.disconnect();
 			clipGain.disconnect();
 			this.queuedSources.delete(node);
 		});
