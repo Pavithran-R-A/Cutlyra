@@ -180,6 +180,14 @@ object EdlParser {
                     outTicks = fade.getLong("outTicks"),
                 )
             },
+            eq = o.optJSONObject("eq")?.let { e ->
+                EdlEq(
+                    bass = e.optDouble("bass", 0.0),
+                    mid = e.optDouble("mid", 0.0),
+                    treble = e.optDouble("treble", 0.0),
+                    bypass = e.optBoolean("bypass", false),
+                )
+            },
             audioRole = o.optStringOrNull("audioRole")?.also { role ->
                 if (role != "dialogue" && role != "music") {
                     throw EdlParseException(

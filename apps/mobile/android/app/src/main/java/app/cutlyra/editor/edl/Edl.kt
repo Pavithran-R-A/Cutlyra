@@ -133,6 +133,13 @@ data class EdlAudioFade(
     val outTicks: Long = 0,
 )
 
+data class EdlEq(
+    val bass: Double = 0.0,
+    val mid: Double = 0.0,
+    val treble: Double = 0.0,
+    val bypass: Boolean = false,
+)
+
 data class EdlTransform(
     val positionX: Double,
     val positionY: Double,
@@ -196,6 +203,8 @@ data class EdlClip(
     val crop: EdlCrop = EdlCrop(),
     /** Optional fade envelope; `null` means no fade (additive v1 field). */
     val audioFade: EdlAudioFade? = null,
+    /** Optional three-band EQ; `null` means flat. */
+    val eq: EdlEq? = null,
     /**
      * Explicit audio role, additive to v1: `"dialogue"` triggers automatic
      * ducking and is never attenuated, `"music"` is a bed that ducks while

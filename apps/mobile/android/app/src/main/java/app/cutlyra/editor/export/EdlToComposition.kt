@@ -1160,6 +1160,7 @@ object EdlToComposition {
                             ClipGainAudioProcessor(
                                 volumeDb = clip.volumeDb,
                                 audioFade = clip.audioFade,
+                                eq = clip.eq,
                                 ticksPerSecond = ticksPerSecond,
                                 speed = clip.speed,
                                 sourceDurationTicks = clip.sourceEndTicks - clip.sourceStartTicks,
