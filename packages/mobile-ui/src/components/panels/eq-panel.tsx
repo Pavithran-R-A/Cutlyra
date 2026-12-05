@@ -15,6 +15,7 @@ import {
 	EQ_PRESETS,
 	type EqParams,
 	eqMagnitudeDbAt,
+	eqPresetId,
 	normalizeEqParams,
 } from "@cutlyra/editor-core/audio/eq";
 
@@ -30,6 +31,7 @@ const PRESET_SEGMENTS = [
 	{ id: "warm", label: "Warm" },
 	{ id: "bright", label: "Bright" },
 	{ id: "vocal", label: "Vocal" },
+	{ id: "custom", label: "Custom" },
 ];
 
 function readEq(element: TimelineElement): EqParams {
@@ -45,33 +47,34 @@ const GRAPH_SAMPLES = 64;
 const SAMPLE_RATE = 44100;
 
 export function EqPanel({ editor, elementRef, element, onClose }: EqPanelProps) {
-	const [draft, setDraft] = useState<EqParams | null>(null);
-	const current = draft ?? readEq(element);
+	// Local draft tracks in-flight slider gestures for live UI/graph updates.
+	// It is tagged with the element it was authored against, so an element
+	// change (undo/redo or another clip) immediately falls back to project
+	// state without a reset effect that would cascade renders.
+	const [draft, setDraft] = useState<{ element: TimelineElement; value: EqParams } | null>(null);
+	const current = draft?.element === element ? draft.value : readEq(element);
+	const setDraftForElement = (value: EqParams) => setDraft({ element, value });
 	const canUndo = editor.command.canUndo();
 	const canRedo = editor.command.canRedo();
 
 	const commit = (next: EqParams) => {
 		const normalized = normalizeEqParams(next);
 		setElementEq({ editor, ref: elementRef, value: normalized });
+		setDraftForElement(normalized);
 	};
 
-	const update = (patch: Partial<EqParams>) => {
-		const next = normalizeEqParams({ ...current, ...patch });
-		setDraft(next);
-		commit(next);
+	const updateLive = (patch: Partial<EqParams>) => {
+		setDraftForElement(normalizeEqParams({ ...current, ...patch }));
 	};
 
 	const preset = (id: string) => {
 		const p = EQ_PRESETS[id];
 		if (!p) return;
-		setDraft(p);
 		commit(p);
 	};
 
 	const reset = () => {
-		const flat = EQ_PRESETS.flat;
-		setDraft(flat);
-		commit(flat);
+		commit(EQ_PRESETS.flat);
 	};
 
 	const bypass = current.bypass;
@@ -85,13 +88,15 @@ export function EqPanel({ editor, elementRef, element, onClose }: EqPanelProps) 
 			const t = i / GRAPH_SAMPLES;
 			const freq = minFreq * Math.pow(maxFreq / minFreq, t);
 			const db = bypass ? 0 : eqMagnitudeDbAt({ frequency: freq, sampleRate: SAMPLE_RATE, params: current });
-			// Map db [-12..12] to y [0..100] (inverted)
-			const y = 50 - (db / 24) * 50; // center 0dB at middle, scale 24dB total
+			// Map db [-12..12] to y [0..100] (inverted); 0dB at middle.
+			const y = 50 - (db / EQ_GAIN_MAX_DB) * 50;
 			const x = t * 100;
 			points.push(`${x.toFixed(2)},${Math.max(0, Math.min(100, y)).toFixed(2)}`);
 		}
 		return `M ${points.join(" L ")}`;
 	})();
+
+	const activePresetId = eqPresetId(current);
 
 	return (
 		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
@@ -107,7 +112,7 @@ export function EqPanel({ editor, elementRef, element, onClose }: EqPanelProps) 
 				</div>
 				<SegmentedControl
 					segments={PRESET_SEGMENTS}
-					activeId="flat"
+					activeId={activePresetId}
 					onSelect={(id) => preset(id)}
 					aria-label="EQ preset"
 				/>
@@ -130,7 +135,8 @@ export function EqPanel({ editor, elementRef, element, onClose }: EqPanelProps) 
 				max={EQ_GAIN_MAX_DB}
 				step={0.5}
 				formatValue={(v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} dB`}
-				onChange={(v) => update({ bass: v })}
+				onChange={(v) => updateLive({ bass: v })}
+				onValueCommit={(v) => commit(normalizeEqParams({ ...current, bass: v }))}
 			/>
 			<ParamRow
 				label="Mid"
@@ -139,7 +145,8 @@ export function EqPanel({ editor, elementRef, element, onClose }: EqPanelProps) 
 				max={EQ_GAIN_MAX_DB}
 				step={0.5}
 				formatValue={(v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} dB`}
-				onChange={(v) => update({ mid: v })}
+				onChange={(v) => updateLive({ mid: v })}
+				onValueCommit={(v) => commit(normalizeEqParams({ ...current, mid: v }))}
 			/>
 			<ParamRow
 				label="Treble"
@@ -148,13 +155,14 @@ export function EqPanel({ editor, elementRef, element, onClose }: EqPanelProps) 
 				max={EQ_GAIN_MAX_DB}
 				step={0.5}
 				formatValue={(v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} dB`}
-				onChange={(v) => update({ treble: v })}
+				onChange={(v) => updateLive({ treble: v })}
+				onValueCommit={(v) => commit(normalizeEqParams({ ...current, treble: v }))}
 			/>
 
 			<ToggleRow
 				label="Bypass"
 				active={bypass}
-				onToggle={() => update({ bypass: !bypass })}
+				onToggle={() => commit(normalizeEqParams({ ...current, bypass: !bypass }))}
 			/>
 
 			<div className="cc-panel-actions">

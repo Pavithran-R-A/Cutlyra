@@ -3,6 +3,7 @@ import {
 	EQ_GAIN_MAX_DB,
 	EQ_GAIN_MIN_DB,
 	EQ_PRESETS,
+	eqPresetId,
 	clampEqGain,
 	eqMagnitudeDbAt,
 	highShelfCoefficients,
@@ -106,5 +107,12 @@ describe("eq model", () => {
 	test("nyquist safety: coefficients finite at high sample rate edge", () => {
 		const c = lowShelfCoefficients({ gainDb: 6, sampleRate: 48000, frequency: 200 });
 		expect(Number.isFinite(c.b0)).toBe(true);
+	});
+
+	test("eqPresetId derives preset or custom", () => {
+		expect(eqPresetId({ bass: 0, mid: 0, treble: 0, bypass: false })).toBe("flat");
+		expect(eqPresetId(EQ_PRESETS.warm)).toBe("warm");
+		expect(eqPresetId({ bass: 1, mid: 0, treble: 0, bypass: false })).toBe("custom");
+		expect(eqPresetId({ bass: 0, mid: 0, treble: 0, bypass: true })).toBe("custom");
 	});
 });
