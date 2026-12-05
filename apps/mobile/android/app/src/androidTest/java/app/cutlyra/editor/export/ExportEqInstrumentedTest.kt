@@ -40,6 +40,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -451,6 +452,31 @@ class ExportEqInstrumentedTest {
         return sqrt(sumsq / (to - from))
     }
 
+    /**
+     * Amplitude of one frequency, so a band measurement is not diluted by
+     * another track's energy in the mix (the composed test has a dialogue
+     * track over the ducked music bed).
+     */
+    private fun toneMagnitude(
+        values: DoubleArray,
+        frequency: Double,
+        sampleRate: Int,
+        fromFraction: Double = 0.0,
+        toFraction: Double = 1.0,
+    ): Double {
+        if (values.isEmpty()) return 0.0
+        val from = (values.size * fromFraction).toInt().coerceIn(0, values.size - 1)
+        val to = (values.size * toFraction).toInt().coerceIn(from + 1, values.size)
+        var real = 0.0
+        var imaginary = 0.0
+        for (index in from until to) {
+            val angle = 2 * PI * frequency * (index - from) / sampleRate
+            real += values[index] * cos(angle)
+            imaginary += values[index] * sin(angle)
+        }
+        return sqrt(real * real + imaginary * imaginary) / (to - from)
+    }
+
     private fun maxAbs(values: DoubleArray): Double {
         var maximum = 0.0
         for (sample in values) maximum = maxOf(maximum, abs(sample))
@@ -557,8 +583,13 @@ class ExportEqInstrumentedTest {
         val flat = decodeAudio(export(edl = withEffects(null), name = "composed-flat"))
         val boosted = decodeAudio(export(edl = withEffects(EdlEq(bass = 12.0)), name = "composed-boost"))
         // Middle half avoids the fade ramps and the ducking attack/release.
-        val flatRms = rms(values = flat.channelZero, fromFraction = 0.25, toFraction = 0.75)
-        val boostedRms = rms(values = boosted.channelZero, fromFraction = 0.25, toFraction = 0.75)
-        assertTrue("EQ must survive fade/keyframes/ducking/ramp: $boostedRms vs $flatRms", boostedRms > flatRms * 1.8)
+        // Measure the 100 Hz bed itself: total RMS would be diluted by the
+        // dialogue tone sharing the mixed channel.
+        val flatTone = toneMagnitude(flat.channelZero, 100.0, flat.sampleRate, 0.25, 0.75)
+        val boostedTone = toneMagnitude(boosted.channelZero, 100.0, boosted.sampleRate, 0.25, 0.75)
+        assertTrue(
+            "EQ must survive fade/keyframes/ducking/ramp: 100 Hz $boostedTone vs $flatTone",
+            boostedTone > flatTone * 1.8,
+        )
     }
 }
