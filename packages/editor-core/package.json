@@ -24,6 +24,7 @@
     "./timeline/audio-constants": "./src/timeline/audio-constants.ts",
     	"./timeline/audio-fades": "./src/timeline/audio-fades.ts",
 	"./audio/eq": "./src/audio/eq.ts",
+	"./audio/noise-reduction": "./src/audio/noise-reduction.ts",
     "./params": "./src/params/index.ts",
     "./params/registry": "./src/params/registry.ts",
     "./effects": "./src/effects/index.ts",
