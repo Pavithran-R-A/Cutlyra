@@ -1,0 +1,3 @@
+length=2048
+frames=8
+reductionDb=6.5626845006301355

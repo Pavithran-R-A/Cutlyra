@@ -139,6 +139,22 @@ describe("denoisePcm", () => {
 		expect(Array.from(a.samples[0])).toEqual(Array.from(b.samples[0]));
 	});
 
+	test("denoises clips shorter than the zero padding span", () => {
+		// Regression: the padding frames used to enter the noise percentile, so
+		// for a short clip the quietest "frame" was silence, the profile came
+		// out all zeros and the pass returned its input untouched (0 dB).
+		for (const length of [1024, 2048, 4096]) {
+			const input = whiteNoise({ length });
+			const { samples, frames } = denoisePcm({
+				samples: [input],
+				params: { enabled: true, strengthDb: 12 },
+			});
+			expect(frames).toBeGreaterThan(0);
+			const reductionDb = 20 * Math.log10(rms(input) / Math.max(1e-12, rms(samples[0])));
+			expect(reductionDb).toBeGreaterThan(3);
+		}
+	});
+
 	test("preserves length and silence, and never emits NaN", () => {
 		const silence = new Float32Array(1000);
 		const { samples } = denoisePcm({

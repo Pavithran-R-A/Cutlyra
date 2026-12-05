@@ -237,11 +237,24 @@ export function denoisePcm(
 		}
 	}
 
+	// Frames that sit entirely inside the zero padding carry no signal. Counting
+	// them would make silence the quietest "frame" and drag the low percentile
+	// down to zero — for a clip shorter than the padding span the whole profile
+	// would be zero and the pass would return its input untouched. Only frames
+	// that overlap real samples may contribute to the noise estimate.
+	const analysisFrames: number[] = [];
+	for (let frame = 0; frame < frameCount; frame++) {
+		const firstSample = frame * hop - offset;
+		if (firstSample < length && firstSample + frameSize > 0) analysisFrames.push(frame);
+	}
+
 	const profiles: Float64Array[] = [];
 	for (let channel = 0; channel < channels; channel++) {
 		const profile = new Float64Array(bins);
 		for (let bin = 0; bin < bins; bin++) {
-			const values = Array.from(magnitudes[channel][bin]).sort((a, b) => a - b);
+			const values = analysisFrames
+				.map((frame) => magnitudes[channel][bin][frame])
+				.sort((a, b) => a - b);
 			profile[bin] = percentile({ sorted: values, fraction: noisePercentile });
 		}
 		profiles.push(profile);
