@@ -822,3 +822,42 @@ remain.
 - Stage 5 sound library, Stage 6 creator tools and feature freeze, Stage 7 QA,
   Stage 8 release qualification.
 - Physical-device EQ/noise-reduction journey and archive/restore persistence.
+
+## Stage 4B (part 1) — Denoiser padding defect + native port (2026-12-05)
+
+- Merged PR #137 as `57dd393` (`fix(audio): stop padding frames zeroing the
+  noise profile; add native port`) on top of `0dca31c`. All seven required
+  checks green (API-35 emulator 18m21s, R8 variant 14m40s).
+- Defect found while generating a parity fixture: the zero-padded frames at
+  both ends of the signal were counted as data frames in the per-bin low
+  percentile. For any clip shorter than the padding span the quietest "frame"
+  was silence, so the noise profile was all zeros and `denoisePcm` returned its
+  input untouched — 0.0 dB measured on 1024/2048/4096-sample clips. Only frames
+  that overlap real samples now feed the profile; the same 2048-sample clip
+  measures 6.6 dB (4096 samples: 8.3 dB, 44100: 9.5 dB).
+- New regression test in `noise-reduction.test.ts` covers 1024/2048/4096-sample
+  clips and would have caught the 0 dB behaviour.
+- `apps/mobile/android/app/src/main/java/app/cutlyra/editor/export/NoiseReduction.kt`:
+  Kotlin port of the model (same FFT, Hann window, percentile profile,
+  over-subtraction, spectral floor and window-power normalisation).
+- `NoiseReductionTest` (JVM, 7 tests) compares against a fixture generated once
+  by the TypeScript model: max sample diff < 1e-6, measured attenuation
+  matches the model to 0.01 dB, bypass/zero-strength are exact copies, short
+  clips denoise, a 1 kHz tone is retained within 2 dB, stereo channels stay
+  independent, mismatched lengths are rejected.
+- Parity is now established numerically: web preview (TS) and native
+  processing (Kotlin) agree sample by sample, so no separate parity harness is
+  needed for the model itself.
+
+### Still open for Stage 4B
+
+- EDL field (`noiseReduction: { enabled, strengthDb }`) built from
+  `params.noiseReduction` and parsed natively.
+- Denoised-audio application path: the model needs a whole clip, so preview
+  denoises the decoded `AudioBuffer` offline and export needs a per-asset
+  denoised cache (a streaming Media3 processor cannot see a whole clip without
+  going silent until end-of-stream).
+- Stage 4C mobile controls and decoded-AAC verification of an exported
+  denoised clip.
+- Stage 5 sound library, Stage 6 creator tools and feature freeze, Stage 7 QA,
+  Stage 8 release qualification; physical-device EQ/noise-reduction journey.
