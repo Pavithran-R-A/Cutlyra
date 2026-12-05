@@ -753,3 +753,37 @@ remain.
 - Stage 6 creator tools + feature freeze.
 - Stage 7 comprehensive QA.
 - Stage 8 final release qualification.
+
+## Stage 3C — EQ interface defects closed (2026-12-05)
+
+- Merged PR #135 as `349a455` (`fix(eq): EQ panel preset, undo and graph defects`)
+  on top of `4814735`. All seven required checks green, including the API-35
+  emulator suite and the R8 test variant.
+- EQ panel: preset selection now derives from the element's actual params via
+  `eqPresetId` (including a Custom segment); the draft is tagged with the element
+  it was authored against, so undo/redo and clip switches fall back to project
+  state without a reset effect; sliders commit once per gesture through Radix
+  `onValueCommit` while `onChange` keeps preview/graph live; the graph scales
+  against the documented +/-12 dB range.
+- Component regressions (`eq-panel.test.tsx`, happy-dom + React Testing Library):
+  preset highlighting, Custom state, project-state sync after element change,
+  bypass commit, and one commit per slider gesture.
+- WASM test baseline repaired: a package-local `packages/mobile-ui/bunfig.toml`
+  points at the shared opencut-wasm stub, so `bun test src` in the package runs
+  215 tests with zero failures instead of 8 `__wbindgen_start` aborts.
+- `ExportEqInstrumentedTest`: low-amplitude response fixtures and a separate
+  high-amplitude limiter fixture; bass/mid/treble boost and cut; stereo
+  independence; flat/bypass equivalence; EQ composed with fades, volume
+  keyframes, ducking and a speed ramp; decoder drains to END_OF_STREAM and
+  honours output-buffer offset/size.
+- `ClipGainAudioProcessorTest` (JVM): proves the limiter is re-created on flush
+  and the post-flush block stays under the -1 dBFS ceiling.
+- Measured on the API-35 emulator and R8 variant: all `ExportEqInstrumentedTest`
+  cases pass against decoded AAC output.
+
+### Still open after this merge
+
+- Physical-device EQ journey (import -> adjust -> save/reopen -> export) and
+  archive/restore persistence on a user device.
+- Stage 4 offline noise reduction, Stage 5 sound library, Stage 6 creator tools
+  and feature freeze, Stage 7 QA, Stage 8 release qualification.
