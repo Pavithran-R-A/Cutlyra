@@ -1,3 +1,8 @@
 length=2048
 frames=8
-reductionDb=6.5626845006301355
+profileFrames=5
+profileStride=1
+strengthDb=12
+frameSize=1024
+maxProfileFrames=default
+reductionDb=6.562685
