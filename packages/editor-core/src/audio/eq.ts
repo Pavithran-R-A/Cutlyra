@@ -46,6 +46,27 @@ export function isEqDefault(params: EqParams): boolean {
 }
 
 /**
+ * Derive the preset id that matches the given params, or "custom" when no
+ * preset (including flat) matches exactly. Used by the EQ panel to keep the
+ * SegmentedControl selection in sync with the actual parameters instead of
+ * being hardcoded.
+ */
+export function eqPresetId(params: Partial<EqParams> | EqParams | undefined): string {
+	const normalized = normalizeEqParams(params as Partial<EqParams> | undefined);
+	for (const [id, preset] of Object.entries(EQ_PRESETS)) {
+		if (
+			preset.bass === normalized.bass &&
+			preset.mid === normalized.mid &&
+			preset.treble === normalized.treble &&
+			preset.bypass === normalized.bypass
+		) {
+			return id;
+		}
+	}
+	return "custom";
+}
+
+/**
  * Deterministic biquad coefficient computation (Audio EQ Cookbook, RBJ).
  * Returns coefficients for a given filter type and sample rate.
  */

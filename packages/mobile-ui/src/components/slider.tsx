@@ -7,6 +7,7 @@ interface CcSliderProps {
 	max?: number;
 	step?: number;
 	onChange: (value: number) => void;
+	onValueCommit?: (value: number) => void;
 	"aria-label": string;
 	className?: string;
 	disabled?: boolean;
@@ -28,6 +29,7 @@ export function CcSlider({
 	max = 100,
 	step = 1,
 	onChange,
+	onValueCommit,
 	className,
 	disabled,
 	...rest
@@ -41,6 +43,7 @@ export function CcSlider({
 			step={step}
 			disabled={disabled}
 			onValueChange={([v]) => onChange(v)}
+			onValueCommit={onValueCommit ? ([v]) => onValueCommit(v) : undefined}
 			{...rest}
 		>
 			<SliderPrimitive.Track className="cc-slider__track">
