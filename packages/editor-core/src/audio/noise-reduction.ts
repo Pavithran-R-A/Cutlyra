@@ -9,15 +9,47 @@
  * normalised by the summed window power, so a bypassed/zero-strength pass is
  * sample-identical and the output length is always the input length.
  *
+ * MEMORY (the reason this file is shaped the way it is). The obvious
+ * implementation keeps every frame's real/imaginary spectrum in RAM; at
+ * 48 kHz stereo that is ~230 MB for one minute, 2.3 GB for ten and 6.9 GB for
+ * thirty — an immediate OOM on a phone. This one never does:
+ *
+ *  - Pass 1 streams frames through two reusable FFT scratch buffers and keeps
+ *    only a bounded per-bin profile sample store (`maxProfileFrames`, default
+ *    512 doubles per bin, ~2.1 MB at 1024 frames). It is independent of clip
+ *    length.
+ *  - Pass 2 rebuilds each spectrum from the source PCM, applies the gain in
+ *    place, inverse-transforms into one two-frame overlap-add accumulator and
+ *    flushes a completed hop immediately (with 50 % overlap only frames f-1
+ *    and f touch any output hop, so nothing older must be retained).
+ *  - No temporary files are created at all, so there is nothing to orphan or
+ *    leak on cancellation.
+ *
+ * Working set is therefore constant (~2.6 MB plus the caller's own PCM and the
+ * result arrays) whether the clip is ten seconds or thirty minutes;
+ * `estimateDenoiseWorkingBytes` reports it and `NOISE_REDUCTION_PROFILE_CAP`
+ * bounds it for any input.
+ *
+ * PROFILE APPROXIMATION. For clips with more than `maxProfileFrames` analysis
+ * frames the profile is a deterministic uniform subsample (every `stride`-th
+ * frame, `stride = ceil(analysisFrames / maxProfileFrames)`) instead of every
+ * frame. It is a pure integer selection — no randomness — so the TypeScript
+ * model and the Kotlin port select exactly the same frames and stay bit-exact;
+ * clips small enough to fit the cap (which includes every parity fixture) are
+ * unaffected and produce the same samples as before. See
+ * `NOISE_REDUCTION_ALGORITHM_VERSION`.
+ *
  * Deterministic by construction: no randomness, fixed frame/hop, and profiles
- * come from a sorted per-bin percentile. Preview and export can therefore run
- * the same function over the same PCM and agree bit-for-bit.
+ * come from a sorted per-bin percentile of a fixed selection of frames.
+ * Preview and export can therefore run the same function over the same PCM and
+ * agree bit-for-bit.
  */
 
 export interface NoiseReductionParams {
 	/** Bypass when false. */
 	enabled: boolean;
-	/** How aggressively the estimated noise floor is subtracted, 0..24 dB. */
+	/** How aggressively the estimated noise floor is subtracted, 0..24 dB.
+	 * This is a processing strength, not a guaranteed reduction. */
 	strengthDb: number;
 }
 
@@ -28,6 +60,23 @@ export const DEFAULT_NOISE_REDUCTION: NoiseReductionParams = {
 	enabled: false,
 	strengthDb: 12,
 };
+
+/**
+ * Bump when the processed PCM for the same input/settings could change. It is
+ * part of the processed-audio cache identity, so a bump invalidates caches
+ * written by an older renderer instead of silently mixing two renderings.
+ *
+ * 2 — bounded-memory streaming implementation. Output is unchanged for clips
+ *     within the profile sample cap; longer clips use a strided profile.
+ */
+export const NOISE_REDUCTION_ALGORITHM_VERSION = 2;
+
+/** Per-bin profile samples retained in pass 1. ~2.1 MB at a 1024 frame. */
+export const NOISE_REDUCTION_MAX_PROFILE_FRAMES = 512;
+
+/** Hard ceiling accepted for `maxProfileFrames`, so memory can never be
+ * unbounded through an option. */
+export const NOISE_REDUCTION_PROFILE_CAP = 8192;
 
 export function clampNoiseReductionStrength(value: number): number {
 	if (!Number.isFinite(value)) return DEFAULT_NOISE_REDUCTION.strengthDb;
@@ -48,6 +97,21 @@ export function normalizeNoiseReductionParams(
 	};
 }
 
+/**
+ * Structural cancellation handle. `AbortSignal` satisfies it, so callers pass a
+ * controller's signal without this package depending on DOM types.
+ */
+export interface DenoiseCancellation {
+	readonly aborted: boolean;
+}
+
+export interface DenoiseProgress {
+	/** 0..1 across both passes. */
+	fraction: number;
+	/** 1 = profile analysis, 2 = subtraction and overlap-add. */
+	pass: 1 | 2;
+}
+
 export interface DenoiseOptions {
 	/** Channel-major samples. All channels must be the same length. */
 	samples: Float32Array[];
@@ -56,16 +120,29 @@ export interface DenoiseOptions {
 	/** Frames whose per-bin magnitude falls at/below this percentile form the
 	 * noise profile. Default 0.2 (the quietest fifth). */
 	noisePercentile?: number;
+	/** Upper bound on the frames sampled for the profile (default 512, capped
+	 * at `NOISE_REDUCTION_PROFILE_CAP`). Longer clips are subsampled. */
+	maxProfileFrames?: number;
+	/** Polled between frames; aborting throws a named `AbortError` and leaves
+	 * the input untouched. */
+	cancellation?: DenoiseCancellation;
+	/** Called at a bounded number of steps per pass (never per sample). */
+	onProgress?: (progress: DenoiseProgress) => void;
 }
 
 export interface DenoiseResult {
 	/** Denoised channel data, same shape as the input. */
 	samples: Float32Array[];
-	/** Frames analysed per channel (0 for a bypassed/empty pass). */
+	/** Frames processed per channel (0 for a bypassed/empty pass). */
 	frames: number;
+	/** Analysis frames that contributed to the profile (<= maxProfileFrames). */
+	profileFrames: number;
+	/** Uniform stride used to subsample the profile (1 = every frame). */
+	profileStride: number;
 }
 
 const MIN_FRAME_SIZE = 64;
+const REPORT_STEPS = 200;
 
 function nextPowerOfTwo(value: number): number {
 	let size = MIN_FRAME_SIZE;
@@ -147,7 +224,7 @@ function percentile({
 	sorted,
 	fraction,
 }: {
-	sorted: number[];
+	sorted: ArrayLike<number>;
 	fraction: number;
 }): number {
 	if (sorted.length === 0) return 0;
@@ -156,6 +233,45 @@ function percentile({
 		Math.max(0, Math.floor(fraction * (sorted.length - 1))),
 	);
 	return sorted[index];
+}
+
+function resolveFrameSize(frameSize: number | undefined): number {
+	return nextPowerOfTwo(Math.max(MIN_FRAME_SIZE, frameSize ?? 1024));
+}
+
+function resolveProfileCap(maxProfileFrames: number | undefined): number {
+	const requested = maxProfileFrames ?? NOISE_REDUCTION_MAX_PROFILE_FRAMES;
+	if (!Number.isFinite(requested)) return NOISE_REDUCTION_MAX_PROFILE_FRAMES;
+	return Math.max(
+		1,
+		Math.min(NOISE_REDUCTION_PROFILE_CAP, Math.floor(requested)),
+	);
+}
+
+/**
+ * Bytes the denoiser itself allocates, independent of clip length: the profile
+ * sample store, one sort scratch buffer, two FFT frames, the two-frame
+ * overlap-add accumulator, and the window tables. The caller's PCM and the
+ * returned arrays are not counted here.
+ */
+export function estimateDenoiseWorkingBytes(
+	options: { frameSize?: number; maxProfileFrames?: number } = {},
+): number {
+	const frame = resolveFrameSize(options.frameSize);
+	const bins = frame / 2 + 1;
+	const capacity = resolveProfileCap(options.maxProfileFrames);
+	const profileStore = capacity * bins * 8;
+	const sortScratch = capacity * 8;
+	const fftScratch = frame * 8 * 2;
+	const accumulator = frame * 8;
+	const windows = frame * 8 * 3;
+	return profileStore + sortScratch + fftScratch + accumulator + windows;
+}
+
+function abortError(): Error {
+	const error = new Error("noise reduction cancelled");
+	error.name = "AbortError";
+	return error;
 }
 
 /**
@@ -170,18 +286,23 @@ export function denoisePcm(
 	const input = options.samples;
 	const copies = () => input.map((channel) => new Float32Array(channel));
 	if (!params.enabled || params.strengthDb === 0 || input.length === 0) {
-		return { samples: copies(), frames: 0 };
+		return {
+			samples: copies(),
+			frames: 0,
+			profileFrames: 0,
+			profileStride: 1,
+		};
 	}
 	const length = input[0]?.length ?? 0;
 	if (length === 0 || input.some((channel) => channel.length !== length)) {
 		throw new Error("denoisePcm: every channel must have the same non-zero length");
 	}
 
-	const requestedFrame = options.frameSize ?? 1024;
-	const frameSize = nextPowerOfTwo(Math.max(MIN_FRAME_SIZE, requestedFrame));
+	const frameSize = resolveFrameSize(options.frameSize);
 	const hop = frameSize / 2;
-	const noisePercentile = Math.max(0.01, Math.min(1, options.noisePercentile ?? 0.2));
 	const bins = frameSize / 2 + 1;
+	const capacity = resolveProfileCap(options.maxProfileFrames);
+	const noisePercentile = Math.max(0.01, Math.min(1, options.noisePercentile ?? 0.2));
 	// Pad both ends by one frame so every original sample is covered by the
 	// same number of overlapping windows as the interior. Without this the
 	// first/last samples are normalised by a near-zero window power and blow up.
@@ -189,14 +310,21 @@ export function denoisePcm(
 	const paddedLength = length + 2 * frameSize;
 	const frameCount = Math.max(1, Math.ceil(paddedLength / hop));
 	const window = hannWindow(frameSize);
-	const windowPower = new Float64Array(paddedLength);
+	const windowSquared = new Float64Array(frameSize);
+	for (let i = 0; i < frameSize; i++) windowSquared[i] = window[i] * window[i];
+
+	// Frames that sit entirely inside the zero padding carry no signal. Counting
+	// them would make silence the quietest "frame" and drag the low percentile
+	// down to zero — for a clip shorter than the padding span the whole profile
+	// would be zero and the pass would return its input untouched. Only frames
+	// that overlap real samples may contribute to the noise estimate.
+	let analysisCount = 0;
 	for (let frame = 0; frame < frameCount; frame++) {
-		const start = frame * hop;
-		for (let i = 0; i < frameSize; i++) {
-			const index = start + i;
-			if (index >= 0 && index < paddedLength) windowPower[index] += window[i] * window[i];
-		}
+		const firstSample = frame * hop - offset;
+		if (firstSample < length && firstSample + frameSize > 0) analysisCount++;
 	}
+	const stride = Math.max(1, Math.ceil(analysisCount / capacity));
+	const profileFrames = Math.max(1, Math.ceil(analysisCount / stride));
 
 	// The over-subtraction factor grows with strength; the spectral floor
 	// shrinks so stronger settings leave less residual noise but can remove
@@ -204,71 +332,85 @@ export function denoisePcm(
 	const alpha = 1 + params.strengthDb / 12;
 	const floorGain = Math.pow(10, -(params.strengthDb * 1.5) / 20);
 
-	const paddedOutput = input.map(() => new Float64Array(paddedLength));
-	const channels = input.length;
-	const spectraReal: Float64Array[][] = [];
-	const spectraImag: Float64Array[][] = [];
+	const reportEvery = Math.max(1, Math.floor(frameCount / REPORT_STEPS));
+	const checkCancelled = () => {
+		if (options.cancellation?.aborted) throw abortError();
+	};
+	const report = ({ fraction, pass }: DenoiseProgress) => {
+		options.onProgress?.({ fraction: Math.max(0, Math.min(1, fraction)), pass });
+	};
 
-	// Pass 1: analyse and collect per-channel, per-bin magnitudes for the
-	// noise profile. Independent channels must not share a profile.
-	const magnitudes: Float64Array[][] = Array.from({ length: channels }, () =>
-		Array.from({ length: bins }, () => new Float64Array(frameCount)),
-	);
-	for (let channel = 0; channel < channels; channel++) {
-		spectraReal[channel] = [];
-		spectraImag[channel] = [];
+	// Reusable scratch shared by every frame and every channel; this is what
+	// keeps the working set constant.
+	const real = new Float64Array(frameSize);
+	const imag = new Float64Array(frameSize);
+
+	// Pass 1: analyse and collect per-channel, per-bin magnitudes for the noise
+	// profile. Channels must not share a profile, so the store is refilled for
+	// each channel and only the finished profile is retained.
+	const profileStore = new Float64Array(bins * profileFrames);
+	const sortScratch = new Float64Array(profileFrames);
+	const profiles = new Float64Array(bins);
+	const result: Float32Array[] = [];
+	for (let channel = 0; channel < input.length; channel++) {
+		const source = input[channel];
+		let analysisOrdinal = 0;
 		for (let frame = 0; frame < frameCount; frame++) {
-			const real = new Float64Array(frameSize);
-			const imag = new Float64Array(frameSize);
-			const start = frame * hop;
+			if (frame % reportEvery === 0) {
+				checkCancelled();
+				report({ fraction: 0.5 * (analysisOrdinal / analysisCount), pass: 1 });
+			}
+			const firstSample = frame * hop - offset;
+			const isAnalysis = firstSample < length && firstSample + frameSize > 0;
+			if (!isAnalysis) continue;
+			const take = analysisOrdinal % stride === 0;
+			const slot = take ? analysisOrdinal / stride : -1;
+			analysisOrdinal++;
+			if (!take) continue;
+
 			for (let i = 0; i < frameSize; i++) {
-				const paddedIndex = start + i - offset;
-				real[i] =
-					paddedIndex >= 0 && paddedIndex < length
-						? input[channel][paddedIndex] * window[i]
-						: 0;
+				const index = firstSample + i;
+				real[i] = index >= 0 && index < length ? source[index] * window[i] : 0;
+				imag[i] = 0;
 			}
 			fft({ real, imag, inverse: false });
-			spectraReal[channel].push(real);
-			spectraImag[channel].push(imag);
+			const base = slot * bins;
 			for (let bin = 0; bin < bins; bin++) {
-				magnitudes[channel][bin][frame] = Math.hypot(real[bin], imag[bin]);
+				profileStore[base + bin] = Math.hypot(real[bin], imag[bin]);
 			}
 		}
-	}
 
-	// Frames that sit entirely inside the zero padding carry no signal. Counting
-	// them would make silence the quietest "frame" and drag the low percentile
-	// down to zero — for a clip shorter than the padding span the whole profile
-	// would be zero and the pass would return its input untouched. Only frames
-	// that overlap real samples may contribute to the noise estimate.
-	const analysisFrames: number[] = [];
-	for (let frame = 0; frame < frameCount; frame++) {
-		const firstSample = frame * hop - offset;
-		if (firstSample < length && firstSample + frameSize > 0) analysisFrames.push(frame);
-	}
-
-	const profiles: Float64Array[] = [];
-	for (let channel = 0; channel < channels; channel++) {
-		const profile = new Float64Array(bins);
 		for (let bin = 0; bin < bins; bin++) {
-			const values = analysisFrames
-				.map((frame) => magnitudes[channel][bin][frame])
-				.sort((a, b) => a - b);
-			profile[bin] = percentile({ sorted: values, fraction: noisePercentile });
+			for (let sample = 0; sample < profileFrames; sample++) {
+				sortScratch[sample] = profileStore[sample * bins + bin];
+			}
+			sortScratch.sort();
+			profiles[bin] = percentile({ sorted: sortScratch, fraction: noisePercentile });
 		}
-		profiles.push(profile);
-	}
+		checkCancelled();
+		report({ fraction: 0.5, pass: 1 });
 
-	// Pass 2: subtract, apply the floor, inverse and overlap-add.
-	for (let channel = 0; channel < channels; channel++) {
+		// Pass 2 for this channel: subtract, apply the floor, inverse and
+		// overlap-add one hop at a time. With 50 % overlap only frames f-1 and f
+		// contribute to the hop [f*hop, f*hop+hop), so a two-frame accumulator
+		// is the whole history we need.
+		const output = new Float32Array(length);
+		const accumulator = new Float64Array(frameSize);
 		for (let frame = 0; frame < frameCount; frame++) {
-			const real = spectraReal[channel][frame];
-			const imag = spectraImag[channel][frame];
-			const profile = profiles[channel];
+			if (frame % reportEvery === 0) {
+				checkCancelled();
+				report({ fraction: 0.5 + 0.5 * (frame / frameCount), pass: 2 });
+			}
+			const start = frame * hop;
+			for (let i = 0; i < frameSize; i++) {
+				const index = start + i - offset;
+				real[i] = index >= 0 && index < length ? source[index] * window[i] : 0;
+				imag[i] = 0;
+			}
+			fft({ real, imag, inverse: false });
 			for (let bin = 0; bin < bins; bin++) {
 				const magnitude = Math.hypot(real[bin], imag[bin]);
-				const cleaned = magnitude - alpha * profile[bin];
+				const cleaned = magnitude - alpha * profiles[bin];
 				const gain = magnitude < 1e-12 ? 1 : Math.max(floorGain, cleaned / magnitude);
 				real[bin] *= gain;
 				imag[bin] *= gain;
@@ -278,24 +420,31 @@ export function denoisePcm(
 				}
 			}
 			fft({ real, imag, inverse: true });
-			const start = frame * hop;
-			for (let i = 0; i < frameSize; i++) {
-				const index = start + i;
-				if (index >= 0 && index < paddedLength) {
-					paddedOutput[channel][index] += real[i] * window[i];
+			for (let i = 0; i < frameSize; i++) accumulator[i] += real[i] * window[i];
+
+			// The first hop of this frame is complete now; normalise it by the
+			// summed window power of the frames that overlap it (f-1 then f, the
+			// same order the old whole-clip accumulator used).
+			for (let j = 0; j < hop; j++) {
+				const index = start + j;
+				if (index < 0 || index >= paddedLength) continue;
+				let power = 0;
+				if (frame >= 1) power += windowSquared[index - (frame - 1) * hop];
+				power += windowSquared[index - start];
+				const target = index - offset;
+				if (target >= 0 && target < length) {
+					output[target] = power > 1e-12 ? accumulator[j] / power : 0;
 				}
 			}
+			for (let j = 0; j < hop; j++) {
+				accumulator[j] = accumulator[j + hop];
+				accumulator[j + hop] = 0;
+			}
 		}
+		result.push(output);
+		checkCancelled();
+		report({ fraction: 1, pass: 2 });
 	}
 
-	const output = paddedOutput.map((padded) => {
-		const channel = new Float32Array(length);
-		for (let i = 0; i < length; i++) {
-			const index = offset + i;
-			channel[i] = windowPower[index] > 1e-12 ? padded[index] / windowPower[index] : 0;
-		}
-		return channel;
-	});
-
-	return { samples: output, frames: frameCount };
+	return { samples: result, frames: frameCount, profileFrames, profileStride: stride };
 }

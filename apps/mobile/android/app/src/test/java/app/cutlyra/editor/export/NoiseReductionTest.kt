@@ -3,31 +3,42 @@ package app.cutlyra.editor.export
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Base64
+import java.util.concurrent.CancellationException
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.max
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /**
  * The native denoiser must agree with the shared TypeScript model, because the
  * preview and the export are only honest if they produce the same audio.
  *
- * `noise-reduction-input.b64` / `noise-reduction-output.b64` are a fixture
- * generated ONCE by `denoisePcm` (strength 12 dB, frame 1024) over 2048
- * deterministic samples — a clip shorter than the padding span, which is the
- * case that used to slip through untouched. The comparison is sample by sample,
- * so a change to the Kotlin arithmetic without the model (or the reverse) fails
- * here rather than shipping two different renderers.
+ * The fixtures under `src/test/resources` are generated ONCE by `denoisePcm`
+ * (`packages/editor-core/scripts/generate-noise-reduction-parity-fixture.ts`):
+ *
+ *  - `noise-reduction-*`: 2048 deterministic samples, strength 12 dB, frame
+ *    1024 — a clip shorter than the padding span, the case that used to slip
+ *    through untouched before padding frames were dropped from the percentile.
+ *  - `noise-reduction-strided-*`: 65536 samples with `maxProfileFrames = 32`,
+ *    which forces the bounded-memory profile subsampling (stride > 1). This is
+ *    what keeps the two implementations' approximation identical, not just
+ *    their all-frames path.
+ *
+ * Comparisons are sample by sample, so a change to the Kotlin arithmetic
+ * without the model (or the reverse) fails here rather than shipping two
+ * different renderers.
  */
 class NoiseReductionTest {
 
-    private val fixture = readMeta()
+    private val fixture = readMeta("noise-reduction-meta.txt")
+    private val stridedFixture = readMeta("noise-reduction-strided-meta.txt")
 
-    private fun readMeta(): Map<String, String> =
-        resource("noise-reduction-meta.txt")
+    private fun readMeta(name: String): Map<String, String> =
+        resource(name)
             .lineSequence()
             .filter { it.contains('=') }
             .associate { line ->
@@ -47,7 +58,7 @@ class NoiseReductionTest {
         return FloatArray(bytes.size / 4) { buffer.float }
     }
 
-    /** Same deterministic generator as the TypeScript tests (no Math.random). */
+    /** Same deterministic generator as the TypeScript tests (no Random). */
     private fun whiteNoise(length: Int, amplitude: Double = 0.1, seed: Int = 0x12345678): FloatArray {
         val samples = FloatArray(length)
         var state = seed.toLong() and 0xffff_ffffL
@@ -80,6 +91,9 @@ class NoiseReductionTest {
         return 2 * kotlin.math.sqrt(real * real + imaginary * imaginary) / samples.size
     }
 
+    private fun reductionDb(input: FloatArray, output: FloatArray): Double =
+        20 * log10(rms(input) / max(1e-12, rms(output)))
+
     @Test
     fun `matches the shared TypeScript model sample by sample`() {
         val input = decodeBase64("noise-reduction-input.b64")
@@ -92,10 +106,30 @@ class NoiseReductionTest {
         )
 
         assertEquals(fixture["frames"]!!.toInt(), result.frames)
+        assertEquals(fixture["profileFrames"]!!.toInt(), result.profileFrames)
         val worst = NoiseReduction.maxAbsDiff(expected, result.samples[0])
         // Float32 output plus Math.hypot vs kotlin.math.hypot: agreement well
         // inside the 1/32768 int16 step means the two renderers are the same.
         assertTrue("max sample diff vs TS model was $worst", worst < 1e-6)
+    }
+
+    @Test
+    fun `matches the shared model on the bounded-profile strided path`() {
+        val input = decodeBase64("noise-reduction-strided-input.b64")
+        val expected = decodeBase64("noise-reduction-strided-output.b64")
+        val cap = stridedFixture["maxProfileFrames"]!!.toInt()
+        val result = NoiseReduction.denoise(
+            samples = arrayOf(input),
+            params = NoiseReductionParams(enabled = true, strengthDb = 12.0),
+            maxProfileFrames = cap,
+        )
+
+        assertEquals(stridedFixture["frames"]!!.toInt(), result.frames)
+        assertEquals(stridedFixture["profileFrames"]!!.toInt(), result.profileFrames)
+        assertEquals(stridedFixture["profileStride"]!!.toInt(), result.profileStride)
+        assertTrue("expected subsampled profile", result.profileStride > 1)
+        val worst = NoiseReduction.maxAbsDiff(expected, result.samples[0])
+        assertTrue("max sample diff vs strided TS model was $worst", worst < 1e-6)
     }
 
     @Test
@@ -119,6 +153,7 @@ class NoiseReductionTest {
             params = NoiseReductionParams(enabled = false, strengthDb = 12.0),
         )
         assertEquals(0, bypassed.frames)
+        assertEquals(0, bypassed.profileFrames)
         assertNotSame(input, bypassed.samples[0])
         assertTrue(input.contentEquals(bypassed.samples[0]))
 
@@ -140,8 +175,8 @@ class NoiseReductionTest {
                 params = NoiseReductionParams(enabled = true, strengthDb = 12.0),
             )
             assertTrue("no frames analysed for $length", result.frames > 0)
-            val reductionDb = 20 * log10(rms(input) / max(1e-12, rms(result.samples[0])))
-            assertTrue("only $reductionDb dB at $length samples", reductionDb > 3)
+            val attenuation = reductionDb(input, result.samples[0])
+            assertTrue("only $attenuation dB at $length samples", attenuation > 3)
         }
     }
 
@@ -186,6 +221,67 @@ class NoiseReductionTest {
         } catch (expected: IllegalArgumentException) {
             // expected
         }
+    }
+
+    @Test
+    fun `working set is a small constant regardless of clip length`() {
+        // The old implementation kept every frame's spectrum: ~230 MB per
+        // stereo minute, ~6.9 GB for thirty. This must stay in the low MB.
+        val bytes = NoiseReduction.workingBytes()
+        assertTrue("working set too large: $bytes", bytes < 4L * 1024 * 1024)
+        assertEquals(bytes, NoiseReduction.workingBytes())
+    }
+
+    @Test
+    fun `long clips cap the profile instead of growing memory`() {
+        // ~9 s at 44.1 kHz: far more analysis frames than the default cap.
+        val input = whiteNoise(length = 400_000)
+        val result = NoiseReduction.denoise(
+            samples = arrayOf(input),
+            params = NoiseReductionParams(enabled = true, strengthDb = 12.0),
+        )
+        assertTrue("expected frame count, got ${result.frames}", result.frames > NoiseReduction.MAX_PROFILE_FRAMES)
+        assertTrue(
+            "profile not bounded: ${result.profileFrames}",
+            result.profileFrames <= NoiseReduction.MAX_PROFILE_FRAMES,
+        )
+        assertEquals(input.size, result.samples[0].size)
+        assertTrue("no attenuation on long clip", reductionDb(input, result.samples[0]) > 6)
+    }
+
+    @Test
+    fun `reports bounded monotonic progress and finishes at one`() {
+        val input = whiteNoise(length = 200_000)
+        val fractions = ArrayList<Double>()
+        NoiseReduction.denoise(
+            samples = arrayOf(input),
+            params = NoiseReductionParams(enabled = true, strengthDb = 12.0),
+            onProgress = { fractions.add(it) },
+        )
+        assertTrue("expected several progress steps, got ${fractions.size}", fractions.size > 2)
+        assertTrue("too many progress steps: ${fractions.size}", fractions.size < 1000)
+        assertEquals(1.0, fractions.last(), 1e-9)
+        for (i in 1 until fractions.size) {
+            assertTrue("progress went backwards: $fractions", fractions[i] >= fractions[i - 1])
+        }
+    }
+
+    @Test
+    fun `cancellation aborts without touching the input`() {
+        val input = whiteNoise(length = 200_000)
+        var calls = 0
+        try {
+            NoiseReduction.denoise(
+                samples = arrayOf(input),
+                params = NoiseReductionParams(enabled = true, strengthDb = 12.0),
+                cancellation = DenoiseCancellation { ++calls > 1 },
+            )
+            fail("expected CancellationException")
+        } catch (expected: CancellationException) {
+            // expected: the caller retries or reports a failure, never exports.
+        }
+        // The caller's array is never modified, so a retry is safe.
+        assertTrue("input was mutated", rms(input) > 0.05)
     }
 
     private companion object {

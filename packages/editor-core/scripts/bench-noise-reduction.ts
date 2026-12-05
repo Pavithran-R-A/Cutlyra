@@ -1,0 +1,100 @@
+/**
+ * Denoiser memory and throughput benchmark.
+ *
+ *   cd packages/editor-core
+ *   bun scripts/bench-noise-reduction.ts            # 1/5/10/30 min, mono+stereo
+ *   bun scripts/bench-noise-reduction.ts 1 5        # selected durations
+ *
+ * Each case runs in a FRESH child process, so "peak RSS" is that case's own
+ * high-water mark rather than the high-water mark of everything before it.
+ * Reports: input PCM size, peak resident memory, wall time, and the measured
+ * broadband attenuation. Input/output PCM dominate RSS at long durations by
+ * construction — that is the caller's audio, not the denoiser; the algorithm's
+ * own working set is printed once and is constant for any clip length.
+ */
+import { denoisePcm, estimateDenoiseWorkingBytes } from "../src/audio/noise-reduction";
+
+const SAMPLE_RATE = 48000;
+
+function whiteNoise({ length, seed = 0x1234_5678 }: { length: number; seed?: number }): Float32Array {
+	const samples = new Float32Array(length);
+	let state = seed >>> 0;
+	for (let i = 0; i < length; i++) {
+		state = (1664525 * state + 1013904223) >>> 0;
+		samples[i] = ((state / 0xffff_ffff) * 2 - 1) * 0.1;
+	}
+	return samples;
+}
+
+function rms(samples: Float32Array): number {
+	let sum = 0;
+	for (const sample of samples) sum += sample * sample;
+	return Math.sqrt(sum / Math.max(1, samples.length));
+}
+
+function mb(bytes: number): string {
+	return (bytes / (1024 * 1024)).toFixed(1);
+}
+
+function runCase({ minutes, channels }: { minutes: number; channels: number }) {
+	const length = Math.round(minutes * 60 * SAMPLE_RATE);
+	const base = whiteNoise({ length });
+	const samples = channels === 1 ? [base] : [base, whiteNoise({ length, seed: 7 })];
+	let peak = process.memoryUsage.rss();
+	const timer = setInterval(() => {
+		peak = Math.max(peak, process.memoryUsage.rss());
+	}, 50);
+	timer.unref?.();
+	const started = performance.now();
+	const result = denoisePcm({ samples, params: { enabled: true, strengthDb: 12 } });
+	const elapsed = (performance.now() - started) / 1000;
+	clearInterval(timer);
+	peak = Math.max(peak, process.memoryUsage.rss());
+	const reductionDb = 20 * Math.log10(rms(base) / Math.max(1e-12, rms(result.samples[0])));
+	console.log(
+		`CASE ${JSON.stringify({
+			minutes,
+			channels,
+			samplesPerChannel: length,
+			inputBytes: length * 4 * channels,
+			peakRssBytes: peak,
+			elapsedSeconds: Number(elapsed.toFixed(2)),
+			reductionDb: Number(reductionDb.toFixed(2)),
+		})}`,
+	);
+}
+
+if (process.argv[2] === "case") {
+	runCase({ minutes: Number(process.argv[3]), channels: Number(process.argv[4]) });
+} else {
+	const requested = process.argv.slice(2).map(Number).filter((n) => n > 0);
+	const durations = requested.length ? requested : [1, 5, 10, 30];
+	const workingBytes = estimateDenoiseWorkingBytes({});
+	console.log(`algorithm working set: ${mb(workingBytes)} MB (constant for any clip length)`);
+	console.log("");
+	console.log(
+		"| Clip | Channels | Samples/ch | Input MB | Peak RSS MB | Time s | Reduction dB |",
+	);
+	console.log("| --- | --- | --- | --- | --- | --- | --- |");
+	for (const minutes of durations) {
+		for (const channels of [1, 2]) {
+			const child = Bun.spawnSync({
+				cmd: [process.execPath, import.meta.path, "case", String(minutes), String(channels)],
+				stdout: "pipe",
+				stderr: "inherit",
+			});
+			const line = child.stdout
+				?.toString()
+				.split("\n")
+				.find((entry) => entry.startsWith("CASE "));
+			if (!line) {
+				console.log(`| ${minutes} min | ${channels} | failed | | | | |`);
+				continue;
+			}
+			const result = JSON.parse(line.slice(5));
+			console.log(
+				`| ${result.minutes} min | ${result.channels} | ${result.samplesPerChannel} | ${mb(result.inputBytes)} | ${mb(result.peakRssBytes)} | ${result.elapsedSeconds} | ${result.reductionDb} |`,
+			);
+		}
+	}
+}

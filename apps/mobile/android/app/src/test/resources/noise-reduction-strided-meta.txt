@@ -1,0 +1,8 @@
+length=65536
+frames=132
+profileFrames=26
+profileStride=5
+strengthDb=12
+frameSize=1024
+maxProfileFrames=32
+reductionDb=9.841193

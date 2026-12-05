@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
 	DEFAULT_NOISE_REDUCTION,
+	NOISE_REDUCTION_MAX_PROFILE_FRAMES,
 	clampNoiseReductionStrength,
 	denoisePcm,
+	estimateDenoiseWorkingBytes,
 	normalizeNoiseReductionParams,
 } from "./noise-reduction";
 
@@ -85,6 +87,7 @@ describe("denoisePcm", () => {
 		const input = whiteNoise({ length: 4096 });
 		const bypassed = denoisePcm({ samples: [input], params: { enabled: false, strengthDb: 12 } });
 		expect(bypassed.frames).toBe(0);
+		expect(bypassed.profileFrames).toBe(0);
 		expect(Array.from(bypassed.samples[0])).toEqual(Array.from(input));
 
 		const zero = denoisePcm({ samples: [input], params: { enabled: true, strengthDb: 0 } });
@@ -187,5 +190,101 @@ describe("denoisePcm", () => {
 				params: { enabled: true, strengthDb: 12 },
 			}),
 		).toThrow();
+	});
+});
+
+describe("bounded memory", () => {
+	test("working set is a small constant, not proportional to clip length", () => {
+		// The old implementation retained every frame's spectrum (~230 MB per
+		// stereo minute). The streaming one must stay within a few megabytes.
+		const monoStereo = estimateDenoiseWorkingBytes({});
+		expect(monoStereo).toBeLessThan(4 * 1024 * 1024);
+		expect(estimateDenoiseWorkingBytes({})).toBe(monoStereo);
+		expect(estimateDenoiseWorkingBytes({ frameSize: 2048 })).toBeLessThan(8 * 1024 * 1024);
+	});
+
+	test("caps profile samples and still attenuates on a long clip", () => {
+		// ~25 s at 44.1 kHz: far more analysis frames than the profile cap.
+		const input = whiteNoise({ length: 1_100_000 });
+		const { samples, frames, profileFrames, profileStride } = denoisePcm({
+			samples: [input],
+			params: { enabled: true, strengthDb: 12 },
+		});
+		expect(frames).toBeGreaterThan(NOISE_REDUCTION_MAX_PROFILE_FRAMES);
+		// Uniform stride selection keeps at most the cap; the exact count is
+		// ceil(analysisFrames / stride), so it can come in under the cap.
+		expect(profileFrames).toBeLessThanOrEqual(NOISE_REDUCTION_MAX_PROFILE_FRAMES);
+		expect(profileFrames).toBeGreaterThan(64);
+		expect(profileStride).toBeGreaterThan(1);
+		expect(samples[0].length).toBe(input.length);
+		const reductionDb = 20 * Math.log10(rms(input) / Math.max(1e-12, rms(samples[0])));
+		expect(reductionDb).toBeGreaterThan(6);
+	});
+
+	test("subsampled profile tracks the full-resolution profile", () => {
+		// The stride is a documented approximation; it must not change the
+		// audible result by a meaningful amount.
+		const input = whiteNoise({ length: 300_000 });
+		const sampled = denoisePcm({
+			samples: [input],
+			params: { enabled: true, strengthDb: 12 },
+		});
+		const full = denoisePcm({
+			samples: [input],
+			params: { enabled: true, strengthDb: 12 },
+			maxProfileFrames: 8192,
+		});
+		expect(full.profileStride).toBe(1);
+		const sampledDb = 20 * Math.log10(rms(input) / Math.max(1e-12, rms(sampled.samples[0])));
+		const fullDb = 20 * Math.log10(rms(input) / Math.max(1e-12, rms(full.samples[0])));
+		expect(Math.abs(sampledDb - fullDb)).toBeLessThan(1.5);
+	});
+
+	test("rejects a maxProfileFrames of zero by clamping to one", () => {
+		const input = whiteNoise({ length: 8192 });
+		const { profileFrames } = denoisePcm({
+			samples: [input],
+			params: { enabled: true, strengthDb: 12 },
+			maxProfileFrames: 0,
+		});
+		expect(profileFrames).toBe(1);
+	});
+});
+
+describe("cancellation and progress", () => {
+	test("reports bounded, monotonic progress up to 1", () => {
+		const input = whiteNoise({ length: 400_000 });
+		const fractions: number[] = [];
+		denoisePcm({
+			samples: [input],
+			params: { enabled: true, strengthDb: 12 },
+			onProgress: ({ fraction }) => fractions.push(fraction),
+		});
+		expect(fractions.length).toBeGreaterThan(2);
+		expect(fractions.length).toBeLessThan(1000);
+		expect(fractions.at(-1)).toBe(1);
+		for (let i = 1; i < fractions.length; i++) {
+			expect(fractions[i]).toBeGreaterThanOrEqual(fractions[i - 1]);
+		}
+	});
+
+	test("throws a named AbortError and leaves the input untouched", () => {
+		const input = whiteNoise({ length: 400_000 });
+		const controller = new AbortController();
+		let error: unknown;
+		try {
+			denoisePcm({
+				samples: [input],
+				params: { enabled: true, strengthDb: 12 },
+				cancellation: controller.signal,
+				onProgress: () => controller.abort(),
+			});
+		} catch (thrown) {
+			error = thrown;
+		}
+		expect(error).toBeInstanceOf(Error);
+		// `name` is what the UI switches on to offer "retry" rather than an error.
+		expect(error instanceof Error ? error.name : "").toBe("AbortError");
+		expect(rms(input)).toBeGreaterThan(0.01);
 	});
 });
