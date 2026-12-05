@@ -787,3 +787,38 @@ remain.
   archive/restore persistence on a user device.
 - Stage 4 offline noise reduction, Stage 5 sound library, Stage 6 creator tools
   and feature freeze, Stage 7 QA, Stage 8 release qualification.
+
+## Stage 4A — Offline noise reduction model (2026-12-05)
+
+- Merged PR #136 as `c0c8d24` (`feat(audio): offline spectral-subtraction noise
+  reduction model`) on top of `0f34e70`. All seven required checks green: Bun
+  invariants on ubuntu/macos/windows, Android debug APK, iOS simulator, API-35
+  emulator instrumentation (15m8s) and the R8 test variant (16m50s).
+- `packages/editor-core/src/audio/noise-reduction.ts` implements a genuine
+  spectral-subtraction denoiser, not a gate/attenuator: per-channel analysis in
+  overlapping Hann-windowed frames, a per-bin noise profile taken from the
+  quietest `noisePercentile` of frames, over-subtraction `alpha = 1 +
+  strengthDb/12`, a spectral floor `10^(-(strengthDb*1.5)/20)`, then inverse
+  FFT and overlap-add normalised by the summed window power.
+- Deterministic by construction (no randomness, fixed frame/hop, sorted
+  percentile) so preview and export can run the identical function over the
+  same PCM and agree exactly. Bypass and zero strength return exact copies, not
+  a floating-point round-trip, so before/after comparison is honest.
+- Parameters: `enabled`, `strengthDb` 0..24 (default 12, off by default), with
+  `normalizeNoiseReductionParams`/`clampNoiseReductionStrength`.
+- Measured in `noise-reduction.test.ts` (9 tests, all pass): steady white noise
+  attenuated by more than 6 dB at strength 12; a 1 kHz tone retained within
+  +/-2 dB while the noise bed is removed; residual RMS decreases monotonically
+  from 6 dB to 24 dB; stereo channels independent; silent input stays exactly
+  zero; output length equals input length; mismatched channel lengths rejected.
+- Package export `./audio/noise-reduction` added to `packages/editor-core`.
+
+### Still open after this merge
+
+- Stage 4B: Kotlin/Media3 noise-reduction processor mirroring the TS denoiser,
+  with preview/export parity measured on the API-35 emulator.
+- Stage 4C: mobile noise-reduction controls (strength, bypass, before/after)
+  and decoded-AAC verification of the exported result.
+- Stage 5 sound library, Stage 6 creator tools and feature freeze, Stage 7 QA,
+  Stage 8 release qualification.
+- Physical-device EQ/noise-reduction journey and archive/restore persistence.
