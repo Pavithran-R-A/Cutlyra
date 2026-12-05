@@ -193,6 +193,28 @@ export interface EdlEq {
 	bypass: boolean;
 }
 
+/**
+ * Offline spectral-subtraction noise reduction for this clip's own audio,
+ * ADDITIVE to v1.
+ *
+ * Absent means off: the clip plays its original audio untouched, which keeps
+ * every pre-denoise descriptor byte-identical and means a native mapper that
+ * predates the field finds nothing to interpret. The builder therefore omits
+ * the field unless it is enabled, so an enabled setting can never be lost in a
+ * descriptor — the only way to get `noiseReduction` is that denoising was
+ * asked for.
+ *
+ * `strengthDb` is a PROCESSING STRENGTH (0..24), not a guaranteed reduction:
+ * how far the estimated noise floor is over-subtracted and how low the
+ * spectral floor sits. Actual attenuation depends on the material. The denoiser
+ * itself is `audio/noise-reduction.ts` (shared with Android's
+ * `NoiseReduction.kt`, which must stay sample-compatible).
+ */
+export interface EdlNoiseReduction {
+	enabled: boolean;
+	strengthDb: number;
+}
+
 export interface EdlTransform {
 	positionX: number;
 	positionY: number;
@@ -340,6 +362,8 @@ export interface EdlClip {
 	audioFade?: EdlAudioFade;
 	/** Optional three-band EQ. Absent = flat (no EQ). */
 	eq?: EdlEq;
+	/** Optional offline noise reduction. Absent = off (original audio). */
+	noiseReduction?: EdlNoiseReduction;
 	/**
 	 * Explicit audio role, ADDITIVE to v1. `dialogue` clips trigger automatic
 	 * ducking and are never attenuated by it; `music` clips are the beds that

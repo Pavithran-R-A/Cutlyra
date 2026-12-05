@@ -140,6 +140,27 @@ data class EdlEq(
     val bypass: Boolean = false,
 )
 
+/**
+ * Offline noise reduction for the clip's own audio (TS `EdlNoiseReduction`).
+ * `null` on the clip means off: the original audio plays untouched.
+ *
+ * `strengthDb` is a PROCESSING STRENGTH (0..24), not a guaranteed reduction —
+ * it sets how far the estimated noise floor is over-subtracted and how low the
+ * spectral floor sits. The renderer is `NoiseReduction`, which must stay
+ * sample-compatible with `packages/editor-core/src/audio/noise-reduction.ts`
+ * so preview and export agree.
+ */
+data class EdlNoiseReduction(
+    val enabled: Boolean = true,
+    val strengthDb: Double = 12.0,
+) {
+    companion object {
+        const val MIN_STRENGTH_DB = 0.0
+        const val MAX_STRENGTH_DB = 24.0
+        const val DEFAULT_STRENGTH_DB = 12.0
+    }
+}
+
 data class EdlTransform(
     val positionX: Double,
     val positionY: Double,
@@ -205,6 +226,8 @@ data class EdlClip(
     val audioFade: EdlAudioFade? = null,
     /** Optional three-band EQ; `null` means flat. */
     val eq: EdlEq? = null,
+    /** Optional offline noise reduction; `null` means off (original audio). */
+    val noiseReduction: EdlNoiseReduction? = null,
     /**
      * Explicit audio role, additive to v1: `"dialogue"` triggers automatic
      * ducking and is never attenuated, `"music"` is a bed that ducks while

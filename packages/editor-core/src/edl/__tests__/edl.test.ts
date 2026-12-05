@@ -333,6 +333,79 @@ describe("buildEdl", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Noise reduction (additive v1 field)
+// ---------------------------------------------------------------------------
+describe("noise reduction", () => {
+	function buildWithNoiseReduction(noiseReduction: unknown): Edl {
+		const scene = buildFixtureScene();
+		const first = scene.tracks.main.elements[0];
+		scene.tracks.main.elements[0] = {
+			...first,
+			params: { ...first.params, noiseReduction } as typeof first.params,
+		} as typeof first;
+		return buildEdl({
+			project: buildFixtureProject(),
+			scene,
+			mediaAssets: buildFixtureMediaAssets(),
+			output: FIXTURE_OUTPUT,
+			resolveAsset: fixtureAssetResolver,
+		});
+	}
+
+	function clipA(edl: Edl) {
+		const clip = edl.tracks.flatMap((track) => track.clips).find((c) => c.clipId === "clip-a");
+		if (!clip) throw new Error("clip-a missing");
+		return clip;
+	}
+
+	test("is omitted unless enabled, so pre-denoise descriptors stay identical", () => {
+		expect(clipA(buildFixtureEdl()).noiseReduction).toBeUndefined();
+		expect(serializeEdl({ edl: buildFixtureEdl() })).not.toContain("noiseReduction");
+		const disabled = buildWithNoiseReduction({ enabled: false, strengthDb: 18 });
+		expect(clipA(disabled).noiseReduction).toBeUndefined();
+	});
+
+	test("emits an enabled setting with its strength, clamped to the model's range", () => {
+		const enabled = buildWithNoiseReduction({ enabled: true, strengthDb: 18 });
+		expect(clipA(enabled).noiseReduction).toEqual({ enabled: true, strengthDb: 18 });
+		// The shared normaliser clamps; the EDL never carries a strength the
+		// native port would refuse.
+		expect(clipA(buildWithNoiseReduction({ enabled: true, strengthDb: 99 })).noiseReduction)
+			.toEqual({ enabled: true, strengthDb: 24 });
+		expect(clipA(buildWithNoiseReduction({ enabled: true })).noiseReduction).toEqual({
+			enabled: true,
+			strengthDb: 12,
+		});
+	});
+
+	test("a built enabled descriptor validates, including against the JSON schema", () => {
+		const edl = buildWithNoiseReduction({ enabled: true, strengthDb: 12 });
+		expect(validateEdl({ edl }).ok).toBe(true);
+		const schemaIssues = validateAgainstSchema({
+			value: edl as unknown,
+			schema: edlSchema as unknown as Record<string, unknown>,
+		});
+		expect(schemaIssues).toEqual([]);
+	});
+
+	test("rejects a malformed or out-of-range setting instead of guessing", () => {
+		const edl = buildWithNoiseReduction({ enabled: true, strengthDb: 12 });
+		const clip = clipA(edl);
+		if (!clip.noiseReduction) throw new Error("expected noiseReduction");
+		clip.noiseReduction.strengthDb = 30;
+		expect(validateEdl({ edl }).ok).toBe(false);
+
+		clip.noiseReduction.strengthDb = -1;
+		expect(validateEdl({ edl }).ok).toBe(false);
+
+		clip.noiseReduction.strengthDb = 12;
+		// @ts-expect-error — deliberately wrong type, which validateEdl must catch.
+		clip.noiseReduction.enabled = "yes";
+		expect(validateEdl({ edl }).ok).toBe(false);
+	});
+});
+
+// ---------------------------------------------------------------------------
 // Round-trip
 // ---------------------------------------------------------------------------
 describe("EDL round-trip", () => {

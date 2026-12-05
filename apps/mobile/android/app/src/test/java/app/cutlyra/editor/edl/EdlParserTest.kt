@@ -278,6 +278,30 @@ class EdlParserTest {
     }
 
     @Test
+    fun `absent noise reduction parses as null, so the original audio plays`() {
+        val edl = EdlParser.parse(sampleEdlJson())
+        assertNull(edl.mainTrack()!!.clips[0].noiseReduction)
+    }
+
+    @Test
+    fun `parses an enabled noise reduction with its processing strength`() {
+        val withDenoise = sampleEdlJson()
+        val clip = withDenoise.getJSONArray("tracks").getJSONObject(0).getJSONArray("clips").getJSONObject(0)
+        clip.put("noiseReduction", JSONObject().put("enabled", true).put("strengthDb", 18.0))
+        val denoise = EdlParser.parse(withDenoise).mainTrack()!!.clips[0].noiseReduction!!
+        assertTrue(denoise.enabled)
+        assertEquals(18.0, denoise.strengthDb, 0.0)
+    }
+
+    @Test
+    fun `refuses an out-of-range noise reduction strength instead of clamping silently`() {
+        val tooStrong = sampleEdlJson()
+        val clip = tooStrong.getJSONArray("tracks").getJSONObject(0).getJSONArray("clips").getJSONObject(0)
+        clip.put("noiseReduction", JSONObject().put("enabled", true).put("strengthDb", 30.0))
+        assertThrows(EdlParseException::class.java) { EdlParser.parse(tooStrong) }
+    }
+
+    @Test
     fun `parses keyframe animation channels with handles (round 47)`() {
         val clipJson = JSONObject(
             """
