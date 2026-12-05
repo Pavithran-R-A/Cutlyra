@@ -9,13 +9,19 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.cutlyra.editor.edl.Edl
+import app.cutlyra.editor.edl.EdlAnimationChannel
 import app.cutlyra.editor.edl.EdlAsset
 import app.cutlyra.editor.edl.EdlAssetKind
+import app.cutlyra.editor.edl.EdlAudioDucking
+import app.cutlyra.editor.edl.EdlAudioFade
 import app.cutlyra.editor.edl.EdlClip
 import app.cutlyra.editor.edl.EdlEq
+import app.cutlyra.editor.edl.EdlKeyframe
 import app.cutlyra.editor.edl.EdlMeta
 import app.cutlyra.editor.edl.EdlOutput
 import app.cutlyra.editor.edl.EdlRational
+import app.cutlyra.editor.edl.EdlSpeedPoint
+import app.cutlyra.editor.edl.EdlSpeedRamp
 import app.cutlyra.editor.edl.EdlTrack
 import app.cutlyra.editor.edl.EdlTrackKind
 import app.cutlyra.editor.edl.EdlTrackType
@@ -26,6 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.DataOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -65,27 +72,56 @@ class ExportEqInstrumentedTest {
 
     private fun identityTransform() = EdlTransform(0.0, 0.0, 1.0, 1.0, 0.0)
 
-    private fun synthesizeWav(toneHz: Double, toneSeconds: Double = 2.0, sampleRate: Int = 44100): File {
+    /**
+     * Deterministic sine fixture. `amplitude` is a fraction of full scale, so
+     * frequency-response measurements stay well below the limiter and a
+     * separate high-amplitude fixture can exercise limiting without the two
+     * concerns contaminating each other.
+     */
+    private fun synthesizeWav(
+        toneHz: Double,
+        rightToneHz: Double = toneHz,
+        toneSeconds: Double = 2.0,
+        sampleRate: Int = 44100,
+        amplitude: Double = 0.1,
+        stereo: Boolean = false,
+    ): File {
         val file = File(context.cacheDir, "eq_tone_${System.nanoTime()}.wav")
         tempFiles += file
-        val samples = (sampleRate * toneSeconds).toInt()
-        val dataBytes = samples * 2
-        val out = java.io.DataOutputStream(file.outputStream().buffered())
-        fun le16(value: Int) { out.write(value and 0xFF); out.write((value shr 8) and 0xFF) }
+        val frames = (sampleRate * toneSeconds).toInt()
+        val channels = if (stereo) 2 else 1
+        val dataBytes = frames * channels * 2
+        val out = DataOutputStream(file.outputStream().buffered())
+        fun le16(value: Int) {
+            out.write(value and 0xFF)
+            out.write((value shr 8) and 0xFF)
+        }
         fun le32(value: Int) {
-            out.write(value and 0xFF); out.write((value shr 8) and 0xFF)
-            out.write((value shr 16) and 0xFF); out.write((value shr 24) and 0xFF)
+            out.write(value and 0xFF)
+            out.write((value shr 8) and 0xFF)
+            out.write((value shr 16) and 0xFF)
+            out.write((value shr 24) and 0xFF)
         }
-        out.writeBytes("RIFF"); le32(36 + dataBytes)
-        out.writeBytes("WAVEfmt "); le32(16); le16(1); le16(1); le32(sampleRate)
-        le32(sampleRate * 2); le16(2); le16(16)
-        out.writeBytes("data"); le32(dataBytes)
-        val amplitude = 28_000.0
-        for (index in 0 until samples) {
+        out.writeBytes("RIFF")
+        le32(36 + dataBytes)
+        out.writeBytes("WAVEfmt ")
+        le32(16)
+        le16(1)
+        le16(channels)
+        le32(sampleRate)
+        le32(sampleRate * channels * 2)
+        le16(channels * 2)
+        le16(16)
+        out.writeBytes("data")
+        le32(dataBytes)
+        val peak = amplitude * Short.MAX_VALUE
+        for (index in 0 until frames) {
             val t = index.toDouble() / sampleRate
-            le16((amplitude * sin(2 * PI * toneHz * t)).toInt())
+            le16((peak * sin(2 * PI * toneHz * t)).toInt())
+            if (stereo) le16((peak * sin(2 * PI * rightToneHz * t)).toInt())
         }
-        out.flush(); out.close()
+        out.flush()
+        out.close()
         assertTrue("tone not written", file.exists() && file.length() > 0)
         return file
     }
@@ -98,7 +134,10 @@ class ExportEqInstrumentedTest {
         for (index in 0 until extractor.trackCount) {
             val format = extractor.getTrackFormat(index)
             val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
-            if (mime.startsWith("video/")) { track = index; break }
+            if (mime.startsWith("video/")) {
+                track = index
+                break
+            }
         }
         assertTrue("fixture clip has no video track", track >= 0)
         extractor.selectTrack(track)
@@ -117,55 +156,184 @@ class ExportEqInstrumentedTest {
                 extractor.advance()
             }
         } finally {
-            muxer.stop(); muxer.release(); extractor.release()
+            muxer.stop()
+            muxer.release()
+            extractor.release()
         }
         assertTrue("video-only fixture not written", destination.exists() && destination.length() > 0)
         return destination
     }
 
-    private fun buildEdl(wav: File, eq: EdlEq?): Edl {
+    private fun audioAsset(assetId: String, wav: File) = EdlAsset(
+        assetId = assetId,
+        kind = EdlAssetKind.AUDIO,
+        name = wav.name,
+        sourceUri = wav.toURI().toString(),
+        codec = null,
+        width = 0,
+        height = 0,
+        durationTicks = 2 * ticksPerSecond,
+        rotationDegrees = 0,
+        hasAudio = true,
+    )
+
+    private fun audioClip(
+        clipId: String,
+        wav: File,
+        eq: EdlEq? = null,
+        fade: EdlAudioFade? = null,
+        animations: List<EdlAnimationChannel> = emptyList(),
+        speedRamp: EdlSpeedRamp? = null,
+        volumeDb: Double = 0.0,
+        role: String? = null,
+    ) = EdlClip(
+        clipId = clipId,
+        kind = "audio",
+        assetId = "asset-$clipId",
+        name = wav.name,
+        startTicks = 0,
+        durationTicks = ticksPerSecond,
+        sourceStartTicks = 0,
+        sourceEndTicks = ticksPerSecond,
+        speed = EdlRational(1, 1),
+        maintainPitch = false,
+        volumeDb = volumeDb,
+        muted = false,
+        hidden = false,
+        transform = identityTransform(),
+        opacity = 1.0,
+        audioFade = fade,
+        eq = eq,
+        audioRole = role,
+        speedRamp = speedRamp,
+        effects = emptyList(),
+        hasMasks = false,
+        animations = animations,
+        params = emptyMap(),
+    )
+
+    private fun buildEdl(
+        wav: File,
+        eq: EdlEq? = null,
+        fade: EdlAudioFade? = null,
+        animations: List<EdlAnimationChannel> = emptyList(),
+        speedRamp: EdlSpeedRamp? = null,
+        volumeDb: Double = 0.0,
+        dialogueWav: File? = null,
+    ): Edl {
         val video = createVideoOnlyFixture()
         tempFiles += video
         val videoAsset = EdlAsset(
-            assetId = "asset-video", kind = EdlAssetKind.VIDEO, name = video.name,
-            sourceUri = video.toURI().toString(), codec = null, width = 320, height = 240,
-            durationTicks = 2 * ticksPerSecond, rotationDegrees = 0, hasAudio = false,
+            assetId = "asset-video",
+            kind = EdlAssetKind.VIDEO,
+            name = video.name,
+            sourceUri = video.toURI().toString(),
+            codec = null,
+            width = 320,
+            height = 240,
+            durationTicks = 2 * ticksPerSecond,
+            rotationDegrees = 0,
+            hasAudio = false,
         )
         val videoClip = EdlClip(
-            clipId = "clip-video", kind = "video", assetId = videoAsset.assetId, name = "v",
-            startTicks = 0, durationTicks = ticksPerSecond, sourceStartTicks = 0,
-            sourceEndTicks = ticksPerSecond, speed = EdlRational(1, 1), maintainPitch = false,
-            volumeDb = 0.0, muted = false, hidden = false, transform = identityTransform(),
-            opacity = 1.0, effects = emptyList(), hasMasks = false, animations = emptyList(),
+            clipId = "clip-video",
+            kind = "video",
+            assetId = videoAsset.assetId,
+            name = "v",
+            startTicks = 0,
+            durationTicks = ticksPerSecond,
+            sourceStartTicks = 0,
+            sourceEndTicks = ticksPerSecond,
+            speed = EdlRational(1, 1),
+            maintainPitch = false,
+            volumeDb = 0.0,
+            muted = false,
+            hidden = false,
+            transform = identityTransform(),
+            opacity = 1.0,
+            effects = emptyList(),
+            hasMasks = false,
+            animations = emptyList(),
             params = emptyMap(),
         )
-        val audioAsset = EdlAsset(
-            assetId = "asset-audio", kind = EdlAssetKind.AUDIO, name = wav.name,
-            sourceUri = wav.toURI().toString(), codec = null, width = 0, height = 0,
-            durationTicks = 2 * ticksPerSecond, rotationDegrees = 0, hasAudio = true,
+        val musicAsset = audioAsset(assetId = "asset-audio", wav = wav)
+        val musicClip = audioClip(
+            clipId = "clip-audio",
+            wav = wav,
+            eq = eq,
+            fade = fade,
+            animations = animations,
+            speedRamp = speedRamp,
+            volumeDb = volumeDb,
+            role = if (dialogueWav != null) "music" else null,
         )
-        val audioClip = EdlClip(
-            clipId = "clip-audio", kind = "audio", assetId = audioAsset.assetId, name = wav.name,
-            startTicks = 0, durationTicks = ticksPerSecond, sourceStartTicks = 0,
-            sourceEndTicks = ticksPerSecond, speed = EdlRational(1, 1), maintainPitch = false,
-            volumeDb = 0.0, muted = false, hidden = false, transform = identityTransform(),
-            opacity = 1.0, audioFade = null, eq = eq, audioRole = null, speedRamp = null,
-            effects = emptyList(), hasMasks = false, animations = emptyList(), params = emptyMap(),
+        val assets = mutableListOf(videoAsset, musicAsset)
+        val tracks = mutableListOf(
+            EdlTrack(
+                trackId = "track-main",
+                kind = EdlTrackKind.MAIN,
+                trackType = EdlTrackType.VIDEO,
+                name = "Main",
+                zIndex = 0,
+                muted = false,
+                hidden = false,
+                clips = listOf(videoClip),
+            ),
+            EdlTrack(
+                trackId = "track-audio",
+                kind = EdlTrackKind.AUDIO,
+                trackType = EdlTrackType.AUDIO,
+                name = "Music",
+                zIndex = 1,
+                muted = false,
+                hidden = false,
+                clips = listOf(musicClip),
+            ),
         )
+        if (dialogueWav != null) {
+            assets += audioAsset(assetId = "asset-dialogue", wav = dialogueWav)
+            tracks += EdlTrack(
+                trackId = "track-dialogue",
+                kind = EdlTrackKind.AUDIO,
+                trackType = EdlTrackType.AUDIO,
+                name = "Dialogue",
+                zIndex = 2,
+                muted = false,
+                hidden = false,
+                clips = listOf(
+                    audioClip(clipId = "clip-dialogue", wav = dialogueWav, role = "dialogue"),
+                ),
+            )
+        }
         return Edl(
             meta = EdlMeta(
-                edlVersion = 1, generator = "cutlyra-eq-test", ticksPerSecond = ticksPerSecond,
-                frameRate = EdlRational(30, 1), canvasWidth = 320, canvasHeight = 240,
-                projectId = "proj-eq", projectName = "Eq Fixture", sceneId = "scene-1",
-                sceneName = "Scene 1", durationTicks = ticksPerSecond,
+                edlVersion = 1,
+                generator = "cutlyra-eq-test",
+                ticksPerSecond = ticksPerSecond,
+                frameRate = EdlRational(30, 1),
+                canvasWidth = 320,
+                canvasHeight = 240,
+                projectId = "proj-eq",
+                projectName = "Eq Fixture",
+                sceneId = "scene-1",
+                sceneName = "Scene 1",
+                durationTicks = ticksPerSecond,
             ),
-            assets = listOf(videoAsset, audioAsset),
-            tracks = listOf(
-                EdlTrack(trackId = "track-main", kind = EdlTrackKind.MAIN, trackType = EdlTrackType.VIDEO, name = "Main", zIndex = 0, muted = false, hidden = false, clips = listOf(videoClip)),
-                EdlTrack(trackId = "track-audio", kind = EdlTrackKind.AUDIO, trackType = EdlTrackType.AUDIO, name = "Audio", zIndex = 1, muted = false, hidden = false, clips = listOf(audioClip)),
+            assets = assets,
+            tracks = tracks,
+            transitions = emptyList(),
+            overlays = emptyList(),
+            output = EdlOutput(
+                container = "mp4",
+                videoCodec = "avc1",
+                audioCodec = "mp4a",
+                bitrate = 4_000_000,
+                fps = EdlRational(30, 1),
+                resolutionWidth = 320,
+                resolutionHeight = 240,
+                includeAudio = true,
+                audioDucking = if (dialogueWav != null) EdlAudioDucking() else null,
             ),
-            transitions = emptyList(), overlays = emptyList(),
-            output = EdlOutput(container = "mp4", videoCodec = "avc1", audioCodec = "mp4a", bitrate = 4_000_000, fps = EdlRational(30, 1), resolutionWidth = 320, resolutionHeight = 240, includeAudio = true),
         )
     }
 
@@ -184,8 +352,16 @@ class ExportEqInstrumentedTest {
         return out
     }
 
-    private data class DecodedAudio(val sampleRate: Int, val channelZero: DoubleArray)
+    private data class DecodedAudio(val sampleRate: Int, val channels: List<DoubleArray>) {
+        val channelZero: DoubleArray get() = channels[0]
+    }
 
+    /**
+     * Decodes the exported audio track and drains it until the decoder reports
+     * END_OF_STREAM. The previous loop broke on the first TRY_AGAIN after
+     * queueing EOS, which could drop the decoder's final frames; the EOS flag
+     * on an output buffer is now the only completion condition.
+     */
     private fun decodeAudio(file: File): DecodedAudio {
         val extractor = MediaExtractor()
         extractor.setDataSource(file.absolutePath)
@@ -194,7 +370,11 @@ class ExportEqInstrumentedTest {
         for (index in 0 until extractor.trackCount) {
             val trackFormat = extractor.getTrackFormat(index)
             val mime = trackFormat.getString(MediaFormat.KEY_MIME)
-            if (mime?.startsWith("audio/") == true) { audioTrack = index; format = trackFormat; break }
+            if (mime?.startsWith("audio/") == true) {
+                audioTrack = index
+                format = trackFormat
+                break
+            }
         }
         assertTrue("exported file has no audio track", audioTrack >= 0)
         val sourceFormat = format!!
@@ -208,90 +388,175 @@ class ExportEqInstrumentedTest {
         val collected = ArrayList<Short>(64 * 1024)
         val bufferInfo = MediaCodec.BufferInfo()
         val outputBuffer = ByteBuffer.allocate(32_768 * 4).order(ByteOrder.LITTLE_ENDIAN)
-        var sawEos = false
+        var inputDone = false
+        var outputDone = false
         val deadline = System.currentTimeMillis() + 30_000
-        while (System.currentTimeMillis() <= deadline) {
-            if (!sawEos) {
+        while (!outputDone && System.currentTimeMillis() <= deadline) {
+            if (!inputDone) {
                 val inIndex = codec.dequeueInputBuffer(1_000)
                 if (inIndex >= 0) {
                     val size = extractor.readSampleData(codec.getInputBuffer(inIndex)!!, 0)
-                    if (size < 0) { codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); sawEos = true }
-                    else { codec.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, extractor.sampleFlags); extractor.advance() }
+                    if (size < 0) {
+                        codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        codec.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, extractor.sampleFlags)
+                        extractor.advance()
+                    }
                 }
             }
-            val outIndex = codec.dequeueOutputBuffer(bufferInfo, 1_000)
-            when (outIndex) {
-                MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+            val outIndex = codec.dequeueOutputBuffer(bufferInfo, 10_000)
+            when {
+                outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                     val outputFormat = codec.outputFormat
                     if (outputFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sampleRate = outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                     if (outputFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) channelCount = outputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                 }
-                MediaCodec.INFO_TRY_AGAIN_LATER -> if (sawEos) break
-                else -> {
-                    if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) sawEos = true
-                    outputBuffer.clear(); outputBuffer.put(codec.getOutputBuffer(outIndex)!!); outputBuffer.flip()
-                    while (outputBuffer.remaining() >= 2) collected.add(outputBuffer.short)
+                outIndex >= 0 -> {
+                    if (bufferInfo.size > 0) {
+                        val buffer = codec.getOutputBuffer(outIndex)!!
+                        buffer.position(bufferInfo.offset)
+                        buffer.limit(bufferInfo.offset + bufferInfo.size)
+                        outputBuffer.clear()
+                        outputBuffer.put(buffer)
+                        outputBuffer.flip()
+                        while (outputBuffer.remaining() >= 2) collected.add(outputBuffer.short)
+                    }
+                    val eos = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
                     codec.releaseOutputBuffer(outIndex, false)
+                    if (eos) outputDone = true
                 }
             }
         }
-        codec.stop(); codec.release(); extractor.release()
+        codec.stop()
+        codec.release()
+        extractor.release()
+        assertTrue("decoder never reported END_OF_STREAM", outputDone)
         val channels = channelCount.coerceAtLeast(1)
-        val channelZero = ArrayList<Double>(collected.size / channels + 1)
+        val decoded = List(channels) { ArrayList<Double>(collected.size / channels + 1) }
         var index = 0
-        while (index + channels <= collected.size) { channelZero.add(collected[index].toDouble()); index += channels }
-        return DecodedAudio(sampleRate = sampleRate, channelZero = channelZero.toDoubleArray())
+        while (index + channels <= collected.size) {
+            for (channel in 0 until channels) decoded[channel].add(collected[index + channel].toDouble())
+            index += channels
+        }
+        return DecodedAudio(sampleRate = sampleRate, channels = decoded.map { it.toDoubleArray() })
     }
 
-    private fun rms(decoded: DecodedAudio): Double {
+    private fun rms(values: DoubleArray, fromFraction: Double = 0.0, toFraction: Double = 1.0): Double {
+        if (values.isEmpty()) return 0.0
+        val from = (values.size * fromFraction).toInt().coerceIn(0, values.size - 1)
+        val to = (values.size * toFraction).toInt().coerceIn(from + 1, values.size)
         var sumsq = 0.0
-        for (s in decoded.channelZero) sumsq += s * s
-        return sqrt(sumsq / decoded.channelZero.size)
+        for (index in from until to) sumsq += values[index] * values[index]
+        return sqrt(sumsq / (to - from))
     }
 
-    private fun maxAbs(decoded: DecodedAudio): Double {
-        var m = 0.0
-        for (s in decoded.channelZero) m = maxOf(m, abs(s))
-        return m
+    private fun maxAbs(values: DoubleArray): Double {
+        var maximum = 0.0
+        for (sample in values) maximum = maxOf(maximum, abs(sample))
+        return maximum
     }
 
     @Test
     fun flat_and_bypass_are_equivalent() {
-        val wav = synthesizeWav(440.0)
-        val flat = decodeAudio(export(buildEdl(wav, null), "flat"))
-        val bypass = decodeAudio(export(buildEdl(wav, EdlEq(bypass = true)), "bypass"))
-        val ratio = rms(flat) / rms(bypass).coerceAtLeast(1e-9)
+        val wav = synthesizeWav(toneHz = 440.0)
+        val flat = decodeAudio(export(edl = buildEdl(wav = wav), name = "flat"))
+        val bypass = decodeAudio(export(edl = buildEdl(wav = wav, eq = EdlEq(bypass = true)), name = "bypass"))
+        val ratio = rms(values = flat.channelZero) / rms(values = bypass.channelZero).coerceAtLeast(1e-9)
         assertTrue("flat vs bypass ratio $ratio", ratio in 0.9..1.1)
     }
 
     @Test
-    fun bass_boost_increases_low_frequency_energy() {
-        val wav = synthesizeWav(100.0)
-        val flat = decodeAudio(export(buildEdl(wav, null), "flat"))
-        val boosted = decodeAudio(export(buildEdl(wav, EdlEq(bass = 12.0)), "boost"))
-        assertTrue("boosted RMS ${rms(boosted)} should exceed flat ${rms(flat)}", rms(boosted) > rms(flat) * 1.2)
+    fun bass_boost_and_cut_change_low_frequency_energy() {
+        val wav = synthesizeWav(toneHz = 100.0)
+        val flat = rms(values = decodeAudio(export(edl = buildEdl(wav = wav), name = "bass-flat")).channelZero)
+        val boosted = rms(values = decodeAudio(export(edl = buildEdl(wav = wav, eq = EdlEq(bass = 12.0)), name = "bass-boost")).channelZero)
+        val cut = rms(values = decodeAudio(export(edl = buildEdl(wav = wav, eq = EdlEq(bass = -12.0)), name = "bass-cut")).channelZero)
+        assertTrue("bass boost RMS $boosted should exceed flat $flat by ~4x", boosted > flat * 2.5)
+        assertTrue("bass cut RMS $cut should be below flat $flat", cut < flat * 0.6)
     }
 
     @Test
-    fun bass_cut_decreases_low_frequency_energy() {
-        val wav = synthesizeWav(100.0)
-        val flat = decodeAudio(export(buildEdl(wav, null), "flat"))
-        val cut = decodeAudio(export(buildEdl(wav, EdlEq(bass = -12.0)), "cut"))
-        assertTrue("cut RMS ${rms(cut)} should be below flat ${rms(flat)}", rms(cut) < rms(flat) * 0.8)
+    fun mid_boost_and_cut_change_midrange_energy() {
+        val wav = synthesizeWav(toneHz = 1000.0)
+        val flat = rms(values = decodeAudio(export(edl = buildEdl(wav = wav), name = "mid-flat")).channelZero)
+        val boosted = rms(values = decodeAudio(export(edl = buildEdl(wav = wav, eq = EdlEq(mid = 12.0)), name = "mid-boost")).channelZero)
+        val cut = rms(values = decodeAudio(export(edl = buildEdl(wav = wav, eq = EdlEq(mid = -12.0)), name = "mid-cut")).channelZero)
+        assertTrue("mid boost RMS $boosted should exceed flat $flat", boosted > flat * 2.5)
+        assertTrue("mid cut RMS $cut should be below flat $flat", cut < flat * 0.6)
     }
 
     @Test
-    fun max_boost_does_not_clip_beyond_full_scale() {
-        val wav = synthesizeWav(100.0)
-        val boosted = decodeAudio(export(buildEdl(wav, EdlEq(bass = 12.0, mid = 12.0, treble = 12.0)), "max"))
-        assertTrue("peak ${maxAbs(boosted)} must stay within 16-bit range", maxAbs(boosted) <= 32767.0)
+    fun treble_boost_and_cut_change_high_frequency_energy() {
+        val wav = synthesizeWav(toneHz = 6000.0)
+        val flat = rms(values = decodeAudio(export(edl = buildEdl(wav = wav), name = "treble-flat")).channelZero)
+        val boosted = rms(values = decodeAudio(export(edl = buildEdl(wav = wav, eq = EdlEq(treble = 12.0)), name = "treble-boost")).channelZero)
+        val cut = rms(values = decodeAudio(export(edl = buildEdl(wav = wav, eq = EdlEq(treble = -12.0)), name = "treble-cut")).channelZero)
+        assertTrue("treble boost RMS $boosted should exceed flat $flat", boosted > flat * 2.0)
+        assertTrue("treble cut RMS $cut should be below flat $flat", cut < flat * 0.7)
     }
 
     @Test
-    fun treble_boost_increases_high_frequency_energy() {
-        val wav = synthesizeWav(6000.0)
-        val flat = decodeAudio(export(buildEdl(wav, null), "flat"))
-        val boosted = decodeAudio(export(buildEdl(wav, EdlEq(treble = 12.0)), "treble"))
-        assertTrue("treble boosted RMS ${rms(boosted)} should exceed flat ${rms(flat)}", rms(boosted) > rms(flat) * 1.1)
+    fun stereo_bands_are_independent() {
+        // 100 Hz only in the left channel, 6 kHz only in the right.
+        val wav = synthesizeWav(toneHz = 100.0, rightToneHz = 6000.0, stereo = true)
+        val flat = decodeAudio(export(edl = buildEdl(wav = wav), name = "stereo-flat"))
+        val boosted = decodeAudio(export(edl = buildEdl(wav = wav, eq = EdlEq(bass = 12.0)), name = "stereo-bass"))
+        val leftRatio = rms(values = boosted.channels[0]) / rms(values = flat.channels[0]).coerceAtLeast(1e-9)
+        val rightRatio = rms(values = boosted.channels[1]) / rms(values = flat.channels[1]).coerceAtLeast(1e-9)
+        assertTrue("left (bass) ratio $leftRatio should rise", leftRatio > 1.8)
+        assertTrue("right (treble) ratio $rightRatio should stay near unity", rightRatio in 0.75..1.3)
+    }
+
+    @Test
+    fun high_amplitude_boost_is_limited() {
+        val wav = synthesizeWav(toneHz = 100.0, amplitude = 0.95)
+        val boosted = decodeAudio(
+            export(
+                edl = buildEdl(wav = wav, eq = EdlEq(bass = 12.0, mid = 12.0, treble = 12.0)),
+                name = "limited",
+            ),
+        )
+        val peak = maxAbs(boosted.channelZero)
+        assertTrue("peak $peak must stay within 16-bit range", peak <= 32767.0)
+        assertTrue("peak $peak should be held below full scale after limiting", peak < 32760.0)
+    }
+
+    @Test
+    fun eq_composes_with_fade_volume_keys_ducking_and_speed_ramp() {
+        val wav = synthesizeWav(toneHz = 100.0)
+        val dialogue = synthesizeWav(toneHz = 700.0, toneSeconds = 1.0)
+        val volume = EdlAnimationChannel(
+            propertyPath = "volume",
+            componentKey = null,
+            extrapolationBefore = "hold",
+            extrapolationAfter = "hold",
+            keyframes = listOf(
+                EdlKeyframe("k0", 0, 0.0, "linear", null, null),
+                EdlKeyframe("k1", ticksPerSecond, 0.0, "linear", null, null),
+            ),
+        )
+        val ramp = EdlSpeedRamp(
+            easing = "linear",
+            points = listOf(
+                EdlSpeedPoint(0, EdlRational(1, 1)),
+                EdlSpeedPoint(ticksPerSecond, EdlRational(1, 1)),
+            ),
+        )
+        fun withEffects(eq: EdlEq?): Edl = buildEdl(
+            wav = wav,
+            eq = eq,
+            fade = EdlAudioFade(inTicks = ticksPerSecond / 8, outTicks = ticksPerSecond / 8),
+            animations = listOf(volume),
+            speedRamp = ramp,
+            dialogueWav = dialogue,
+        )
+
+        val flat = decodeAudio(export(edl = withEffects(null), name = "composed-flat"))
+        val boosted = decodeAudio(export(edl = withEffects(EdlEq(bass = 12.0)), name = "composed-boost"))
+        // Middle half avoids the fade ramps and the ducking attack/release.
+        val flatRms = rms(values = flat.channelZero, fromFraction = 0.25, toFraction = 0.75)
+        val boostedRms = rms(values = boosted.channelZero, fromFraction = 0.25, toFraction = 0.75)
+        assertTrue("EQ must survive fade/keyframes/ducking/ramp: $boostedRms vs $flatRms", boostedRms > flatRms * 1.8)
     }
 }
