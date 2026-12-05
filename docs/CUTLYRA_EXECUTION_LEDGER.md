@@ -849,15 +849,64 @@ remain.
   processing (Kotlin) agree sample by sample, so no separate parity harness is
   needed for the model itself.
 
+### Bounded-memory denoiser — PR #138 (`9c3150d`), 2026-12-05
+
+The model above retained every frame's real/imaginary spectrum plus a per-bin
+magnitude table: ~230 MB per stereo minute at 48 kHz, 2.3 GB for ten minutes,
+6.9 GB for thirty. On a phone that is an OOM before any UI exists, so it could
+never be wired into playback or export. Rewritten as a streaming two-pass
+denoiser with a constant working set:
+
+- Pass 1 streams frames through two reusable FFT scratch buffers and samples the
+  per-bin noise profile with a bounded, deterministic uniform stride
+  (`maxProfileFrames`, default 512 → ~2.1 MB). Selection is integer-only, so the
+  Kotlin port picks the identical frames.
+- Pass 2 rebuilds each spectrum from the source PCM and overlap-adds one hop at
+  a time: with 50 % overlap only frames f-1 and f touch a hop, so a two-frame
+  accumulator replaces the whole-clip accumulator.
+- Cancellation (`AbortSignal`-shaped / `DenoiseCancellation`) between frames,
+  bounded progress callbacks (≤ ~400/pass), and no temporary files at all, so
+  nothing can be orphaned. The caller's PCM is never mutated: retry is safe.
+- `estimateDenoiseWorkingBytes` / `workingBytes`, result `profileFrames` and
+  `profileStride`, and `NOISE_REDUCTION_ALGORITHM_VERSION = 2` for cache identity.
+- Output for clips inside the profile cap is bit-identical to the previous
+  model (max sample diff 0 against the existing round-1 fixture). New fixture
+  forces the strided path (`maxProfileFrames = 32`, 65536 samples, stride 5) and
+  the Kotlin port matches it sample by sample (< 1e-6). Fixtures are now
+  reproducible: `packages/editor-core/scripts/generate-noise-reduction-parity-fixture.ts`.
+- Tests: 16 TS (bounded profile, stride-vs-full within 1.5 dB, cancellation,
+  progress, clamping) and 12 JVM.
+- Benchmark, 48 kHz, fresh process per case (`scripts/bench-noise-reduction.ts`):
+  1 min mono/stereo 0.4 s / 0.8 s; 5 min 1.8 / 3.7 s; 10 min 3.5 / 7.7 s;
+  30 min 11.2 / 22.3 s. Peak RSS 162 MB at 30 min stereo including the 659 MB
+  of input PCM; attenuation 9.9 dB throughout.
+
+### EDL contract — PR #139 (`517f30f`), 2026-12-05
+
+Additive v1 `clip.noiseReduction = { enabled, strengthDb }`, built from
+`params.noiseReduction` and **omitted entirely unless enabled**, so every
+pre-denoise descriptor is byte-identical and an enabled setting can never be
+silently dropped on the way to an exporter. `validateEdl` refuses a malformed
+block and a strength outside 0..24 dB (preview clamps, a native port would
+refuse — that disagreement is how preview/export drift). The JSON schema gains
+`$defs.noiseReduction`, and its `paramValue` now admits the nested objects the
+engine already stores in the param bag (`eq`, `noiseReduction`, `background`),
+which previously failed structural validation. Kotlin `EdlNoiseReduction` +
+parser mirror it and throw `EdlParseException` instead of clamping. 57 TS EDL
+tests (4 new) and 16 `EdlParserTest` cases (3 new) pass; all seven checks green.
+
 ### Still open for Stage 4B
 
-- EDL field (`noiseReduction: { enabled, strengthDb }`) built from
-  `params.noiseReduction` and parsed natively.
-- Denoised-audio application path: the model needs a whole clip, so preview
-  denoises the decoded `AudioBuffer` offline and export needs a per-asset
-  denoised cache (a streaming Media3 processor cannot see a whole clip without
-  going silent until end-of-stream).
-- Stage 4C mobile controls and decoded-AAC verification of an exported
-  denoised clip.
+- Application path: preview must denoise the decoded `AudioBuffer` offline and
+  export needs a per-asset denoised cache (a streaming Media3 processor cannot
+  see a whole clip without going silent until end-of-stream). Cache identity
+  must include source id, trim range, sample rate, channels, settings and
+  `NOISE_REDUCTION_ALGORITHM_VERSION`; needs invalidation, cancellation,
+  eviction, process recovery and concurrent-request coalescing. Processing
+  order relative to retime/reverse/EQ/volume/fades/ducking/limiting must be
+  defined, and an enabled setting must never be silently skipped at export.
+- Stage 4C mobile controls (enable, strength, A/B, progress, cancel, retry,
+  undo/redo, persistence) and decoded-AAC verification of an exported denoised
+  clip across fan noise, hum, hiss and variable background noise.
 - Stage 5 sound library, Stage 6 creator tools and feature freeze, Stage 7 QA,
   Stage 8 release qualification; physical-device EQ/noise-reduction journey.
