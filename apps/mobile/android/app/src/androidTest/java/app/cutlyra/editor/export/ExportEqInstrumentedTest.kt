@@ -189,7 +189,7 @@ class ExportEqInstrumentedTest {
     ) = EdlClip(
         clipId = clipId,
         kind = "audio",
-        assetId = "asset-$clipId",
+        assetId = "asset-${clipId.removePrefix("clip-")}",
         name = wav.name,
         startTicks = 0,
         durationTicks = ticksPerSecond,
