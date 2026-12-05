@@ -34,9 +34,11 @@
 		}
 	},
 	"devDependencies": {
+		"@testing-library/react": "^16",
 		"@types/bun": "latest",
 		"@types/react": "^19",
 		"@types/react-dom": "^19",
+		"happy-dom": "^20",
 		"typescript": "^5.8.3"
 	}
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { RotateCcw, Undo2, Redo2 } from "lucide-react";
 import type { EditorCore } from "@cutlyra/editor-core";
 import type { ElementRef, TimelineElement } from "@cutlyra/editor-core/timeline";
@@ -48,25 +48,23 @@ const SAMPLE_RATE = 44100;
 
 export function EqPanel({ editor, elementRef, element, onClose }: EqPanelProps) {
 	// Local draft tracks in-flight slider gestures for live UI/graph updates.
-	// It is reset whenever the underlying element changes (undo/redo/clip
-	// switch) so the displayed params always follow project state.
-	const [draft, setDraft] = useState<EqParams | null>(null);
-	useEffect(() => {
-		setDraft(null);
-	}, [element]);
-
-	const current = draft ?? readEq(element);
+	// It is tagged with the element it was authored against, so an element
+	// change (undo/redo or another clip) immediately falls back to project
+	// state without a reset effect that would cascade renders.
+	const [draft, setDraft] = useState<{ element: TimelineElement; value: EqParams } | null>(null);
+	const current = draft?.element === element ? draft.value : readEq(element);
+	const setDraftForElement = (value: EqParams) => setDraft({ element, value });
 	const canUndo = editor.command.canUndo();
 	const canRedo = editor.command.canRedo();
 
 	const commit = (next: EqParams) => {
 		const normalized = normalizeEqParams(next);
 		setElementEq({ editor, ref: elementRef, value: normalized });
-		setDraft(normalized);
+		setDraftForElement(normalized);
 	};
 
 	const updateLive = (patch: Partial<EqParams>) => {
-		setDraft(normalizeEqParams({ ...current, ...patch }));
+		setDraftForElement(normalizeEqParams({ ...current, ...patch }));
 	};
 
 	const preset = (id: string) => {

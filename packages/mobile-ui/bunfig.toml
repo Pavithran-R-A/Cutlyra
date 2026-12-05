@@ -1,0 +1,9 @@
+# Cutlyra mobile-ui — Bun test configuration.
+#
+# The repo-root bunfig.toml preloads the opencut-wasm test stub, but Bun only
+# reads bunfig.toml from the working directory, not from ancestors. Running the
+# package's own `bun test src` from packages/mobile-ui therefore loaded the raw
+# wasm-bindgen glue and failed with `wasm.__wbindgen_start is not a function`.
+# Point at the same shared preload so package-local and root test runs agree.
+[test]
+preload = ["../editor-core/src/test-support/wasm-preload.ts"]
