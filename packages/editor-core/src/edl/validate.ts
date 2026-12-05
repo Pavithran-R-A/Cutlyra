@@ -1,3 +1,7 @@
+import {
+	NOISE_REDUCTION_STRENGTH_MAX_DB,
+	NOISE_REDUCTION_STRENGTH_MIN_DB,
+} from "@/audio/noise-reduction";
 import { rationalToNumber, scaleTicks } from "./rational";
 import { getRetimeRampMeanRate } from "@/retime/ramp";
 import { MAX_RETIME_RATE, MIN_RETIME_RATE } from "@/retime/rate";
@@ -385,6 +389,43 @@ function validateClip({
 				issues.error({
 					path: `${path}.eq.bypass`,
 					message: `expected a boolean, got ${JSON.stringify(eq.bypass)}`,
+				});
+			}
+		}
+	}
+
+	// Offline noise reduction. Absent means off (the original audio plays).
+	// When present it must say what it means: a boolean `enabled` and a strength
+	// inside the range the shared model and the native port both implement — a
+	// value outside it would be silently clamped on one side and refused on the
+	// other, so preview and export could disagree.
+	if (clip.noiseReduction !== undefined) {
+		const noiseReduction = clip.noiseReduction;
+		if (typeof noiseReduction !== "object" || noiseReduction === null) {
+			issues.error({
+				path: `${path}.noiseReduction`,
+				message: `expected an object, got ${JSON.stringify(noiseReduction)}`,
+			});
+		} else {
+			if (typeof noiseReduction.enabled !== "boolean") {
+				issues.error({
+					path: `${path}.noiseReduction.enabled`,
+					message: `expected a boolean, got ${JSON.stringify(noiseReduction.enabled)}`,
+				});
+			}
+			const strength = noiseReduction.strengthDb;
+			if (typeof strength !== "number" || !Number.isFinite(strength)) {
+				issues.error({
+					path: `${path}.noiseReduction.strengthDb`,
+					message: `expected a finite number, got ${JSON.stringify(strength)}`,
+				});
+			} else if (
+				strength < NOISE_REDUCTION_STRENGTH_MIN_DB ||
+				strength > NOISE_REDUCTION_STRENGTH_MAX_DB
+			) {
+				issues.error({
+					path: `${path}.noiseReduction.strengthDb`,
+					message: `expected ${NOISE_REDUCTION_STRENGTH_MIN_DB}..${NOISE_REDUCTION_STRENGTH_MAX_DB}, got ${strength}`,
 				});
 			}
 		}

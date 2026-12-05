@@ -95,10 +95,13 @@
 			}
 		},
 		"paramValue": {
+			"description": "One entry of the engine's flattened param bag. Scalar for most params; an object or array where the engine groups a setting (eq, noiseReduction, background), which the EDL carries verbatim rather than re-modelling.",
 			"type": [
 				"number",
 				"string",
-				"boolean"
+				"boolean",
+				"object",
+				"array"
 			]
 		},
 		"paramBag": {
@@ -351,6 +354,25 @@
 				"outTicks": {
 					"type": "integer",
 					"minimum": 0
+				}
+			}
+		},
+		"noiseReduction": {
+			"description": "Offline spectral-subtraction noise reduction for the clip's own audio. Absent means off (original audio). strengthDb is a processing strength, not a guaranteed reduction.",
+			"type": "object",
+			"required": [
+				"enabled",
+				"strengthDb"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"enabled": {
+					"type": "boolean"
+				},
+				"strengthDb": {
+					"type": "number",
+					"minimum": 0,
+					"maximum": 24
 				}
 			}
 		},
@@ -743,6 +765,9 @@
 				},
 				"audioFade": {
 					"$ref": "#/$defs/audioFade"
+				},
+				"noiseReduction": {
+					"$ref": "#/$defs/noiseReduction"
 				}
 			}
 		},

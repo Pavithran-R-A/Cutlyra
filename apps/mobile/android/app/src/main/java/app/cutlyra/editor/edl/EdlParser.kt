@@ -188,6 +188,25 @@ object EdlParser {
                     bypass = e.optBoolean("bypass", false),
                 )
             },
+            noiseReduction = o.optJSONObject("noiseReduction")?.let { nr ->
+                val strength = nr.optDouble("strengthDb", EdlNoiseReduction.DEFAULT_STRENGTH_DB)
+                // A strength outside the shared model's range would be clamped
+                // by preview and refused here (or vice versa), so the two
+                // renderers would disagree. Refuse it at parse time instead.
+                if (!strength.isFinite() ||
+                    strength < EdlNoiseReduction.MIN_STRENGTH_DB ||
+                    strength > EdlNoiseReduction.MAX_STRENGTH_DB
+                ) {
+                    throw EdlParseException(
+                        "clip ${o.getString("clipId")} has noiseReduction.strengthDb $strength; " +
+                            "expected ${EdlNoiseReduction.MIN_STRENGTH_DB}..${EdlNoiseReduction.MAX_STRENGTH_DB}",
+                    )
+                }
+                EdlNoiseReduction(
+                    enabled = nr.optBoolean("enabled", true),
+                    strengthDb = strength,
+                )
+            },
             audioRole = o.optStringOrNull("audioRole")?.also { role ->
                 if (role != "dialogue" && role != "music") {
                     throw EdlParseException(

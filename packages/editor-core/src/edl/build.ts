@@ -32,6 +32,7 @@ import {
 	normalizeAudioRole,
 } from "@/timeline/audio-ducking";
 import { normalizeEqParams, isEqDefault } from "@/audio/eq";
+import { normalizeNoiseReductionParams } from "@/audio/noise-reduction";
 import { computeMainTrackPlacements } from "@/timeline/transitions";
 import {
 	deriveTransitionIncomingChannels,
@@ -372,6 +373,31 @@ function buildClip({ element }: { element: TimelineElement }): EdlClip {
 					bypass: normalizedEq.bypass,
 				}
 			: null;
+	// Offline noise reduction. Omitted unless it is enabled, so a project that
+	// never touched it stays byte-identical and a native mapper that predates
+	// the field finds nothing to interpret. "Bypass" is therefore an absent
+	// field, and an enabled setting can never be silently dropped here.
+	const rawNoiseReduction =
+		"noiseReduction" in element.params &&
+		element.params.noiseReduction &&
+		typeof element.params.noiseReduction === "object"
+			? (element.params.noiseReduction as Record<string, unknown>)
+			: undefined;
+	const normalizedNoiseReduction = rawNoiseReduction
+		? normalizeNoiseReductionParams({
+				enabled: rawNoiseReduction.enabled === true,
+				strengthDb:
+					typeof rawNoiseReduction.strengthDb === "number"
+						? rawNoiseReduction.strengthDb
+						: undefined,
+			})
+		: null;
+	const noiseReduction = normalizedNoiseReduction?.enabled
+		? {
+				enabled: true,
+				strengthDb: normalizedNoiseReduction.strengthDb,
+			}
+		: null;
 
 	return {
 		clipId: element.id,
@@ -395,6 +421,7 @@ function buildClip({ element }: { element: TimelineElement }): EdlClip {
 		...(audioFade ? { audioFade } : {}),
 		...(audioRole ? { audioRole } : {}),
 		...(eq ? { eq } : {}),
+		...(noiseReduction ? { noiseReduction } : {}),
 		opacity: readOpacityFromParams({ params: element.params }),
 		blendMode: readBlendModeFromParams({ params: element.params }),
 		effects:
