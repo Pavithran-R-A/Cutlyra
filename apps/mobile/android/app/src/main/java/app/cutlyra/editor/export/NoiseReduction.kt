@@ -356,13 +356,13 @@ object NoiseReduction {
 	 * Effective profile capacity: the requested cap, the hard cap and the
 	 * sample budget for this bin count, whichever is smallest.
 	 */
-	private fun resolveProfileCapacity(requested: Int, bins: Int): Int {
+	internal fun resolveProfileCapacity(requested: Int, bins: Int): Int {
 		val capped = min(PROFILE_CAP, max(1, requested))
 		val budgeted = PROFILE_SAMPLE_BUDGET / bins
 		return max(1, min(capped, budgeted))
 	}
 
-	private fun resolveFrameSize(requested: Int): Int =
+	internal fun resolveFrameSize(requested: Int): Int =
 		nextPowerOfTwo(min(MAX_FRAME_SIZE, max(MIN_FRAME_SIZE, requested)))
 
 	private fun nextPowerOfTwo(value: Int): Int {
@@ -376,7 +376,7 @@ object NoiseReduction {
 	 * shared model so the two implementations round identically closely enough
 	 * to compare sample by sample.
 	 */
-	private fun fft(real: DoubleArray, imag: DoubleArray, inverse: Boolean) {
+	internal fun fft(real: DoubleArray, imag: DoubleArray, inverse: Boolean) {
 		val size = real.size
 		var j = 0
 		for (i in 1 until size) {
@@ -432,11 +432,11 @@ object NoiseReduction {
 		}
 	}
 
-	private fun hannWindow(size: Int): DoubleArray = DoubleArray(size) { i ->
+	internal fun hannWindow(size: Int): DoubleArray = DoubleArray(size) { i ->
 		0.5 - 0.5 * cos(2 * PI * i / size)
 	}
 
-	private fun percentile(sorted: DoubleArray, fraction: Double): Double {
+	internal fun percentile(sorted: DoubleArray, fraction: Double): Double {
 		if (sorted.isEmpty()) return 0.0
 		val index = min(sorted.size - 1, max(0, (fraction * (sorted.size - 1)).toInt()))
 		return sorted[index]
