@@ -3,7 +3,6 @@ package app.cutlyra.editor.export.audio
 import android.content.Context
 import android.net.Uri
 import android.os.StatFs
-import java.util.concurrent.ConcurrentHashMap
 import app.cutlyra.editor.edl.Edl
 import app.cutlyra.editor.edl.EdlAssetKind
 import app.cutlyra.editor.edl.EdlClip
@@ -45,8 +44,6 @@ object ProcessedAudioExport {
     private const val DISK_BUDGET_BYTES = 64L * 1024 * 1024
     /** Refuse a render when free space is below this. */
     private const val FREE_SPACE_RESERVE_BYTES = 16L * 1024 * 1024
-    /** Concurrent renders coalesced by artifact key. */
-    private val inFlight = ConcurrentHashMap<String, Any>()
     /** A decode this far short of the span is a real failure, not a rounding. */
     private const val MAX_SHORTFALL_FRAMES = 4800L
 
@@ -78,9 +75,14 @@ object ProcessedAudioExport {
         if (targets.isEmpty()) return emptyMap()
 
         val directory = File(context.cacheDir, CACHE_DIRECTORY).apply { mkdirs() }
-        // Recover partial files from a previous crashed run.
+        // Recover partial files from a previous crashed run. Only delete
+        // stale temp files (older than an hour) so an in-progress export's
+        // temporary file is never removed out from under it.
+        val staleCutoff = System.currentTimeMillis() - 3_600_000L
         directory.listFiles()?.forEach { f ->
-            if (f.name.endsWith(".tmp")) runCatching { f.delete() }
+            if (f.name.endsWith(".tmp") && f.lastModified() < staleCutoff) {
+                runCatching { f.delete() }
+            }
         }
         val artifacts = HashMap<String, Artifact>(targets.size)
         val total = targets.size
@@ -97,6 +99,10 @@ object ProcessedAudioExport {
                 onProgress = { local -> onProgress(base + slice * local) },
             )
         }
+        // Pin every artifact produced by this export until it completes:
+        // eviction must never delete a file a concurrent/just-finished
+        // render still needs.
+        enforceDiskBudget(directory, pinned = artifacts.values.map { it.file }.toSet())
         onProgress(1.0)
         return artifacts
     }
@@ -207,7 +213,16 @@ object ProcessedAudioExport {
                 clipName = clip.name,
             )
 
-            val tempOutput = File(output.parentFile, "${output.name}.tmp")
+            // Insufficient storage reservation: require the full artifact size
+            // plus reserve before publishing.
+            val requiredBytes = exactFrames * pcm.channelCount * 2 + 1_048_576L
+            val currentFree = StatFs(directory.absolutePath).availableBytes
+            if (currentFree < requiredBytes + FREE_SPACE_RESERVE_BYTES) {
+                throw ExportUnsupportedException(
+                    "noise reduction: not enough free storage (${currentFree} bytes available, needs ${requiredBytes + FREE_SPACE_RESERVE_BYTES})",
+                )
+            }
+            val tempOutput = File(output.parentFile, "${output.name}.${System.nanoTime()}.tmp")
             if (tempOutput.exists()) tempOutput.delete()
             PcmInt16Reader(
                 file = pcm.pcmFile,
@@ -224,8 +239,12 @@ object ProcessedAudioExport {
                 )
             }
             if (!tempOutput.renameTo(output)) {
-                tempOutput.copyTo(output, overwrite = true)
+                // Atomic publication only: never fall back to a non-atomic
+                // copy that could leave a partial file behind.
                 tempOutput.delete()
+                throw ExportUnsupportedException(
+                    "clip \"${clip.name}\": could not publish the denoised audio artifact",
+                )
             }
 
             val header = WavPcm.readHeader(output)
@@ -239,7 +258,6 @@ object ProcessedAudioExport {
                         "(${header.frameCount} frames at ${header.sampleRate} Hz, expected $exactFrames at ${pcm.sampleRate} Hz)",
                 )
             }
-            enforceDiskBudget(directory)
             return Artifact(output, header.sampleRate, header.frameCount, header.channelCount)
         } catch (cancelled: CancellationException) {
             output.delete()
@@ -328,15 +346,14 @@ object ProcessedAudioExport {
      * rather than exported untreated.
      */
     /** Evict oldest cached artifacts until total size is within budget. */
-    private fun lockFor(key: String): Any =
-        inFlight.getOrPut(key) { Any() }
-
-    private fun enforceDiskBudget(directory: File) {
+    private fun enforceDiskBudget(directory: File, pinned: Set<File> = emptySet()) {
         val files = directory.listFiles { f -> f.isFile && f.name.endsWith(".wav") } ?: return
         var total = files.sumOf { it.length() }
         if (total <= DISK_BUDGET_BYTES) return
+        // Never evict artifacts required by the current export.
         for (file in files.sortedBy { it.lastModified() }) {
             if (total <= DISK_BUDGET_BYTES) break
+            if (file in pinned) continue
             val len = file.length()
             if (file.delete()) total -= len
         }

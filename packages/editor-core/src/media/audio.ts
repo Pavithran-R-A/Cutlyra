@@ -27,7 +27,10 @@ import {
 import { TICKS_PER_SECOND } from "@/wasm";
 import {
 	ProcessedAudioCache,
+	createOpfsProcessedAudioStorage,
+	createMemoryProcessedAudioStorage,
 	type ProcessedAudioIdentity,
+	type ProcessedAudioStorage,
 } from "@/audio/processed-audio-cache";
 import {
 	normalizeNoiseReductionParams,
@@ -189,6 +192,8 @@ export async function denoiseAudioBuffer({
 	contentRevision,
 	retimeFingerprint,
 	audioContext,
+	trimStartSample,
+	trimEndSample,
 }: {
 	buffer: AudioBuffer;
 	params: NoiseReductionParams;
@@ -197,12 +202,24 @@ export async function denoiseAudioBuffer({
 	contentRevision: string;
 	retimeFingerprint: string;
 	audioContext?: AudioContext;
+	/** Absolute source sample (inclusive) this buffer covers. Defaults to 0. */
+	trimStartSample?: number;
+	/** Absolute source sample (exclusive) this buffer covers. Defaults to buffer.length. */
+	trimEndSample?: number;
 }): Promise<AudioBuffer> {
+	const startSample =
+		trimStartSample !== undefined
+			? Math.max(0, Math.floor(trimStartSample))
+			: 0;
+	const endSample =
+		trimEndSample !== undefined
+			? Math.max(startSample + 1, Math.floor(trimEndSample))
+			: startSample + buffer.length;
 	const identity: ProcessedAudioIdentity = {
 		sourceId,
 		contentRevision,
-		trimStartSample: 0,
-		trimEndSample: buffer.length,
+		trimStartSample: startSample,
+		trimEndSample: endSample,
 		sampleRate: buffer.sampleRate,
 		channelCount: buffer.numberOfChannels,
 		noiseReduction: params,
@@ -245,7 +262,16 @@ export async function denoiseAudioBuffer({
 let defaultProcessedAudioCache: ProcessedAudioCache | null = null;
 function getDefaultProcessedAudioCache(): ProcessedAudioCache {
 	if (!defaultProcessedAudioCache) {
-		defaultProcessedAudioCache = new ProcessedAudioCache();
+		const storage =
+			typeof window !== "undefined" &&
+			typeof (globalThis as { navigator?: { storage?: { getDirectory?: unknown } } }).navigator?.storage?.getDirectory ===
+				"function"
+				? ((): ProcessedAudioStorage => {
+						// reuse the same factory as AudioManager
+						return createOpfsProcessedAudioStorage({ directoryName: "cutlyra-processed-audio" });
+				  })()
+				: createMemoryProcessedAudioStorage();
+		defaultProcessedAudioCache = new ProcessedAudioCache({ storage });
 	}
 	return defaultProcessedAudioCache;
 }
@@ -288,12 +314,9 @@ export async function collectAudioElements({
 								sourceId: hasMediaId(element)
 								? element.mediaId
 								: element.id,
-							contentRevision: String(
-								hasMediaId(element)
-									? (mediaMap.get(element.mediaId)?.file
-											?.lastModified ?? element.id)
-									: element.id,
-							),
+							contentRevision: hasMediaId(element)
+								? `${element.mediaId}:${mediaMap.get(element.mediaId)?.file?.size ?? 0}:${mediaMap.get(element.mediaId)?.file?.lastModified ?? 0}`
+								: `${element.id}:${element.id}`,
 								retimeFingerprint: element.retime
 									? `retime:${JSON.stringify(element.retime)}`
 									: "none",
@@ -342,7 +365,7 @@ export async function collectAudioElements({
 								params: nrParams,
 								cache,
 								sourceId: mediaAsset.id,
-								contentRevision: String(mediaAsset.file?.lastModified ?? mediaAsset.id),
+								contentRevision: `${mediaAsset.id}:${mediaAsset.file?.size ?? 0}:${mediaAsset.file?.lastModified ?? 0}`,
 								retimeFingerprint: element.retime
 									? `retime:${JSON.stringify(element.retime)}`
 									: "none",
