@@ -1026,14 +1026,26 @@ progress and a malformed-source rejection.
   and verified against the export. The renderer should drive
   `denoisePcmStreaming` (PR #144) rather than materialising whole-clip PCM, and
   the web renderer still needs a source that reads the trimmed span from disk or
-  from a decode window.
-- **Android export render.** Decode each denoise-enabled clip's source span,
-  run `NoiseReduction.denoise` off the main thread, write a PCM/WAV artifact in
-the cache directory, and build the audio-only `EditedMediaItem` from it while
-the video item keeps its original video and removes audio (the audio sequences
-in `addAudioSequence` are exactly the right insertion point). Then the #142
-refusal becomes the success path, and it is covered by the same identity,
-budget, recovery and cancellation rules as the web cache.
+  from a decode window. **`ProcessedAudioCache.ensureStreaming` (PR #145) is the
+  publication half of this and needs no changes to be driven from the preview;
+  what is missing is the preview-side source/sink wiring and its harness.**
+- **Android export render — implemented, device verification in flight.**
+  PR #146 replaces the #142 blanket refusal: `ProcessedAudioExport` decodes each
+  denoise-enabled clip's source span to disk-backed PCM, trims it to the exact
+  frame count of that span, denoises it in windows (`StreamingDenoise`, whose
+  published samples `StreamingDenoiseTest` proves bit-identical to
+  `NoiseReduction.denoise`), publishes a content-addressed WAV, and
+  `addAudioSequence` plays that WAV as the clip's audio-only item with the same
+  gain/EQ/fade/ducking/limiter chain and the same speed parameters, so
+  trim/reverse/retiming are applied exactly once. Fail-closed remains: a decode
+  failure, or a missing artifact at composition time, fails the export instead of
+  exporting untreated audio. JVM evidence: 264 unit tests, 0 failures. Device
+  evidence: `ExportNoiseReductionInstrumentedTest` on API-35 + R8 — the first run
+  failed both quality assertions (a stationary tone measured as noise being
+  correctly removed; the bypass case compared source bytes against decoded PCM,
+  which a decoder seek offset can shift), both fixed in `3261ede`; the re-run
+  result is in the PR. Still unqualified: a measured AAC attenuation figure on a
+  real device, multi-clip, long media and combined effects.
 - **Stage 4C mobile controls** (enable, strength, A/B, progress, cancel, retry,
   undo/redo, archive/restore) and decoded-AAC verification of an exported
   denoised clip across fan noise, hum, hiss and variable background noise.
