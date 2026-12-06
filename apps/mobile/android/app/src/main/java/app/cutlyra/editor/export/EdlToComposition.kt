@@ -16,6 +16,7 @@ import androidx.media3.transformer.EditedMediaItemSequence
 import app.cutlyra.editor.media.gif.GifFrameTimeline
 import app.cutlyra.editor.media.gif.GifFrameTimelineArgs
 import androidx.media3.transformer.Effects
+import android.net.Uri
 import app.cutlyra.editor.edl.Edl
 import app.cutlyra.editor.edl.EdlAnimationChannel
 import app.cutlyra.editor.edl.EdlAsset
@@ -25,6 +26,7 @@ import app.cutlyra.editor.edl.EdlOverlayKind
 import app.cutlyra.editor.edl.EdlRational
 import app.cutlyra.editor.edl.EdlTrackKind
 import app.cutlyra.editor.edl.EdlTrackType
+import app.cutlyra.editor.export.audio.ProcessedAudioExport
 
 /**
  * EDL v1 -> Media3 `Composition` (plan M9). THE deliverable of the
@@ -119,6 +121,11 @@ object EdlToComposition {
          *  the editor's own drawing rather than a second implementation of
          *  it — see `PrerenderedOverlay`. */
         overlayFrames: List<PrerenderedOverlay.Frame> = emptyList(),
+        /** Already-rendered denoised WAVs, keyed by clip id, covering each
+         *  clip's SOURCE span (`ProcessedAudioExport`). A clip with noise
+         *  reduction enabled but no entry here fails the export rather than
+         *  exporting its untreated audio. */
+        processedAudio: Map<String, ProcessedAudioExport.Artifact> = emptyMap(),
     ): Composition {
         val tps = edl.meta.ticksPerSecond
         fun us(ticks: Long): Long = ticksToUs(ticks, tps)
@@ -648,21 +655,37 @@ object EdlToComposition {
                 if (clip.startTicks > cursorTicks) {
                     seqBuilder = seqBuilder.addGap(us(clip.startTicks - cursorTicks))
                 }
+                val processed = processedAudio[clip.clipId]
                 seqBuilder = seqBuilder.addItem(
-                    buildEditedMediaItem(
-                        clip = clip,
-                        asset = requireAsset(edl, clip),
-                        us = ::us,
-                        ticksPerSecond = tps,
-                        canvasWidth = edl.meta.canvasWidth,
-                        canvasHeight = edl.meta.canvasHeight,
-                        frameRate = outputFrameRate,
-                        outputWidth = edl.output.resolutionWidth,
-                        outputHeight = edl.output.resolutionHeight,
-                        removeAudio = false,
-                        removeVideo = true,
-                        ducking = if (clip.audioRole == "music") duckingEnvelope else null,
-                    ),
+                    if (processed != null) {
+                        // The denoised WAV replaces this clip's audio wholesale:
+                        // it already covers the source span (trim, reverse and
+                        // any generated-reverse media included), so the item
+                        // plays it unclipped and the SAME speed/fade/EQ/volume/
+                        // ducking chain as the untreated path rides on top.
+                        buildProcessedAudioItem(
+                            clip = clip,
+                            artifact = processed,
+                            us = ::us,
+                            ticksPerSecond = tps,
+                            ducking = if (clip.audioRole == "music") duckingEnvelope else null,
+                        )
+                    } else {
+                        buildEditedMediaItem(
+                            clip = clip,
+                            asset = requireAsset(edl, clip),
+                            us = ::us,
+                            ticksPerSecond = tps,
+                            canvasWidth = edl.meta.canvasWidth,
+                            canvasHeight = edl.meta.canvasHeight,
+                            frameRate = outputFrameRate,
+                            outputWidth = edl.output.resolutionWidth,
+                            outputHeight = edl.output.resolutionHeight,
+                            removeAudio = false,
+                            removeVideo = true,
+                            ducking = if (clip.audioRole == "music") duckingEnvelope else null,
+                        )
+                    },
                 )
                 cursorTicks = clip.startTicks + clip.durationTicks
             }
@@ -919,6 +942,98 @@ object EdlToComposition {
         )
     }
 
+    /**
+     * An audio-only item that plays an already-rendered denoised WAV.
+     *
+     * The artifact covers exactly the clip's SOURCE span, so the item needs no
+     * source trim of its own — trim, reverse and generated-reverse media are
+     * already inside it. Everything downstream of the samples is unchanged:
+     * the same `ClipGainAudioProcessor` (volume, keyframed volume, fades, EQ,
+     * ducking, limiter) and the same speed/ramp parameters as the untreated
+     * path, applied exactly once. When the clip was shortened to the project's
+     * visual end, the artifact is clipped to that same span.
+     */
+    private fun buildProcessedAudioItem(
+        clip: EdlClip,
+        artifact: ProcessedAudioExport.Artifact,
+        us: (Long) -> Long,
+        ticksPerSecond: Long,
+        ducking: VoiceoverDucking?,
+    ): EditedMediaItem {
+        val unsupportedKeyframes = KeyframeEvaluator.unsupportedAnimationPaths(clip)
+        if (unsupportedKeyframes.isNotEmpty()) {
+            throw ExportUnsupportedException(
+                "clip ${clip.clipId} has keyframes on ${unsupportedKeyframes.joinToString()}; native export " +
+                    "supports keyframes on transform.*, opacity and volume only",
+            )
+        }
+        val spanUs = us(clip.sourceEndTicks - clip.sourceStartTicks)
+        val endUs = if (spanUs > 0) minOf(artifact.durationUs, spanUs) else artifact.durationUs
+        if (endUs <= 0) {
+            throw ExportUnsupportedException(
+                "clip \"${clip.name}\" (${clip.clipId}): the denoised audio is empty",
+            )
+        }
+        val mediaItem = MediaItem.Builder()
+            .setUri(Uri.fromFile(artifact.file))
+            .setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionUs(0)
+                    .setEndPositionUs(endUs)
+                    .build(),
+            )
+            .build()
+        val builder = EditedMediaItem.Builder(mediaItem)
+            .setRemoveAudio(false)
+            .setRemoveVideo(true)
+            .setEffects(
+                Effects(
+                    listOf(
+                        ClipGainAudioProcessor(
+                            volumeDb = clip.volumeDb,
+                            audioFade = clip.audioFade,
+                            eq = clip.eq,
+                            ticksPerSecond = ticksPerSecond,
+                            speed = clip.speed,
+                            sourceDurationTicks = clip.sourceEndTicks - clip.sourceStartTicks,
+                            volumeChannel = KeyframeEvaluator.volumeChannel(clip),
+                            ducking = ducking,
+                            clipStartTicks = clip.startTicks,
+                        ),
+                    ),
+                    emptyList(),
+                ),
+            )
+        val ramp = clip.speedRamp
+        if (ramp != null) {
+            if (clip.maintainPitch) {
+                throw ExportUnsupportedException(
+                    "clip \"${clip.name}\" (${clip.clipId}) asks for pitch preservation on a speed ramp; " +
+                        "ramped speed is pitch-changing in both the preview and this exporter",
+                )
+            }
+            builder.setSpeed(
+                SpeedParameters(
+                    RampSpeedProvider.create(
+                        ramp = ramp,
+                        clipDurationTicks = clip.durationTicks,
+                        sourceSpanTicks = clip.sourceEndTicks - clip.sourceStartTicks,
+                        ticksPerSecond = ticksPerSecond,
+                    ),
+                    /* shouldMaintainPitch= */ false,
+                ),
+            )
+        } else if (clip.speed.numerator != clip.speed.denominator) {
+            builder.setSpeed(
+                SpeedParameters(
+                    ConstantSpeedProvider(clip.speed.toDouble().toFloat()),
+                    clip.maintainPitch,
+                ),
+            )
+        }
+        return builder.build()
+    }
+
     private fun buildEditedMediaItem(
         clip: EdlClip,
         asset: EdlAsset,
@@ -1137,11 +1252,19 @@ object EdlToComposition {
         // project, the EDL and the preview all claim the clip is denoised, and
         // nothing in the file would tell the user (the mission's explicit
         // "never silently export untreated audio" rule).
+        // Noise reduction is a whole-clip spectral pass, so it is applied by
+        // `ProcessedAudioExport` BEFORE the composition is built and the result
+        // is substituted here as the item's audio. Reaching this with the
+        // setting on means no artifact was produced for this clip (the render
+        // failed, or a caller built a composition without it): exporting the
+        // untreated audio while the project, the EDL and the preview all claim
+        // the clip is denoised is never acceptable, so this stays fail-closed.
         if (!effectiveRemoveAudio && clip.noiseReduction?.enabled == true) {
             throw ExportUnsupportedException(
-                "clip \"${clip.name}\" (${clip.clipId}) has noise reduction enabled; this export path does " +
-                    "not apply it yet, and exporting the untreated audio would misrepresent the project. " +
-                    "Disable noise reduction on the clip, or export from a build that supports it.",
+                "clip \"${clip.name}\" (${clip.clipId}) has noise reduction enabled, but no denoised " +
+                    "audio was rendered for it. Export again; if it keeps failing, the clip's media " +
+                    "could not be decoded or processed, and exporting the untreated audio would " +
+                    "misrepresent the project.",
             )
         }
         if (effectiveRemoveAudio && removeVideo) {

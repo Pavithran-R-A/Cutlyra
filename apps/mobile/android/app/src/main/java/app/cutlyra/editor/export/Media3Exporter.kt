@@ -12,8 +12,12 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import app.cutlyra.editor.edl.Edl
+import app.cutlyra.editor.export.audio.ProcessedAudioExport
 import app.cutlyra.editor.media.MediaProbe
 import java.io.File
+import java.util.concurrent.CancellationException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * EDL -> hardware-encoded MP4 (plan M9 "Both" items 5-7): progress +
@@ -70,6 +74,18 @@ object Media3Exporter {
 
     private var activeTransformer: Transformer? = null
     private var activeMainHandler: Handler? = null
+    /** True while the denoising pre-pass runs, before media3 sees anything. */
+    private var preparing = false
+    /** Cooperative cancellation for the pre-pass (media3 has no handle yet). */
+    private var prepareCancelled = false
+    /** Single background thread for the denoising pre-pass; never the main one. */
+    private val prepareExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "cutlyra-processed-audio")
+    }
+
+    /** Share of the progress bar the pre-pass occupies. Exports without noise
+     *  reduction still report from this offset, so the bar never jumps back. */
+    private const val PREPARE_PROGRESS_SHARE = 0.25f
 
     fun start(
         context: Context,
@@ -82,12 +98,99 @@ object Media3Exporter {
     ) {
         val mainHandler = Handler(Looper.getMainLooper())
         mainHandler.post {
-            if (activeTransformer != null) {
+            if (activeTransformer != null || preparing) {
                 onEvent(Event.Error("an export is already in progress"))
                 return@post
             }
+            preparing = true
+            prepareCancelled = false
+            // Noise reduction has to be rendered BEFORE the composition is
+            // built: it is a whole-clip spectral pass over decoded PCM, not a
+            // streaming AudioProcessor, and each finished WAV becomes an
+            // audio-only item. A failure here fails the export (fail-closed)
+            // rather than exporting untreated audio.
+            prepareExecutor.execute {
+                val artifacts = try {
+                    ProcessedAudioExport.renderForEdl(
+                        context = context,
+                        edl = edl,
+                        ticksPerSecond = edl.meta.ticksPerSecond,
+                        cancellation = object : DenoiseCancellation {
+                            override fun isCancelled(): Boolean = prepareCancelled
+                        },
+                        onProgress = { fraction ->
+                            mainHandler.post {
+                                if (preparing) {
+                                    onEvent(
+                                        Event.Progress((fraction * PREPARE_PROGRESS_SHARE).toFloat()),
+                                    )
+                                }
+                            }
+                        },
+                    )
+                } catch (cancelled: CancellationException) {
+                    mainHandler.post {
+                        preparing = false
+                        onEvent(Event.Error("export cancelled"))
+                    }
+                    return@execute
+                } catch (unsupported: ExportUnsupportedException) {
+                    mainHandler.post {
+                        preparing = false
+                        onEvent(
+                            Event.Error(
+                                diagnosticMessage(
+                                    unsupported,
+                                    "noise reduction could not be applied",
+                                ),
+                            ),
+                        )
+                    }
+                    return@execute
+                } catch (error: Exception) {
+                    android.util.Log.e("cutlyra-export", "processed-audio preparation failed", error)
+                    mainHandler.post {
+                        preparing = false
+                        onEvent(Event.Error(diagnosticMessage(error, "noise reduction failed")))
+                    }
+                    return@execute
+                }
+                mainHandler.post {
+                    preparing = false
+                    if (prepareCancelled) {
+                        onEvent(Event.Error("export cancelled"))
+                        return@post
+                    }
+                    beginExport(
+                        context = context,
+                        edl = edl,
+                        outputFile = outputFile,
+                        overlayFrames = overlayFrames,
+                        processedAudio = artifacts,
+                        mainHandler = mainHandler,
+                        onEvent = onEvent,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun beginExport(
+        context: Context,
+        edl: Edl,
+        outputFile: File,
+        overlayFrames: List<PrerenderedOverlay.Frame>,
+        processedAudio: Map<String, ProcessedAudioExport.Artifact>,
+        mainHandler: Handler,
+        onEvent: (Event) -> Unit,
+    ) {
+        run {
             try {
-                val composition = EdlToComposition.buildComposition(edl, overlayFrames)
+                val composition = EdlToComposition.buildComposition(
+                    edl,
+                    overlayFrames,
+                    processedAudio,
+                )
                 // GitHub #40 / PAV-104: one bounded line describing exactly
                 // WHAT was requested, so a codec failure's private log tells
                 // the developer the size/profile/fps/bitrate that was asked
@@ -106,6 +209,7 @@ object Media3Exporter {
                     mainHandler = mainHandler,
                     useSoftwareEncoder = false,
                     outputParams = outputParams,
+                    progressOffset = PREPARE_PROGRESS_SHARE,
                     onEvent = onEvent,
                 )
             } catch (e: ExportUnsupportedException) {
@@ -126,6 +230,10 @@ object Media3Exporter {
      * `Transformer.cancel()`'s own "safe to call even if not exporting"
      * contract. */
     fun cancel() {
+        // The pre-pass has no media3 handle yet, so it is cancelled through its
+        // own flag; the transformer (if one exists) is cancelled on the main
+        // thread exactly as before.
+        prepareCancelled = true
         val handler = activeMainHandler ?: return
         handler.post {
             activeTransformer?.cancel()
@@ -144,6 +252,8 @@ object Media3Exporter {
          *  failure path so the private log answers "what did we ask for?"
          *  without the customer ever seeing it. */
         outputParams: String,
+        /** Where media3's own 0..1 progress starts on the shared bar. */
+        progressOffset: Float,
         onEvent: (Event) -> Unit,
     ) {
         val encoderFactoryBuilder = DefaultEncoderFactory.Builder(context)
@@ -229,6 +339,7 @@ object Media3Exporter {
                             mainHandler = mainHandler,
                             useSoftwareEncoder = true,
                             outputParams = outputParams,
+                            progressOffset = progressOffset,
                             onEvent = onEvent,
                         )
                     } else {
@@ -253,7 +364,7 @@ object Media3Exporter {
             activeMainHandler = null
             throw e
         }
-        pollProgress(transformer, mainHandler, onEvent)
+        pollProgress(transformer, mainHandler, progressOffset, onEvent)
     }
 
     /** Plan M9 item 7: "Output integrity check before declaring success...
@@ -278,15 +389,24 @@ object Media3Exporter {
         onEvent(Event.Done(outputFile, exportResult.approximateDurationMs, outputFile.length()))
     }
 
-    private fun pollProgress(transformer: Transformer, mainHandler: Handler, onEvent: (Event) -> Unit) {
+    private fun pollProgress(
+        transformer: Transformer,
+        mainHandler: Handler,
+        progressOffset: Float,
+        onEvent: (Event) -> Unit,
+    ) {
         val holder = ProgressHolder()
         val state = transformer.getProgress(holder)
         if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
-            onEvent(Event.Progress(holder.progress / 100f))
+            val local = holder.progress / 100f
+            onEvent(Event.Progress(progressOffset + (1f - progressOffset) * local))
         }
         if (state == Transformer.PROGRESS_STATE_NOT_STARTED) {
             return // terminal; Done/Error already fired via the Listener.
         }
-        mainHandler.postDelayed({ pollProgress(transformer, mainHandler, onEvent) }, PROGRESS_POLL_INTERVAL_MS)
+        mainHandler.postDelayed(
+            { pollProgress(transformer, mainHandler, progressOffset, onEvent) },
+            PROGRESS_POLL_INTERVAL_MS,
+        )
     }
 }
