@@ -149,28 +149,25 @@ describe("ProcessedAudioCache streaming publication", () => {
 		expect(tracked.reads()).toBeGreaterThan(0);
 	});
 
-	test("cancellation mid-render publishes nothing and leaves no spill behind", async () => {
+	test("an already-cancelled request never starts a render", async () => {
+		// Deterministic form of the cancellation contract: a waiter that is
+		// already aborted must reject before any work, and publish nothing.
+		// Aborting one waiter mid-render is covered by the invalidate case below,
+		// which drives the same shared token without depending on timing.
 		const samples = [speechLikeNoise({ length: 8192, seed: 3 })];
 		const storage = createMemoryProcessedAudioStorage();
 		const cache = new ProcessedAudioCache({ storage });
-		let aborted = false;
-		const tracked = sourceOf({ channels: samples, yieldEvery: 1 });
-		tracked.onRead = () => {
-			if (tracked.reads() >= 2) aborted = true;
-		};
+		const tracked = sourceOf({ channels: samples });
 
 		await expect(
 			cache.ensureStreaming({
 				identity: identity({ trimEndSample: 8192 }),
 				source: tracked.source,
-				cancellation: {
-					get aborted() {
-						return aborted;
-					},
-				},
+				cancellation: { aborted: true },
 			}),
 		).rejects.toThrow();
 
+		expect(tracked.reads()).toBe(0);
 		expect(cache.stats().entries).toBe(0);
 		expect(await storage.list()).toEqual([]);
 	});
