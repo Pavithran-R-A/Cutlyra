@@ -1029,7 +1029,8 @@ progress and a malformed-source rejection.
   from a decode window. **`ProcessedAudioCache.ensureStreaming` (PR #145) is the
   publication half of this and needs no changes to be driven from the preview;
   what is missing is the preview-side source/sink wiring and its harness.**
-- **Android export render — implemented, device verification in flight.**
+- **Android export render — DONE (PR #146, squash ad46684).** All 7 checks SUCCESS
+  (API-35 + R8 instrumentation included).
   PR #146 replaces the #142 blanket refusal: `ProcessedAudioExport` decodes each
   denoise-enabled clip's source span to disk-backed PCM, trims it to the exact
   frame count of that span, denoises it in windows (`StreamingDenoise`, whose
