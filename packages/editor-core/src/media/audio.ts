@@ -181,13 +181,14 @@ function audioBufferToDenoiseSource(buffer: AudioBuffer): DenoisePcmSource {
 	};
 }
 
-async function denoiseAudioBuffer({
+export async function denoiseAudioBuffer({
 	buffer,
 	params,
 	cache,
 	sourceId,
 	contentRevision,
 	retimeFingerprint,
+	audioContext,
 }: {
 	buffer: AudioBuffer;
 	params: NoiseReductionParams;
@@ -195,6 +196,7 @@ async function denoiseAudioBuffer({
 	sourceId: string;
 	contentRevision: string;
 	retimeFingerprint: string;
+	audioContext?: AudioContext;
 }): Promise<AudioBuffer> {
 	const identity: ProcessedAudioIdentity = {
 		sourceId,
@@ -213,7 +215,15 @@ async function denoiseAudioBuffer({
 		source,
 		cancellation: { aborted: false } as DenoiseCancellation,
 	});
-	const out = new AudioContext({ sampleRate: handle.sampleRate }).createBuffer(
+	const ctx =
+		audioContext ??
+		(typeof window !== "undefined"
+			? new AudioContext({ sampleRate: handle.sampleRate })
+			: null);
+	if (!ctx) {
+		throw new Error("no audio context available for denoised buffer");
+	}
+	const out = ctx.createBuffer(
 		handle.channelCount,
 		handle.frameCount,
 		handle.sampleRate,
@@ -287,6 +297,7 @@ export async function collectAudioElements({
 								retimeFingerprint: element.retime
 									? `retime:${JSON.stringify(element.retime)}`
 									: "none",
+								audioContext,
 							});
 						} catch (error) {
 							console.warn("Failed to denoise preview audio:", error);
@@ -335,6 +346,7 @@ export async function collectAudioElements({
 								retimeFingerprint: element.retime
 									? `retime:${JSON.stringify(element.retime)}`
 									: "none",
+								audioContext,
 							});
 						} catch (error) {
 							console.warn("Failed to denoise preview audio:", error);

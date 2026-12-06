@@ -6,7 +6,15 @@ import {
 	shouldMaintainPitchForRetime,
 } from "@/retime/ramp";
 import type { AudioClipSource } from "@/media/audio";
-import { createAudioContext, collectAudioClips } from "@/media/audio";
+import { createAudioContext, collectAudioClips, denoiseAudioBuffer } from "@/media/audio";
+import {
+	ProcessedAudioCache,
+	createOpfsProcessedAudioStorage,
+	createMemoryProcessedAudioStorage,
+} from "@/audio/processed-audio-cache";
+import {
+	normalizeNoiseReductionParams,
+} from "@/audio/noise-reduction";
 import {
 	buildAudioGainAutomation,
 	getElementAudioRole,
@@ -59,6 +67,7 @@ export class AudioManager {
 	private lookaheadSeconds = 2;
 	private scheduleIntervalMs = 500;
 	private clips: AudioClipSource[] = [];
+	private processedAudioCache: ProcessedAudioCache | null = null;
 	private sinks = new Map<string, AudioBufferSink>();
 	private inputs = new Map<string, Input>();
 	/** sourceKeys whose sink init already failed — without this the play
@@ -168,6 +177,18 @@ export class AudioManager {
 		});
 	};
 
+	private getProcessedAudioCache(): ProcessedAudioCache {
+		if (this.processedAudioCache) return this.processedAudioCache;
+		const storage =
+			typeof window !== "undefined" &&
+			typeof (globalThis as { navigator?: { storage?: { getDirectory?: unknown } } }).navigator?.storage?.getDirectory ===
+				"function"
+				? createOpfsProcessedAudioStorage({ directoryName: "cutlyra-processed-audio" })
+				: createMemoryProcessedAudioStorage();
+		this.processedAudioCache = new ProcessedAudioCache({ storage });
+		return this.processedAudioCache;
+	}
+
 	private ensureAudioContext(): AudioContext | null {
 		if (this.audioContext) return this.audioContext;
 		if (typeof window === "undefined") return null;
@@ -275,6 +296,16 @@ export class AudioManager {
 			if (rawEq && typeof rawEq === "object") {
 				const normalized = normalizeEqParams(rawEq as Partial<{ bass: number; mid: number; treble: number; bypass: boolean }>);
 				if (!normalized.bypass && !isEqDefault(normalized)) return false;
+			}
+			// Native router has no denoised path; force WebAudio when any clip
+			// has noise reduction enabled so the processed buffer is used.
+			const rawNr = (clip.timelineElement.params as { noiseReduction?: unknown } | undefined)?.noiseReduction;
+			if (
+				rawNr &&
+				typeof rawNr === "object" &&
+				(rawNr as { enabled?: unknown }).enabled === true
+			) {
+				return false;
 			}
 		}
 		this.lastNativeSkippedCount = 0;
@@ -906,10 +937,68 @@ export class AudioManager {
 				return null;
 			}
 
+			const nrRaw = (clip.timelineElement.params as { noiseReduction?: unknown } | undefined)?.noiseReduction;
+			const nrEnabled =
+				!!nrRaw &&
+				typeof nrRaw === "object" &&
+				(nrRaw as { enabled?: unknown }).enabled === true;
+
+			let sourceBuffer = decodedBuffer;
+			let trimStart = clip.trimStart;
+			if (nrEnabled) {
+				const params = normalizeNoiseReductionParams(
+					nrRaw as Partial<{ enabled: boolean; strengthDb: number }>,
+				);
+				// Unify with export: process the selected source span, not the
+				// whole file, so the noise profile matches the exported clip.
+				const sampleRate = decodedBuffer.sampleRate;
+				const startSample = Math.max(
+					0,
+					Math.round(clip.trimStart * sampleRate),
+				);
+				const spanSamples = Math.max(
+					1,
+					Math.round(clip.duration * sampleRate),
+				);
+				const endSample = Math.min(
+					decodedBuffer.length,
+					startSample + spanSamples,
+				);
+				const spanLength = Math.max(1, endSample - startSample);
+				const spanBuffer = audioContext.createBuffer(
+					decodedBuffer.numberOfChannels,
+					spanLength,
+					sampleRate,
+				);
+				for (let c = 0; c < decodedBuffer.numberOfChannels; c++) {
+					spanBuffer
+						.getChannelData(c)
+						.set(decodedBuffer.getChannelData(c).subarray(startSample, endSample));
+				}
+				try {
+					const denoised = await denoiseAudioBuffer({
+						buffer: spanBuffer,
+						params,
+						cache: this.getProcessedAudioCache(),
+						sourceId: clip.sourceKey,
+						contentRevision: String(clip.sourceKey),
+						retimeFingerprint: clip.retime
+							? `retime:${JSON.stringify(clip.retime)}`
+							: "none",
+						audioContext,
+					});
+					sourceBuffer = denoised;
+					trimStart = 0;
+				} catch (error) {
+					console.warn("Failed to denoise preview audio:", error);
+					return null;
+				}
+			}
+
 			return await renderRetimedBuffer({
 				audioContext,
-				sourceBuffer: decodedBuffer,
-				trimStart: clip.trimStart,
+				sourceBuffer,
+				trimStart,
 				clipDuration: clip.duration,
 				retime: clip.retime,
 				maintainPitch: shouldMaintainPitchForRetime({ retime: clip.retime }),
