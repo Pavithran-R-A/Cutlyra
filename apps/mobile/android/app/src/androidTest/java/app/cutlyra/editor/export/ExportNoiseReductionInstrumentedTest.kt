@@ -326,7 +326,9 @@ class ExportNoiseReductionInstrumentedTest {
             context = context,
             edl = edl,
             ticksPerSecond = ticksPerSecond,
-            cancellation = { false },
+            cancellation = object : DenoiseCancellation {
+                override fun isCancelled(): Boolean = false
+            },
         )
 
         val artifact = artifacts["clip-audio"]
@@ -363,7 +365,9 @@ class ExportNoiseReductionInstrumentedTest {
             context = context,
             edl = edl,
             ticksPerSecond = ticksPerSecond,
-            cancellation = { false },
+            cancellation = object : DenoiseCancellation {
+                override fun isCancelled(): Boolean = false
+            },
         )
         assertEquals(resolved.file.absolutePath, again["clip-audio"]?.file?.absolutePath)
         assertEquals(stamp, again["clip-audio"]?.file?.lastModified())
@@ -437,7 +441,9 @@ class ExportNoiseReductionInstrumentedTest {
             context = context,
             edl = edl,
             ticksPerSecond = ticksPerSecond,
-            cancellation = { false },
+            cancellation = object : DenoiseCancellation {
+                override fun isCancelled(): Boolean = false
+            },
         )
         val artifact = requireNotNull(artifacts["clip-audio"])
         assertEquals("bypass must keep the span length", 44_100L, artifact.frameCount)
@@ -454,7 +460,9 @@ class ExportNoiseReductionInstrumentedTest {
             context = context,
             edl = edl,
             ticksPerSecond = ticksPerSecond,
-            cancellation = { false },
+            cancellation = object : DenoiseCancellation {
+                override fun isCancelled(): Boolean = false
+            },
         )
         val second = requireNotNull(again["clip-audio"])
         assertTrue(

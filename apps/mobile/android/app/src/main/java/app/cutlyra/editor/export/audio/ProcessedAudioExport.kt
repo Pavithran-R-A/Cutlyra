@@ -154,7 +154,9 @@ object ProcessedAudioExport {
                 startMs = startMs,
                 endMs = endMs,
                 tempDir = directory,
-                isCancelled = { cancellation.isCancelled() },
+                isCancelled = object : () -> Boolean {
+                    override fun invoke(): Boolean = cancellation.isCancelled()
+                },
             ) ?: throw ExportUnsupportedException(
                 "clip \"${clip.name}\" has noise reduction enabled but its media has no decodable audio track",
             )

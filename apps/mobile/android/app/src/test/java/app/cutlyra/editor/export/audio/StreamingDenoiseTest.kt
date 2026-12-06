@@ -1,5 +1,6 @@
 package app.cutlyra.editor.export.audio
 
+import app.cutlyra.editor.export.DenoiseCancellation
 import app.cutlyra.editor.export.NoiseReduction
 import app.cutlyra.editor.export.NoiseReductionParams
 import org.junit.Assert.assertEquals
@@ -241,7 +242,9 @@ class StreamingDenoiseTest {
                     source = reader,
                     params = NoiseReductionParams(enabled = true, strengthDb = 12.0),
                     output = out,
-                    cancellation = { ++windows > 12 },
+                    cancellation = object : DenoiseCancellation {
+                        override fun isCancelled(): Boolean = ++windows > 12
+                    },
                 )
             }
         }.exceptionOrNull()

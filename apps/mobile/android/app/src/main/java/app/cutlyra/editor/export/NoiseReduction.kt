@@ -74,7 +74,7 @@ data class NoiseReductionResult(
 
 /** Structural cancellation handle; back it with an `AtomicBoolean` or an
  * `android.os.CancellationSignal`'s `isCanceled`. */
-fun interface DenoiseCancellation {
+interface DenoiseCancellation {
 	fun isCancelled(): Boolean
 }
 

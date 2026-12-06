@@ -115,7 +115,9 @@ object Media3Exporter {
                         context = context,
                         edl = edl,
                         ticksPerSecond = edl.meta.ticksPerSecond,
-                        cancellation = { prepareCancelled },
+                        cancellation = object : DenoiseCancellation {
+                            override fun isCancelled(): Boolean = prepareCancelled
+                        },
                         onProgress = { fraction ->
                             mainHandler.post {
                                 if (preparing) {

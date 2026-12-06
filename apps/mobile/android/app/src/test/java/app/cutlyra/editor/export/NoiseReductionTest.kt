@@ -274,7 +274,9 @@ class NoiseReductionTest {
             NoiseReduction.denoise(
                 samples = arrayOf(input),
                 params = NoiseReductionParams(enabled = true, strengthDb = 12.0),
-                cancellation = DenoiseCancellation { ++calls > 1 },
+                cancellation = object : DenoiseCancellation {
+                    override fun isCancelled(): Boolean = ++calls > 1
+                },
             )
             fail("expected CancellationException")
         } catch (expected: CancellationException) {
