@@ -895,18 +895,99 @@ which previously failed structural validation. Kotlin `EdlNoiseReduction` +
 parser mirror it and throw `EdlParseException` instead of clamping. 57 TS EDL
 tests (4 new) and 16 `EdlParserTest` cases (3 new) pass; all seven checks green.
 
+### Denoiser hardening — PR #140 (`8a75c63`), 2026-12-06
+
+Closed the defects that made the denoiser unusable behind a UI:
+
+- **Monotonic progress across the whole job.** Each stereo channel used to
+  restart its own 0..1 report, so a cancel button reached 100 % while half the
+  work was still running. Each channel is now an equal slice, pass 1 covers
+  [0, 0.5] and pass 2 [0.5, 1] inside it, values never move backwards, and only
+  the final report carries 1.
+- **Validation instead of NaN.** A non-finite `frameSize`, `noisePercentile` or
+  `maxProfileFrames` used to reach the arithmetic and poison every output
+  sample; all three are now rejected with a `RangeError`. Finite out-of-range
+  values still clamp (documented), and the frame is capped at 16 384.
+- **Joint memory budget.** `NOISE_REDUCTION_PROFILE_SAMPLE_BUDGET` (16 MiB of
+  Float64) bounds the profile store for *every* frame/cap pair, so the 16 k
+  frame can no longer allocate 537 MB through `maxProfileFrames = 8192`.
+- **Cooperative driver.** The pass is one generator body; `denoisePcm` drives it
+  synchronously and `denoisePcmAsync` yields to the event loop on an 8 ms slice,
+  so a UI thread is never blocked and an abort from a tap lands mid-job.
+  Cancellation is polled between chunks, not inside a blocked run. Both paths
+  are bit-identical (tested).
+- **Benchmark repaired.** `setInterval` can never fire during a synchronous
+  pass, so the old peak RSS was sampled before/after only. The case process now
+  reports the kernel's own high-water mark (`/proc/self/status VmHWM`, or
+  `ru_maxrss`). 48 kHz, fresh process per case: 1 min mono 98.5 MB / 0.43 s,
+  stereo 118.5 MB / 1.10 s; 5 min mono 184.9 MB / 2.34 s, stereo 218.8 MB /
+  7.13 s; attenuation 9.9 dB throughout; algorithm working set 2.1 MB constant.
+- 23 TS tests (7 new) and 15 JVM tests (3 new) cover monotonic stereo progress,
+  cancellation during analysis *and* reconstruction, async/sync parity, abort
+  through the cooperative driver, and the option/budget validation.
+
+### Processed-audio cache — PR #141, 2026-12-06
+
+`packages/editor-core/src/audio/processed-audio-cache.ts` is the application
+path the mission required: the denoiser is allocation-free for long input, but
+its input and output are still four bytes per sample per channel, so decoded
+PCM cannot stay in RAM for a long clip.
+
+- **Identity** = source id + content revision + trim range (samples) + sample
+  rate + channel layout + denoising settings + `NOISE_REDUCTION_ALGORITHM_VERSION`
+  + retime fingerprint + reverse, serialised explicitly (not via
+  `JSON.stringify`) and hashed to a filename-safe key. The key's first half is
+  derived from source+revision so `invalidateSource` finds every rendering by
+  prefix.
+- **One interleaved Float32 blob** behind a 25-byte header (magic, channels,
+  rate, frames, createdAt) and a trailing FNV-1a checksum. Interleaving makes a
+  window one contiguous read, so `read({ startFrame, frameCount })` streams a
+  thirty-minute clip through a bounded buffer instead of materialising it.
+- **Coalescing**: concurrent `ensure` calls for one identity share a render;
+  each waiter has its own cancellation, the last to abort cancels the render,
+  and a cancelled or failed render publishes nothing.
+- **Budgets**: disk byte budget and resident-RAM budget with LRU eviction that
+  never evicts an entry with an active reader; clips over the resident
+  threshold are disk-only.
+- **Atomic + verified publication**: the encoded bytes are re-decoded and
+  checked against the identity before the entry is indexed; a file that fails
+  verification at read time is deleted and the caller re-renders.
+- **Recovery**: `recover()` rescans the store after a restart or process death,
+  adopts valid entries (serving them without a render) and deletes truncated or
+  mislabelled files.
+- **Low storage**: persisting is skipped when the quota cannot take the entry
+  plus a 32 MB reserve; the samples are still returned for immediate use and the
+  handle reports `degradedReason: "low-storage"` instead of failing silently.
+- 15 tests: identity stability/sensitivity (including an algorithm bump),
+  render-once, coalescing, all-waiters-cancel, one-waiter-cancel, windowed
+  reads on the disk path, LRU eviction, low storage, corruption detection,
+  recovery, source invalidation and key namespacing.
+
+### Export safety gate — PR #142, 2026-12-06
+
+`clip.noiseReduction` existed in the EDL but nothing consumed it, so an Android
+export of a denoise-enabled clip shipped the original noisy audio while the
+project said otherwise. Native denoising needs the clip's decoded PCM (a
+whole-clip profile cannot be a streaming `AudioProcessor`), so until that render
+exists the export now fails with `ExportUnsupportedException` naming the clip
+and the reason. Untreated audio can no longer leave the app silently.
+
 ### Still open for Stage 4B
 
-- Application path: preview must denoise the decoded `AudioBuffer` offline and
-  export needs a per-asset denoised cache (a streaming Media3 processor cannot
-  see a whole clip without going silent until end-of-stream). Cache identity
-  must include source id, trim range, sample rate, channels, settings and
-  `NOISE_REDUCTION_ALGORITHM_VERSION`; needs invalidation, cancellation,
-  eviction, process recovery and concurrent-request coalescing. Processing
-  order relative to retime/reverse/EQ/volume/fades/ducking/limiting must be
-  defined, and an enabled setting must never be silently skipped at export.
-- Stage 4C mobile controls (enable, strength, A/B, progress, cancel, retry,
-  undo/redo, persistence) and decoded-AAC verification of an exported denoised
-  clip across fan noise, hum, hiss and variable background noise.
+- **Preview application path.** `collectAudioElements` still hands the decoded
+  `AudioBuffer` straight to the mixer. It must denoise the trimmed span through
+  the cache (identity above) before retime/volume/fades/EQ/ducking/limiting,
+  with progress and cancellation, and the processing order must be written down
+  and verified against the export.
+- **Android export render.** Decode each denoise-enabled clip's source span,
+  run `NoiseReduction.denoise` off the main thread, write a PCM/WAV artifact in
+the cache directory, and build the audio-only `EditedMediaItem` from it while
+the video item keeps its original video and removes audio (the audio sequences
+in `addAudioSequence` are exactly the right insertion point). Then the #142
+refusal becomes the success path, and it is covered by the same identity,
+budget, recovery and cancellation rules as the web cache.
+- **Stage 4C mobile controls** (enable, strength, A/B, progress, cancel, retry,
+  undo/redo, archive/restore) and decoded-AAC verification of an exported
+  denoised clip across fan noise, hum, hiss and variable background noise.
 - Stage 5 sound library, Stage 6 creator tools and feature freeze, Stage 7 QA,
   Stage 8 release qualification; physical-device EQ/noise-reduction journey.
