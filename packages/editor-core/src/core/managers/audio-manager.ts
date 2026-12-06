@@ -826,7 +826,18 @@ export class AudioManager {
 			this.hasCurveRetime({ clip }) ||
 			hasAnimatedVolume({ element: clip.timelineElement }) ||
 			hasAudioDucking({ element: clip.timelineElement, ducking: this.duckingContextFor({ clip }) }) ||
-			shouldMaintainPitchForRetime({ retime: clip.retime })
+			shouldMaintainPitchForRetime({ retime: clip.retime }) ||
+			// Noise reduction is applied only in the prepared-buffer path
+			// (getPreparedClipBuffer), so a clip with it enabled must route
+			// through that path or its audio plays untreated.
+			(() => {
+				const rawNr = (clip.timelineElement.params as { noiseReduction?: unknown } | undefined)?.noiseReduction;
+				return (
+					!!rawNr &&
+					typeof rawNr === "object" &&
+											(rawNr as { enabled?: unknown }).enabled === true
+				);
+			})()
 		);
 	}
 
@@ -849,8 +860,7 @@ export class AudioManager {
 		// curve, so a ramp must route through it just like the legacy curve
 		// mode did.
 		if (isRampedRetime({ retime: clip.retime })) return true;
-		const mode = (clip.retime as { mode?: unknown } | undefined)?.mode;
-		return mode === "curve";
+		return false;
 	}
 
 	private scheduleClipGainAutomation({
@@ -956,15 +966,31 @@ export class AudioManager {
 					0,
 					Math.round(clip.trimStart * sampleRate),
 				);
+				// Source span must follow the retime mapping (constant speed,
+				// ramps, reversed) instead of the rendered clip duration, otherwise
+				// non-1x clips denoise the wrong number of source samples.
+				const sourceSpanSeconds = getSourceTimeAtClipTime({
+					clipTime: clip.duration,
+					retime: clip.retime,
+					clipDuration: clip.duration,
+				});
 				const spanSamples = Math.max(
 					1,
-					Math.round(clip.duration * sampleRate),
+					Math.round(sourceSpanSeconds * sampleRate),
 				);
 				const endSample = Math.min(
 					decodedBuffer.length,
 					startSample + spanSamples,
 				);
 				const spanLength = Math.max(1, endSample - startSample);
+			// Capability limit: a single prepared (denoised) buffer must fit
+			// in a bounded window. Refuse over-long spans instead of allocating
+			// an unbounded AudioBuffer that can OOM the tab.
+			const MAX_PREPARED_SPAN_SAMPLES = 10 * 60 * 48000; // 10 min @48k
+			if (spanLength > MAX_PREPARED_SPAN_SAMPLES) {
+				console.warn("Prepared clip span too long for in-memory buffer; refusing");
+				return null;
+			}
 				const spanBuffer = audioContext.createBuffer(
 					decodedBuffer.numberOfChannels,
 					spanLength,
@@ -981,11 +1007,13 @@ export class AudioManager {
 						params,
 						cache: this.getProcessedAudioCache(),
 						sourceId: clip.sourceKey,
-						contentRevision: String(clip.sourceKey),
+						contentRevision: `${clip.sourceKey}:${clip.file.size}:${clip.file.lastModified}`,
 						retimeFingerprint: clip.retime
 							? `retime:${JSON.stringify(clip.retime)}`
 							: "none",
 						audioContext,
+						trimStartSample: startSample,
+						trimEndSample: endSample,
 					});
 					sourceBuffer = denoised;
 					trimStart = 0;
@@ -1006,6 +1034,13 @@ export class AudioManager {
 		})();
 
 		this.preparedClipBuffers.set(cacheKey, promise);
+		promise.catch(() => {
+			// Don't pin a rejected render so a retry can re-attempt instead
+			// of replaying the same failure.
+			if (this.preparedClipBuffers.get(cacheKey) === promise) {
+				this.preparedClipBuffers.delete(cacheKey);
+			}
+		});
 		return promise;
 	}
 
