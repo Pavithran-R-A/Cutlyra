@@ -584,6 +584,23 @@ export function denoisePcm(
 }
 
 /** Yield to the event loop so a UI thread is never blocked by a long clip. */
+/**
+ * Internals shared with `streaming-noise-reduction.ts`, which replays the same
+ * arithmetic over windows. Exposed as one object rather than exported one by
+ * one so the public surface of this module stays the denoise entry points.
+ */
+export const noiseReductionInternals = {
+	abortError,
+	fft,
+	hannWindow,
+	percentile,
+	resolveFrameSize,
+	resolveNoisePercentile,
+	resolveProfileCapacity,
+	MAX_IN_PROGRESS,
+	REPORT_STEPS,
+} as const;
+
 function yieldToEventLoop(): Promise<void> {
 	return new Promise((resolve) => {
 		setTimeout(resolve, 0);
