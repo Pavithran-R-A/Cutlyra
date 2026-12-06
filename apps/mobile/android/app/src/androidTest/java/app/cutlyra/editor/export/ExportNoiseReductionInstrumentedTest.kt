@@ -313,18 +313,22 @@ class ExportNoiseReductionInstrumentedTest {
         }
         if (track < 0) return 0.0
         extractor.selectTrack(track)
-        val format = extractor.getTrackFormat(track)
-        val mime = format.getString(MediaFormat.KEY_MIME)!!
+        val inputFormat = extractor.getTrackFormat(track)
+        val mime = inputFormat.getString(MediaFormat.KEY_MIME)!!
         val codec = MediaCodec.createDecoderByType(mime)
-        codec.configure(format, null, null, 0)
+        codec.configure(inputFormat, null, null, 0)
         codec.start()
+        // Use the actual decoded output format, not the container's.
+        var outputFormat = codec.outputFormat
         val info = MediaCodec.BufferInfo()
         var sawEos = false
+        var outputEos = false
         var sumSq = 0.0
         var samples = 0L
         val timeoutUs = 10_000L
+        val deadlineMs = System.currentTimeMillis() + 30_000L
         try {
-            while (true) {
+            while (!outputEos && System.currentTimeMillis() < deadlineMs) {
                 if (!sawEos) {
                     val inIdx = codec.dequeueInputBuffer(timeoutUs)
                     if (inIdx >= 0) {
@@ -341,25 +345,28 @@ class ExportNoiseReductionInstrumentedTest {
                 }
                 val outIdx = codec.dequeueOutputBuffer(info, timeoutUs)
                 if (outIdx >= 0) {
+                    outputFormat = codec.getOutputFormat(outIdx) ?: outputFormat
+                    val channels = outputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                    val bytesPerSample = 2
                     val buf = codec.getOutputBuffer(outIdx)!!
-                    val pcm = ByteArray(info.size)
                     buf.position(info.offset)
+                    val pcm = ByteArray(info.size)
                     buf.get(pcm)
                     val bb = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
-                    val bytesPerSample = 2
-                    val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                     val frames = info.size / (bytesPerSample * channels)
                     for (f in 0 until frames) {
                         for (ch in 0 until channels) {
-                            val v = bb.getShort((f * channels + ch) * 2) / 32768.0
+                            val v = bb.getShort((f * channels + ch) * bytesPerSample) / 32768.0
                             sumSq += v * v
                             samples++
                         }
                     }
                     codec.releaseOutputBuffer(outIdx, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
-                } else if (outIdx == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                    if (sawEos) break
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                        outputEos = true
+                    }
+                } else if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    outputFormat = codec.outputFormat
                 }
             }
         } finally {
