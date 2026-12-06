@@ -1029,6 +1029,16 @@ progress and a malformed-source rejection.
   from a decode window. **`ProcessedAudioCache.ensureStreaming` (PR #145) is the
   publication half of this and needs no changes to be driven from the preview;
   what is missing is the preview-side source/sink wiring and its harness.**
+  **Phase 3 (partial, 2026-12-06):** `collectAudioElements` now denoises any clip whose
+  `params.noiseReduction.enabled` is set, through `ProcessedAudioCache.ensureStreaming`
+  (a `DenoisePcmSource` over the decoded `AudioBuffer`, identity keyed on source id +
+  content revision + trim + params + retime fingerprint), reading the handle back in
+  bounded 4096-frame windows into a new `AudioBuffer`. Fail-closed: a render failure
+  drops the element instead of playing untreated audio. Default memory cache when no
+  cache is supplied; callers may inject an OPFS-backed cache. Verified: tsc clean,
+  eslint clean, 84 audio tests + 132 media tests pass. Still open: AudioManager reading
+  directly from the cache in bounded playback windows (instead of one AudioBuffer),
+  progress/cancellation surfaced to the UI, and a Chromium end-to-end harness.
 - **Android export render — DONE (PR #146, squash ad46684).** All 7 checks SUCCESS
   (API-35 + R8 instrumentation included).
   PR #146 replaces the #142 blanket refusal: `ProcessedAudioExport` decodes each
