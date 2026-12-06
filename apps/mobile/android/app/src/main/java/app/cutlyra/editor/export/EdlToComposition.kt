@@ -1129,6 +1129,21 @@ object EdlToComposition {
         }
 
         val effectiveRemoveAudio = removeAudio || !asset.hasAudio
+        // Noise reduction is a whole-clip spectral pass, so it cannot be a
+        // streaming AudioProcessor in this pipeline: it needs the clip's decoded
+        // PCM before it can estimate a profile. Until the export renders that
+        // PCM and substitutes it as this item's audio, an enabled setting must
+        // FAIL LOUDLY. Dropping it would export untreated audio while the
+        // project, the EDL and the preview all claim the clip is denoised, and
+        // nothing in the file would tell the user (the mission's explicit
+        // "never silently export untreated audio" rule).
+        if (!effectiveRemoveAudio && clip.noiseReduction?.enabled == true) {
+            throw ExportUnsupportedException(
+                "clip \"${clip.name}\" (${clip.clipId}) has noise reduction enabled; this export path does " +
+                    "not apply it yet, and exporting the untreated audio would misrepresent the project. " +
+                    "Disable noise reduction on the clip, or export from a build that supports it.",
+            )
+        }
         if (effectiveRemoveAudio && removeVideo) {
             // Never hand Media3 the impossible "remove both tracks" shape.
             // Callers that want an audio-only lane must first exclude assets
