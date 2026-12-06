@@ -313,10 +313,11 @@ describe("processed audio cache", () => {
 
 		// Flip a payload byte: the header still looks right, so this is exactly
 		// the corruption a partial write or a bad disk would produce.
-		const bytes = await storage.read(key);
+		const bytes = await storage.read({ key });
 		expect(bytes).not.toBeNull();
-		bytes![40] = bytes![40] ^ 0xff;
-		await storage.write(key, bytes!);
+		if (!bytes) throw new Error("expected the rendered entry to exist");
+		bytes[40] = bytes[40] ^ 0xff;
+		await storage.write({ key, bytes });
 
 		const recovered = new ProcessedAudioCache({ storage });
 		const handle = await recovered.get({ identity: identity() });
@@ -337,7 +338,7 @@ describe("processed audio cache", () => {
 		const writer = new ProcessedAudioCache({ storage });
 		await writer.ensure({ identity: identity(), samples: source() });
 		const [goodKey] = await storage.list();
-		await storage.write("deadbeef-00000000", new Uint8Array(64));
+		await storage.write({ key: "deadbeef-00000000", bytes: new Uint8Array(64) });
 
 		const cache = new ProcessedAudioCache({ storage });
 		const recovered = await cache.recover();
@@ -380,9 +381,9 @@ describe("processed audio cache", () => {
 		const memory = createMemoryProcessedAudioStorage();
 		const storage: ProcessedAudioStorage = {
 			read: memory.read,
-			write: async (key, bytes) => {
+			write: async ({ key, bytes }) => {
 				writes.push(key);
-				await memory.write(key, bytes);
+				await memory.write({ key, bytes });
 			},
 			remove: memory.remove,
 			list: memory.list,

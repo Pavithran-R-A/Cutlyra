@@ -141,14 +141,15 @@ export function isProcessedAudioKeyForSource({
  * what both implementations below guarantee.
  */
 export interface ProcessedAudioStorage {
-	read(
-		key: string,
-		options?: { offset?: number; length?: number },
-	): Promise<Uint8Array | null>;
-	write(key: string, bytes: Uint8Array): Promise<void>;
-	remove(key: string): Promise<void>;
+	read(request: {
+		key: string;
+		offset?: number;
+		length?: number;
+	}): Promise<Uint8Array | null>;
+	write(request: { key: string; bytes: Uint8Array }): Promise<void>;
+	remove(request: { key: string }): Promise<void>;
 	list(): Promise<string[]>;
-	size(key: string): Promise<number | null>;
+	size(request: { key: string }): Promise<number | null>;
 	/** Free bytes the cache may use, or null when the platform cannot say. */
 	availableBytes(): Promise<number | null>;
 }
@@ -161,23 +162,23 @@ export function createMemoryProcessedAudioStorage({
 } = {}): ProcessedAudioStorage {
 	const files = new Map<string, Uint8Array>();
 	return {
-		async read(key, options) {
+		async read({ key, offset = 0, length }) {
 			const bytes = files.get(key);
 			if (!bytes) return null;
-			const offset = Math.max(0, options?.offset ?? 0);
-			const length = options?.length ?? bytes.length - offset;
-			return bytes.slice(offset, offset + Math.max(0, length));
+			const start = Math.max(0, offset);
+			const count = length ?? bytes.length - start;
+			return bytes.slice(start, start + Math.max(0, count));
 		},
-		async write(key, bytes) {
+		async write({ key, bytes }) {
 			files.set(key, bytes.slice(0));
 		},
-		async remove(key) {
+		async remove({ key }) {
 			files.delete(key);
 		},
 		async list() {
 			return [...files.keys()];
 		},
-		async size(key) {
+		async size({ key }) {
 			return files.get(key)?.length ?? null;
 		},
 		async availableBytes() {
@@ -201,19 +202,19 @@ export function createOpfsProcessedAudioStorage({
 	};
 
 	return {
-		async read(key, options) {
+		async read({ key, offset = 0, length }) {
 			try {
 				const handle = await (await directory(false)).getFileHandle(key);
 				const file = await handle.getFile();
-				const offset = Math.max(0, options?.offset ?? 0);
-				const length = options?.length ?? Math.max(0, file.size - offset);
-				const end = Math.min(file.size, offset + Math.max(0, length));
-				return new Uint8Array(await file.slice(offset, end).arrayBuffer());
+				const start = Math.max(0, offset);
+				const count = length ?? Math.max(0, file.size - start);
+				const end = Math.min(file.size, start + Math.max(0, count));
+				return new Uint8Array(await file.slice(start, end).arrayBuffer());
 			} catch {
 				return null;
 			}
 		},
-		async write(key, bytes) {
+		async write({ key, bytes }) {
 			const handle = await (await directory(true)).getFileHandle(key, {
 				create: true,
 			});
@@ -229,7 +230,7 @@ export function createOpfsProcessedAudioStorage({
 				throw error;
 			}
 		},
-		async remove(key) {
+		async remove({ key }) {
 			try {
 				await (await directory(false)).removeEntry(key);
 			} catch {
@@ -245,7 +246,7 @@ export function createOpfsProcessedAudioStorage({
 				return [];
 			}
 		},
-		async size(key) {
+		async size({ key }) {
 			try {
 				const handle = await (await directory(false)).getFileHandle(key);
 				return (await handle.getFile()).size;
@@ -348,7 +349,15 @@ export interface ProcessedAudioCacheOptions {
 	reserveBytes?: number;
 }
 
-function checksum(bytes: Uint8Array, start: number, end: number): number {
+function checksum({
+	bytes,
+	start,
+	end,
+}: {
+	bytes: Uint8Array;
+	start: number;
+	end: number;
+}): number {
 	let hash = 0x811c_9dc5;
 	for (let i = start; i < end; i++) {
 		hash ^= bytes[i];
@@ -388,11 +397,7 @@ function encodeProcessedAudio({
 			offset += BYTES_PER_SAMPLE;
 		}
 	}
-	view.setUint32(
-		offset,
-		checksum(bytes, 0, offset),
-		true,
-	);
+	view.setUint32(offset, checksum({ bytes, start: 0, end: offset }), true);
 	return bytes;
 }
 
@@ -428,7 +433,7 @@ function decodeHeader({
 		});
 	}
 	const stored = view.getUint32(HEADER_BYTES + payloadBytes, true);
-	if (stored !== checksum(bytes, 0, HEADER_BYTES + payloadBytes)) {
+	if (stored !== checksum({ bytes, start: 0, end: HEADER_BYTES + payloadBytes })) {
 		throw new ProcessedAudioCorruptError({ key, reason: "checksum mismatch" });
 	}
 	return {
@@ -687,7 +692,7 @@ export class ProcessedAudioCache {
 			available === null || available >= bytes.length + this.reserveBytes;
 
 		if (fitsStorage) {
-			await this.storage.write(key, bytes);
+			await this.storage.write({ key, bytes });
 		}
 
 		const resident =
@@ -736,7 +741,7 @@ export class ProcessedAudioCache {
 		identity: ProcessedAudioIdentity;
 	}): Promise<boolean> {
 		const key = createProcessedAudioKey({ identity });
-		const existed = this.entries.has(key) || (await this.storage.size(key)) !== null;
+		const existed = this.entries.has(key) || (await this.storage.size({ key })) !== null;
 		await this.drop({ key });
 		return existed;
 	}
@@ -770,7 +775,7 @@ export class ProcessedAudioCache {
 			try {
 				const header = await this.readHeader({ key });
 				if (!header) {
-					await this.storage.remove(key);
+					await this.storage.remove({ key });
 					discarded += 1;
 					continue;
 				}
@@ -835,7 +840,7 @@ export class ProcessedAudioCache {
 			if (entry.pcm) {
 				return entry.pcm.map((channel) => channel.slice(start, start + count));
 			}
-			const bytes = await this.storage.read(entry.key);
+			const bytes = await this.storage.read({ key: entry.key });
 			if (!bytes) {
 				await this.drop({ key: entry.key });
 				throw new ProcessedAudioCorruptError({
@@ -876,12 +881,13 @@ export class ProcessedAudioCache {
 	}
 
 	private async readHeader({ key }: { key: string }): Promise<EntryMeta | null> {
-		const size = await this.storage.size(key);
+		const size = await this.storage.size({ key });
 		if (size === null || size < HEADER_BYTES + CHECKSUM_BYTES) {
-			if (size !== null) await this.storage.remove(key);
+			if (size !== null) await this.storage.remove({ key });
 			return null;
 		}
-		const headerBytes = await this.storage.read(key, {
+		const headerBytes = await this.storage.read({
+			key,
 			offset: 0,
 			length: HEADER_BYTES + CHECKSUM_BYTES,
 		});
@@ -907,12 +913,12 @@ export class ProcessedAudioCache {
 				sampleRate === 0 ||
 				expected !== size
 			) {
-				await this.storage.remove(key);
+				await this.storage.remove({ key });
 				return null;
 			}
 			return { channelCount, sampleRate, frameCount, createdAt, bytes: size };
 		} catch {
-			await this.storage.remove(key);
+			await this.storage.remove({ key });
 			return null;
 		}
 	}
@@ -923,7 +929,7 @@ export class ProcessedAudioCache {
 			if (entry.pcm) this.memoryResidentBytes -= entry.bytes;
 			this.entries.delete(key);
 		}
-		await this.storage.remove(key);
+		await this.storage.remove({ key });
 	}
 
 	private async evictToBudget({ keepKey }: { keepKey: string | null }): Promise<void> {
