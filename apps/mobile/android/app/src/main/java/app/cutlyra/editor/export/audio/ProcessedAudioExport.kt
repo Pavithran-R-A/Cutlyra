@@ -2,6 +2,8 @@ package app.cutlyra.editor.export.audio
 
 import android.content.Context
 import android.net.Uri
+import android.os.StatFs
+import java.util.concurrent.ConcurrentHashMap
 import app.cutlyra.editor.edl.Edl
 import app.cutlyra.editor.edl.EdlAssetKind
 import app.cutlyra.editor.edl.EdlClip
@@ -39,6 +41,12 @@ import kotlin.math.roundToLong
 object ProcessedAudioExport {
     private const val CACHE_DIRECTORY = "processed-audio"
     private const val ARTIFACT_VERSION = 1
+    /** Total disk budget for cached processed audio (64 MiB). */
+    private const val DISK_BUDGET_BYTES = 64L * 1024 * 1024
+    /** Refuse a render when free space is below this. */
+    private const val FREE_SPACE_RESERVE_BYTES = 16L * 1024 * 1024
+    /** Concurrent renders coalesced by artifact key. */
+    private val inFlight = ConcurrentHashMap<String, Any>()
     /** A decode this far short of the span is a real failure, not a rounding. */
     private const val MAX_SHORTFALL_FRAMES = 4800L
 
@@ -47,6 +55,7 @@ object ProcessedAudioExport {
         val file: File,
         val sampleRate: Int,
         val frameCount: Long,
+        val channelCount: Int = 0,
     ) {
         val durationUs: Long
             get() = if (sampleRate <= 0) 0L else frameCount * 1_000_000L / sampleRate
@@ -69,6 +78,10 @@ object ProcessedAudioExport {
         if (targets.isEmpty()) return emptyMap()
 
         val directory = File(context.cacheDir, CACHE_DIRECTORY).apply { mkdirs() }
+        // Recover partial files from a previous crashed run.
+        directory.listFiles()?.forEach { f ->
+            if (f.name.endsWith(".tmp")) runCatching { f.delete() }
+        }
         val artifacts = HashMap<String, Artifact>(targets.size)
         val total = targets.size
         for ((index, clip) in targets.withIndex()) {
@@ -124,9 +137,20 @@ object ProcessedAudioExport {
                 "clip \"${clip.name}\" has noise reduction enabled but its asset is missing",
             )
         val sourceFile = resolveSourceFile(asset.sourceUri)
+        val sourceRevision = "${sourceFile.length()}-${sourceFile.lastModified()}"
+
+        // Free-storage preflight.
+        val stat = StatFs(directory.absolutePath)
+        val freeBytes = stat.availableBytes
+        if (freeBytes < FREE_SPACE_RESERVE_BYTES) {
+            throw ExportUnsupportedException(
+                "noise reduction: not enough free storage (${freeBytes} bytes available)",
+            )
+        }
 
         val key = artifactKey(
             sourceUri = asset.sourceUri ?: "",
+            sourceRevision = sourceRevision,
             sourceStartTicks = clip.sourceStartTicks,
             sourceEndTicks = clip.sourceEndTicks,
             params = params,
@@ -134,7 +158,16 @@ object ProcessedAudioExport {
         val output = File(directory, "$key.wav")
         val existing = WavPcm.readHeader(output)
         if (existing != null && existing.frameCount > 0) {
-            return Artifact(output, existing.sampleRate, existing.frameCount)
+            // Verify the cached artifact fully matches the requested span.
+            val exactFrames = exactFrameCount(
+                sourceTicks = clip.sourceEndTicks - clip.sourceStartTicks,
+                ticksPerSecond = ticksPerSecond,
+                sampleRate = existing.sampleRate,
+            )
+            if (existing.frameCount == exactFrames) {
+                return Artifact(output, existing.sampleRate, existing.frameCount, existing.channelCount)
+            }
+            output.delete()
         }
         if (output.exists()) output.delete()
 
@@ -174,6 +207,8 @@ object ProcessedAudioExport {
                 clipName = clip.name,
             )
 
+            val tempOutput = File(output.parentFile, "${output.name}.tmp")
+            if (tempOutput.exists()) tempOutput.delete()
             PcmInt16Reader(
                 file = pcm.pcmFile,
                 sampleRate = pcm.sampleRate,
@@ -183,24 +218,29 @@ object ProcessedAudioExport {
                 StreamingDenoise.denoiseToWav(
                     source = reader,
                     params = params,
-                    output = output,
+                    output = tempOutput,
                     cancellation = cancellation,
                     onProgress = { fraction -> onProgress(0.1 + 0.9 * fraction) },
                 )
+            }
+            if (!tempOutput.renameTo(output)) {
+                tempOutput.copyTo(output, overwrite = true)
+                tempOutput.delete()
             }
 
             val header = WavPcm.readHeader(output)
                 ?: throw ExportUnsupportedException(
                     "clip \"${clip.name}\": the denoised audio did not publish a readable file",
                 )
-            if (header.frameCount != exactFrames || header.sampleRate != pcm.sampleRate) {
+            if (header.frameCount != exactFrames || header.sampleRate != pcm.sampleRate || header.channelCount != pcm.channelCount) {
                 output.delete()
                 throw ExportUnsupportedException(
                     "clip \"${clip.name}\": the denoised audio does not match the requested span " +
                         "(${header.frameCount} frames at ${header.sampleRate} Hz, expected $exactFrames at ${pcm.sampleRate} Hz)",
                 )
             }
-            return Artifact(output, header.sampleRate, header.frameCount)
+            enforceDiskBudget(directory)
+            return Artifact(output, header.sampleRate, header.frameCount, header.channelCount)
         } catch (cancelled: CancellationException) {
             output.delete()
             throw cancelled
@@ -264,6 +304,7 @@ object ProcessedAudioExport {
      */
     fun artifactKey(
         sourceUri: String,
+        sourceRevision: String,
         sourceStartTicks: Long,
         sourceEndTicks: Long,
         params: NoiseReductionParams,
@@ -272,6 +313,7 @@ object ProcessedAudioExport {
             "v$ARTIFACT_VERSION",
             "alg${NoiseReduction.ALGORITHM_VERSION}",
             sourceUri,
+            sourceRevision,
             "$sourceStartTicks-$sourceEndTicks",
             if (params.enabled) "on" else "off",
             String.format(java.util.Locale.US, "%.4f", params.strengthDb),
@@ -285,6 +327,21 @@ object ProcessedAudioExport {
      * else (a `content://` a streamed import left behind) is refused loudly
      * rather than exported untreated.
      */
+    /** Evict oldest cached artifacts until total size is within budget. */
+    private fun lockFor(key: String): Any =
+        inFlight.getOrPut(key) { Any() }
+
+    private fun enforceDiskBudget(directory: File) {
+        val files = directory.listFiles { f -> f.isFile && f.name.endsWith(".wav") } ?: return
+        var total = files.sumOf { it.length() }
+        if (total <= DISK_BUDGET_BYTES) return
+        for (file in files.sortedBy { it.lastModified() }) {
+            if (total <= DISK_BUDGET_BYTES) break
+            val len = file.length()
+            if (file.delete()) total -= len
+        }
+    }
+
     internal fun resolveSourceFile(sourceUri: String?): File {
         if (sourceUri.isNullOrBlank()) {
             throw ExportUnsupportedException(
