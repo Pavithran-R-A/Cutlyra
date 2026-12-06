@@ -26,6 +26,16 @@ import {
 } from "@/media/playable-source";
 import { TICKS_PER_SECOND } from "@/wasm";
 import {
+	ProcessedAudioCache,
+	type ProcessedAudioIdentity,
+} from "@/audio/processed-audio-cache";
+import {
+	normalizeNoiseReductionParams,
+	type NoiseReductionParams,
+	type DenoiseCancellation,
+} from "@/audio/noise-reduction";
+import type { DenoisePcmSource } from "@/audio/streaming-noise-reduction";
+import {
 	computeRmsBuckets,
 	type SampleBucket,
 } from "@/media/waveform-summary";
@@ -137,15 +147,111 @@ export function timelineHasAudio({
 	);
 }
 
+function extractNoiseReductionParams(element: AudioCapableElement): NoiseReductionParams | null {
+	const raw = (element.params as { noiseReduction?: unknown } | undefined)
+		?.noiseReduction;
+	if (!raw || typeof raw !== "object") return null;
+	const nr = raw as { enabled?: unknown; strengthDb?: unknown };
+	if (nr.enabled !== true) return null;
+	const strength = typeof nr.strengthDb === "number" ? nr.strengthDb : 12;
+	return normalizeNoiseReductionParams({ enabled: true, strengthDb: strength });
+}
+
+function audioBufferToDenoiseSource(buffer: AudioBuffer): DenoisePcmSource {
+	const channelCount = buffer.numberOfChannels;
+	const frameCount = buffer.length;
+	const channels = Array.from(
+		{ length: channelCount },
+		(_, c) => buffer.getChannelData(c),
+	);
+	return {
+		channelCount,
+		frameCount,
+		async read({ channel, startFrame, frameCount: count }) {
+			const ch = Math.min(Math.max(0, channel), channelCount - 1);
+			const data = channels[ch];
+			const out = new Float32Array(count);
+			for (let i = 0; i < count; i++) {
+				const idx = startFrame + i;
+				out[i] =
+					idx >= 0 && idx < frameCount ? data[idx] : 0;
+			}
+			return out;
+		},
+	};
+}
+
+async function denoiseAudioBuffer({
+	buffer,
+	params,
+	cache,
+	sourceId,
+	contentRevision,
+	retimeFingerprint,
+}: {
+	buffer: AudioBuffer;
+	params: NoiseReductionParams;
+	cache: ProcessedAudioCache;
+	sourceId: string;
+	contentRevision: string;
+	retimeFingerprint: string;
+}): Promise<AudioBuffer> {
+	const identity: ProcessedAudioIdentity = {
+		sourceId,
+		contentRevision,
+		trimStartSample: 0,
+		trimEndSample: buffer.length,
+		sampleRate: buffer.sampleRate,
+		channelCount: buffer.numberOfChannels,
+		noiseReduction: params,
+		retimeFingerprint,
+		reverse: false,
+	};
+	const source = audioBufferToDenoiseSource(buffer);
+	const handle = await cache.ensureStreaming({
+		identity,
+		source,
+		cancellation: { aborted: false } as DenoiseCancellation,
+	});
+	const out = new AudioContext({ sampleRate: handle.sampleRate }).createBuffer(
+		handle.channelCount,
+		handle.frameCount,
+		handle.sampleRate,
+	);
+	const windowSize = 4096;
+	for (let start = 0; start < handle.frameCount; start += windowSize) {
+		const count = Math.min(windowSize, handle.frameCount - start);
+		const channels = await handle.read({
+			startFrame: start,
+			frameCount: count,
+		});
+		for (let c = 0; c < handle.channelCount; c++) {
+			out.getChannelData(c).set(channels[c], start);
+		}
+	}
+	return out;
+}
+
+let defaultProcessedAudioCache: ProcessedAudioCache | null = null;
+function getDefaultProcessedAudioCache(): ProcessedAudioCache {
+	if (!defaultProcessedAudioCache) {
+		defaultProcessedAudioCache = new ProcessedAudioCache();
+	}
+	return defaultProcessedAudioCache;
+}
+
 export async function collectAudioElements({
 	tracks,
 	mediaAssets,
 	audioContext,
+	processedAudioCache,
 }: {
 	tracks: SceneTracks;
 	mediaAssets: MediaAsset[];
 	audioContext: AudioContext;
+	processedAudioCache?: ProcessedAudioCache;
 }): Promise<CollectedAudioElement[]> {
+	const cache = processedAudioCache ?? getDefaultProcessedAudioCache();
 	const candidates = collectAudibleCandidates({ tracks, mediaAssets });
 	const mediaMap = new Map<string, MediaAsset>(
 		mediaAssets.map((media) => [media.id, media]),
@@ -159,11 +265,37 @@ export async function collectAudioElements({
 					element,
 					mediaMap,
 					audioContext,
-				}).then((audioBuffer) => {
+				}).then(async (audioBuffer) => {
 					if (!audioBuffer) return null;
+					const nrParams = extractNoiseReductionParams(element);
+					let finalBuffer = audioBuffer;
+					if (nrParams) {
+						try {
+							finalBuffer = await denoiseAudioBuffer({
+								buffer: audioBuffer,
+								params: nrParams,
+								cache,
+								sourceId: hasMediaId(element)
+								? element.mediaId
+								: element.id,
+							contentRevision: String(
+								hasMediaId(element)
+									? (mediaMap.get(element.mediaId)?.file
+											?.lastModified ?? element.id)
+									: element.id,
+							),
+								retimeFingerprint: element.retime
+									? `retime:${JSON.stringify(element.retime)}`
+									: "none",
+							});
+						} catch (error) {
+							console.warn("Failed to denoise preview audio:", error);
+							return null;
+						}
+					}
 					return {
 						timelineElement: element,
-						buffer: audioBuffer,
+						buffer: finalBuffer,
 						startTime: element.startTime / TICKS_PER_SECOND,
 						duration: element.duration / TICKS_PER_SECOND,
 						trimStart: element.trimStart / TICKS_PER_SECOND,
@@ -188,11 +320,30 @@ export async function collectAudioElements({
 				resolveAudioBufferForAsset({
 					asset: mediaAsset,
 					audioContext,
-				}).then((audioBuffer) => {
+				}).then(async (audioBuffer) => {
 					if (!audioBuffer) return null;
+					const nrParams = extractNoiseReductionParams(element);
+					let finalBuffer = audioBuffer;
+					if (nrParams) {
+						try {
+							finalBuffer = await denoiseAudioBuffer({
+								buffer: audioBuffer,
+								params: nrParams,
+								cache,
+								sourceId: mediaAsset.id,
+								contentRevision: String(mediaAsset.file?.lastModified ?? mediaAsset.id),
+								retimeFingerprint: element.retime
+									? `retime:${JSON.stringify(element.retime)}`
+									: "none",
+							});
+						} catch (error) {
+							console.warn("Failed to denoise preview audio:", error);
+							return null;
+						}
+					}
 					return {
 						timelineElement: element,
-						buffer: audioBuffer,
+						buffer: finalBuffer,
 						startTime: element.startTime / TICKS_PER_SECOND,
 						duration: element.duration / TICKS_PER_SECOND,
 						trimStart: element.trimStart / TICKS_PER_SECOND,
