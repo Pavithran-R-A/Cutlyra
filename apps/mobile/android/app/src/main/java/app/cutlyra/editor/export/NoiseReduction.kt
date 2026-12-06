@@ -81,7 +81,15 @@ fun interface DenoiseCancellation {
 object NoiseReduction {
 
 	private const val MIN_FRAME_SIZE = 64
+	private const val MAX_FRAME_SIZE = 16_384
 	private const val REPORT_STEPS = 200
+
+	/** Absolute ceiling on profile samples retained in pass 1 (16 MiB of
+	 * doubles), so the working set stays bounded for any frame/cap pair. */
+	const val PROFILE_SAMPLE_BUDGET = 2_097_152
+
+	/** Intermediate progress never reaches 1.0; only the final report does. */
+	private const val MAX_IN_PROGRESS = 0.999
 
 	/**
 	 * Bump when processed PCM for the same input/settings could change. Part of
@@ -120,9 +128,9 @@ object NoiseReduction {
 		frameSize: Int = 1024,
 		maxProfileFrames: Int = MAX_PROFILE_FRAMES,
 	): Long {
-		val frame = nextPowerOfTwo(max(MIN_FRAME_SIZE, frameSize))
+		val frame = resolveFrameSize(frameSize)
 		val bins = frame / 2 + 1
-		val capacity = resolveProfileCap(maxProfileFrames)
+		val capacity = resolveProfileCapacity(maxProfileFrames, bins)
 		return capacity.toLong() * bins * 8L +
 			capacity.toLong() * 8L +
 			frame.toLong() * 8L * 2 +
@@ -158,10 +166,13 @@ object NoiseReduction {
 			throw IllegalArgumentException("denoise: every channel must have the same non-zero length")
 		}
 
-		val frame = nextPowerOfTwo(max(MIN_FRAME_SIZE, frameSize))
+		require(!noisePercentile.isNaN() && !noisePercentile.isInfinite()) {
+			"denoise: noisePercentile must be a finite number"
+		}
+		val frame = resolveFrameSize(frameSize)
 		val hop = frame / 2
 		val bins = frame / 2 + 1
-		val capacity = resolveProfileCap(maxProfileFrames)
+		val capacity = resolveProfileCapacity(maxProfileFrames, bins)
 		val percentileFraction = max(0.01, min(1.0, noisePercentile))
 		// Pad both ends by one frame so every original sample is covered by the
 		// same number of overlapping windows as the interior.
@@ -193,6 +204,16 @@ object NoiseReduction {
 				throw CancellationException("noise reduction cancelled")
 			}
 		}
+		// Progress spans the whole job: each channel is an equal slice, pass 1
+		// covers [0, 0.5] and pass 2 [0.5, 1] within that slice. It never moves
+		// backwards and only the final report carries 1.0, so 100 % always means
+		// the whole operation finished (it used to restart at 0 for channel 2).
+		var lastFraction = 0.0
+		val emitProgress = { fraction: Double ->
+			val bounded = max(lastFraction, min(MAX_IN_PROGRESS, max(0.0, fraction)))
+			lastFraction = bounded
+			onProgress?.invoke(bounded)
+		}
 
 		// Reusable scratch shared by every frame and channel: this is what keeps
 		// the working set constant.
@@ -204,6 +225,9 @@ object NoiseReduction {
 		val output = Array(samples.size) { FloatArray(length) }
 
 		for (channel in samples.indices) {
+			val channelBase = channel.toDouble() / samples.size
+			val channelScale = 1.0 / samples.size
+			val local = { value: Double -> channelBase + channelScale * value }
 			val source = samples[channel]
 
 			// Pass 1: analyse and collect per-channel, per-bin magnitudes for the
@@ -213,7 +237,7 @@ object NoiseReduction {
 			for (frameIndex in 0 until frameCount) {
 				if (frameIndex % reportEvery == 0) {
 					checkCancelled()
-					onProgress?.invoke(0.5 * (analysisOrdinal.toDouble() / analysisCount))
+					emitProgress(local(0.5 * (analysisOrdinal.toDouble() / max(1, analysisCount))))
 				}
 				val firstSample = frameIndex * hop - offset
 				val isAnalysis = firstSample < length && firstSample + frame > 0
@@ -247,7 +271,7 @@ object NoiseReduction {
 				profiles[bin] = percentile(sortScratch, percentileFraction)
 			}
 			checkCancelled()
-			onProgress?.invoke(0.5)
+			emitProgress(local(0.5))
 
 			// Pass 2: subtract, apply the floor, inverse and overlap-add one hop
 			// at a time. With 50 % overlap only frames f-1 and f contribute to
@@ -257,7 +281,7 @@ object NoiseReduction {
 			for (frameIndex in 0 until frameCount) {
 				if (frameIndex % reportEvery == 0) {
 					checkCancelled()
-					onProgress?.invoke(0.5 + 0.5 * (frameIndex.toDouble() / frameCount))
+					emitProgress(local(0.5 + 0.5 * (frameIndex.toDouble() / frameCount)))
 				}
 				val start = frameIndex * hop
 				for (i in 0 until frame) {
@@ -303,9 +327,10 @@ object NoiseReduction {
 				}
 			}
 			checkCancelled()
-			onProgress?.invoke(1.0)
 		}
 
+		// The only report that may carry 1.0.
+		onProgress?.invoke(1.0)
 		return NoiseReductionResult(output, frameCount, profileFrames, stride)
 	}
 
@@ -327,7 +352,18 @@ object NoiseReduction {
 		return worst
 	}
 
-	private fun resolveProfileCap(requested: Int): Int = max(1, min(PROFILE_CAP, requested))
+	/**
+	 * Effective profile capacity: the requested cap, the hard cap and the
+	 * sample budget for this bin count, whichever is smallest.
+	 */
+	private fun resolveProfileCapacity(requested: Int, bins: Int): Int {
+		val capped = min(PROFILE_CAP, max(1, requested))
+		val budgeted = PROFILE_SAMPLE_BUDGET / bins
+		return max(1, min(capped, budgeted))
+	}
+
+	private fun resolveFrameSize(requested: Int): Int =
+		nextPowerOfTwo(min(MAX_FRAME_SIZE, max(MIN_FRAME_SIZE, requested)))
 
 	private fun nextPowerOfTwo(value: Int): Int {
 		var size = MIN_FRAME_SIZE

@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
 	DEFAULT_NOISE_REDUCTION,
+	NOISE_REDUCTION_MAX_FRAME_SIZE,
 	NOISE_REDUCTION_MAX_PROFILE_FRAMES,
+	NOISE_REDUCTION_PROFILE_SAMPLE_BUDGET,
 	clampNoiseReductionStrength,
 	denoisePcm,
+	denoisePcmAsync,
 	estimateDenoiseWorkingBytes,
 	normalizeNoiseReductionParams,
 } from "./noise-reduction";
@@ -240,7 +243,7 @@ describe("bounded memory", () => {
 		expect(Math.abs(sampledDb - fullDb)).toBeLessThan(1.5);
 	});
 
-	test("rejects a maxProfileFrames of zero by clamping to one", () => {
+	test("clamps a maxProfileFrames of zero to one", () => {
 		const input = whiteNoise({ length: 8192 });
 		const { profileFrames } = denoisePcm({
 			samples: [input],
@@ -286,5 +289,137 @@ describe("cancellation and progress", () => {
 		// `name` is what the UI switches on to offer "retry" rather than an error.
 		expect(error instanceof Error ? error.name : "").toBe("AbortError");
 		expect(rms(input)).toBeGreaterThan(0.01);
+	});
+
+	test("reports monotonic progress across stereo channels exactly once at 1", () => {
+		// Regression: each channel used to restart its own 0..1 report, so the
+		// bar jumped back to 0 % at the second channel and reached 100 % twice.
+		const left = whiteNoise({ length: 120_000, seed: 3 });
+		const right = whiteNoise({ length: 120_000, seed: 4 });
+		const fractions: number[] = [];
+		denoisePcm({
+			samples: [left, right],
+			params: { enabled: true, strengthDb: 12 },
+			onProgress: ({ fraction }) => fractions.push(fraction),
+		});
+		expect(fractions.length).toBeGreaterThan(10);
+		for (let i = 1; i < fractions.length; i++) {
+			expect(fractions[i]).toBeGreaterThanOrEqual(fractions[i - 1]);
+		}
+		// Only the final report may be 1, and it must be the last one.
+		expect(fractions.filter((fraction) => fraction === 1)).toHaveLength(1);
+		expect(fractions.at(-1)).toBe(1);
+		expect(fractions.at(-2)).toBeLessThan(1);
+		// The second channel starts where the first one ended, not at zero.
+		expect(fractions.some((fraction) => fraction >= 0.5 && fraction < 0.6)).toBe(
+			true,
+		);
+	});
+
+	test("cancels during reconstruction as well as analysis", () => {
+		const input = whiteNoise({ length: 200_000 });
+		for (const abortAbove of [0.1, 0.7]) {
+			const controller = new AbortController();
+			let error: unknown;
+			try {
+				denoisePcm({
+					samples: [input],
+					params: { enabled: true, strengthDb: 12 },
+					cancellation: controller.signal,
+					onProgress: ({ fraction }) => {
+						if (fraction > abortAbove) controller.abort();
+					},
+				});
+			} catch (thrown) {
+				error = thrown;
+			}
+			expect(error instanceof Error ? error.name : "").toBe("AbortError");
+		}
+	});
+});
+
+describe("option validation", () => {
+	test("rejects non-finite frame size, percentile and profile cap", () => {
+		const input = whiteNoise({ length: 4096 });
+		const params = { enabled: true, strengthDb: 12 };
+		// NaN used to reach the profile as NaN and poison every output sample.
+		expect(() =>
+			denoisePcm({ samples: [input], params, noisePercentile: Number.NaN }),
+		).toThrow(RangeError);
+		expect(() =>
+			denoisePcm({ samples: [input], params, frameSize: Number.POSITIVE_INFINITY }),
+		).toThrow(RangeError);
+		expect(() =>
+			denoisePcm({ samples: [input], params, maxProfileFrames: Number.NaN }),
+		).toThrow(RangeError);
+	});
+
+	test("clamps out-of-range finite frame sizes into the documented range", () => {
+		const input = whiteNoise({ length: 4096 });
+		const params = { enabled: true, strengthDb: 12 };
+		const tiny = denoisePcm({ samples: [input], params, frameSize: 1 });
+		expect(tiny.samples[0].length).toBe(input.length);
+		const huge = denoisePcm({
+			samples: [input],
+			params,
+			frameSize: 1_000_000,
+		});
+		expect(huge.samples[0].length).toBe(input.length);
+	});
+
+	test("keeps the working set under budget for the largest allowed frame", () => {
+		// Application-level budgeting depends on this: no frame/cap combination
+		// may allocate tens of megabytes of profile store.
+		const worst = estimateDenoiseWorkingBytes({
+			frameSize: NOISE_REDUCTION_MAX_FRAME_SIZE,
+			maxProfileFrames: 8192,
+		});
+		const profileBudget = NOISE_REDUCTION_PROFILE_SAMPLE_BUDGET * 8;
+		expect(worst).toBeLessThan(profileBudget + 2 * 1024 * 1024);
+		expect(estimateDenoiseWorkingBytes({})).toBeLessThan(worst);
+	});
+});
+
+describe("cooperative async processing", () => {
+	test("produces bit-identical samples to the synchronous pass", async () => {
+		const input = whiteNoise({ length: 90_000, amplitude: 0.1, seed: 9 });
+		const params = { enabled: true, strengthDb: 14 };
+		const sync = denoisePcm({ samples: [input], params });
+		const async = await denoisePcmAsync({ samples: [input], params });
+		expect(Array.from(async.samples[0])).toEqual(Array.from(sync.samples[0]));
+		expect(async.frames).toBe(sync.frames);
+		expect(async.profileFrames).toBe(sync.profileFrames);
+	});
+
+	test("yields between chunks so an abort can land mid-job", async () => {
+		const input = whiteNoise({ length: 2_000_000 });
+		const controller = new AbortController();
+		const fractions: number[] = [];
+		let timerFired = false;
+		// Abort from a timer, i.e. from outside the processing path, while the
+		// denoiser is suspended between chunks. If the driver never yielded, the
+		// timer could only fire after the whole job and this flag would stay
+		// false with progress already at 1.
+		const timer = setTimeout(() => {
+			timerFired = true;
+			controller.abort();
+		}, 0);
+		let error: unknown;
+		try {
+			await denoisePcmAsync({
+				samples: [input],
+				params: { enabled: true, strengthDb: 12 },
+				cancellation: controller.signal,
+				onProgress: ({ fraction }) => fractions.push(fraction),
+			});
+		} catch (thrown) {
+			error = thrown;
+		} finally {
+			clearTimeout(timer);
+		}
+		expect(error instanceof Error ? error.name : "").toBe("AbortError");
+		expect(timerFired).toBe(true);
+		expect(fractions.length).toBeGreaterThan(0);
+		expect(fractions.at(-1)).toBeLessThan(1);
 	});
 });
