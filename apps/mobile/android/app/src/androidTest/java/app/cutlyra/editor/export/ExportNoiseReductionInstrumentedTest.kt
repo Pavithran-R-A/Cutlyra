@@ -302,6 +302,74 @@ class ExportNoiseReductionInstrumentedTest {
         )
     }
 
+    /** Decode an exported MP4's AAC track and return its RMS energy. */
+    private fun decodedAacRms(file: File): Double {
+        val extractor = MediaExtractor()
+        extractor.setDataSource(file.absolutePath)
+        var track = -1
+        for (i in 0 until extractor.trackCount) {
+            val mime = extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME)
+            if (mime?.startsWith("audio/") == true) { track = i; break }
+        }
+        if (track < 0) return 0.0
+        extractor.selectTrack(track)
+        val format = extractor.getTrackFormat(track)
+        val mime = format.getString(MediaFormat.KEY_MIME)!!
+        val codec = MediaCodec.createDecoderByType(mime)
+        codec.configure(format, null, null, 0)
+        codec.start()
+        val info = MediaCodec.BufferInfo()
+        var sawEos = false
+        var sumSq = 0.0
+        var samples = 0L
+        val timeoutUs = 10_000L
+        try {
+            while (true) {
+                if (!sawEos) {
+                    val inIdx = codec.dequeueInputBuffer(timeoutUs)
+                    if (inIdx >= 0) {
+                        val buf = codec.getInputBuffer(inIdx)!!
+                        val size = extractor.readSampleData(buf, 0)
+                        if (size < 0) {
+                            codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            sawEos = true
+                        } else {
+                            codec.queueInputBuffer(inIdx, 0, size, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+                val outIdx = codec.dequeueOutputBuffer(info, timeoutUs)
+                if (outIdx >= 0) {
+                    val buf = codec.getOutputBuffer(outIdx)!!
+                    val pcm = ByteArray(info.size)
+                    buf.position(info.offset)
+                    buf.get(pcm)
+                    val bb = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+                    val bytesPerSample = 2
+                    val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                    val frames = info.size / (bytesPerSample * channels)
+                    for (f in 0 until frames) {
+                        for (ch in 0 until channels) {
+                            val v = bb.getShort((f * channels + ch) * 2) / 32768.0
+                            sumSq += v * v
+                            samples++
+                        }
+                    }
+                    codec.releaseOutputBuffer(outIdx, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                } else if (outIdx == MediaCodec.INFO_TRY_AGAIN_LATER) {
+                    if (sawEos) break
+                }
+            }
+        } finally {
+            runCatching { codec.stop() }
+            runCatching { codec.release() }
+            runCatching { extractor.release() }
+        }
+        return if (samples == 0L) 0.0 else kotlin.math.sqrt(sumSq / samples)
+    }
+
     /** RMS of one channel of a PCM16 WAV. */
     private fun rmsOf(file: File, channel: Int = 0): Double {
         val header = requireNotNull(WavPcm.readHeader(file)) { "not a wav: ${file.name}" }
@@ -471,5 +539,49 @@ class ExportNoiseReductionInstrumentedTest {
         )
         assertNotEquals("artifact should not be empty", 0L, artifact.frameCount)
         assertEquals(0, PcmInt16Reader.toShort(0f).toInt())
+    }
+
+    @Test
+    fun decodedAacReflectsDenoising() {
+        // Enabled export must produce measurably less energy than a
+        // zero-strength (bypass) export of the same fixture, and the decoded
+        // AAC must carry audio.
+        val wav = synthesizeNoisyWav()
+        val edlEnabled = buildEdl(wav, strengthDb = 12.0)
+        val edlBypass = buildEdl(wav, strengthDb = 0.0)
+        val outEnabled = tmp("aac_enabled", "mp4")
+        val outBypass = tmp("aac_bypass", "mp4")
+        fun runExport(edl: Edl, output: File) {
+            val latch = CountDownLatch(1)
+            var error: String? = null
+            var succeeded = false
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                Media3Exporter.start(
+                    context = context,
+                    edl = edl,
+                    outputFile = output,
+                    onEvent = { event ->
+                        when (event) {
+                            is Media3Exporter.Event.Done -> { succeeded = true; latch.countDown() }
+                            is Media3Exporter.Event.Error -> { error = event.message; latch.countDown() }
+                            is Media3Exporter.Event.Progress -> Unit
+                        }
+                    },
+                )
+            }
+            assertTrue("export did not finish", latch.await(180, TimeUnit.SECONDS))
+            assertTrue("export failed: $error", succeeded)
+        }
+        runExport(edlEnabled, outEnabled)
+        runExport(edlBypass, outBypass)
+        assertTrue("enabled output missing", outEnabled.exists())
+        assertTrue("bypass output missing", outBypass.exists())
+        val rmsEnabled = decodedAacRms(outEnabled)
+        val rmsBypass = decodedAacRms(outBypass)
+        assertTrue("decoded AAC has no energy (enabled)", rmsEnabled > 0.0)
+        assertTrue(
+            "enabled export is not quieter than bypass (enabled=$rmsEnabled bypass=$rmsBypass)",
+            rmsEnabled < rmsBypass,
+        )
     }
 }
