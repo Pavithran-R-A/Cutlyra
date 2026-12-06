@@ -125,7 +125,8 @@ describe("processed audio identity", () => {
 
 	test("keys are filename-safe", () => {
 		const key = createProcessedAudioKey({ identity: identity() });
-		expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{8}$/);
+		// Two 64-bit halves: source namespace, then the identity digest.
+		expect(key).toMatch(/^[0-9a-f]{16}-[0-9a-f]{16}$/);
 	});
 });
 
@@ -316,7 +317,7 @@ describe("processed audio cache", () => {
 		const bytes = await storage.read({ key });
 		expect(bytes).not.toBeNull();
 		if (!bytes) throw new Error("expected the rendered entry to exist");
-		bytes[40] = bytes[40] ^ 0xff;
+		bytes[bytes.length - 8] = bytes[bytes.length - 8] ^ 0xff;
 		await storage.write({ key, bytes });
 
 		const recovered = new ProcessedAudioCache({ storage });
@@ -381,9 +382,10 @@ describe("processed audio cache", () => {
 		const memory = createMemoryProcessedAudioStorage();
 		const storage: ProcessedAudioStorage = {
 			read: memory.read,
-			write: async ({ key, bytes }) => {
+			write: memory.write,
+			openWrite: async ({ key }) => {
 				writes.push(key);
-				await memory.write({ key, bytes });
+				return await memory.openWrite({ key });
 			},
 			remove: memory.remove,
 			list: memory.list,
@@ -393,6 +395,6 @@ describe("processed audio cache", () => {
 		const cache = new ProcessedAudioCache({ storage });
 		await cache.ensure({ identity: identity(), samples: source() });
 		expect(writes).toHaveLength(1);
-		expect(writes[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{8}$/);
+		expect(writes[0]).toMatch(/^[0-9a-f]{16}-[0-9a-f]{16}$/);
 	});
 });
