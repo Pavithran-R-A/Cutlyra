@@ -51,6 +51,11 @@ import {
 	type DenoiseProgress,
 	type NoiseReductionParams,
 } from "./noise-reduction";
+import {
+	denoisePcmStreaming,
+	type DenoisePcmSink,
+	type DenoisePcmSource,
+} from "./streaming-noise-reduction";
 
 const MAGIC = "CTPA2";
 /** magic(5) + channels(4) + rate(4) + frames(4) + createdAt(8) + idLength(4) */
@@ -62,6 +67,18 @@ const BYTES_PER_SAMPLE = 4;
  * an incremental write, so it also bounds a corrupt-file blast radius. */
 export const PROCESSED_AUDIO_BLOCK_BYTES = 64 * 1024;
 const DEFAULT_RESERVE_BYTES = 32 * 1024 * 1024;
+/**
+ * Hard ceiling on frames in one entry (~12.4 h at 48 kHz). A frame count past
+ * this cannot be addressed by the 32-bit header or by a JS typed array, so it
+ * is refused instead of silently wrapping.
+ */
+export const PROCESSED_AUDIO_MAX_FRAMES = 0x7fff_ffff;
+/** Hard ceiling for one streaming read block (4 194 304 frames). */
+export const PROCESSED_AUDIO_MAX_BLOCK_FRAMES = 1 << 22;
+/** Ceiling on channels an entry may declare. */
+export const PROCESSED_AUDIO_MAX_CHANNELS = 32;
+/** Suffix of the bounded per-channel spill files used by streaming publication. */
+const STREAM_SPILL_SUFFIX = ".spill";
 
 /** Everything that can change the processed samples. */
 export interface ProcessedAudioIdentity {
@@ -399,6 +416,8 @@ interface EntryMeta {
 
 interface CacheEntry extends EntryMeta {
 	key: string;
+	/** Canonical identity string as stored in the file; compared on every hit. */
+	identityText: string;
 	/** Retained decoded PCM, when the entry fits the residency budget. */
 	pcm: Float32Array[] | null;
 	lastUsed: number;
@@ -418,11 +437,30 @@ export interface ProcessedAudioHandle {
 	/** Why the entry is not persisted, when it is not. */
 	degradedReason: "low-storage" | "exceeds-budget" | null;
 	/**
+	 * Release unpersisted (degraded) PCM this handle holds. A no-op for a
+	 * persisted entry other than dropping its resident copy; the disk copy
+	 * always stays. Safe to call more than once.
+	 */
+	release(): void;
+	/**
 	 * Decode a window of the processed audio. Interleaved on disk, returned
 	 * channel-major. Windows are clamped to the clip and always full-length
 	 * per channel, so a streaming reader can call this in fixed-size steps.
 	 */
 	read(options?: { startFrame?: number; frameCount?: number }): Promise<Float32Array[]>;
+}
+
+/**
+ * Streaming render request: the caller hands over a bounded random-access
+ * source instead of whole-clip PCM. Nothing here ever materialises the clip.
+ */
+export interface EnsureProcessedAudioStreamOptions {
+	identity: ProcessedAudioIdentity;
+	source: DenoisePcmSource;
+	/** Frames per source read (clamped to a finite range). */
+	blockFrames?: number;
+	cancellation?: DenoiseCancellation;
+	onProgress?: (progress: DenoiseProgress) => void;
 }
 
 export interface EnsureProcessedAudioOptions {
@@ -646,6 +684,14 @@ export class ProcessedAudioCache {
 	private readonly entries = new Map<string, CacheEntry>();
 	private readonly inFlight = new Map<string, InFlightRender>();
 	private memoryResidentBytes = 0;
+	/**
+	 * Aggregate accounting for DEGRADED handles: PCM that could not be
+	 * persisted and is therefore held in RAM by its caller. Each handle is
+	 * counted here until it is released, so several low-storage clips cannot
+	 * each take `memoryBudget` and add up to an unbounded resident set.
+	 */
+	private readonly degraded = new Map<string, number>();
+	private degradedBytes = 0;
 	private useCounter = 0;
 
 	constructor(options: ProcessedAudioCacheOptions = {}) {
@@ -666,6 +712,8 @@ export class ProcessedAudioCache {
 		bytes: number;
 		residentBytes: number;
 		inFlight: number;
+		degradedBytes: number;
+		degradedHandles: number;
 	} {
 		let bytes = 0;
 		for (const entry of this.entries.values()) bytes += entry.bytes;
@@ -674,6 +722,8 @@ export class ProcessedAudioCache {
 			bytes,
 			residentBytes: this.memoryResidentBytes,
 			inFlight: this.inFlight.size,
+			degradedBytes: this.degradedBytes,
+			degradedHandles: this.degraded.size,
 		};
 	}
 
@@ -688,8 +738,16 @@ export class ProcessedAudioCache {
 		identity: ProcessedAudioIdentity;
 	}): Promise<ProcessedAudioHandle | null> {
 		const key = createProcessedAudioKey({ identity });
+		const identityText = describeProcessedAudioIdentity({ identity });
 		const existing = this.entries.get(key);
 		if (existing) {
+			// An INDEXED hit is verified too. The file's stored identity is kept
+			// on the entry, so a key that already resolved once can never serve a
+			// different identity that happens to hash to the same key.
+			if (existing.identityText !== identityText) {
+				await this.drop({ key });
+				return null;
+			}
 			existing.lastUsed = ++this.useCounter;
 			return this.handleFor({ entry: existing });
 		}
@@ -708,6 +766,7 @@ export class ProcessedAudioCache {
 		}
 		const entry: CacheEntry = {
 			key,
+			identityText: header.identity,
 			...header.meta,
 			pcm: null,
 			lastUsed: ++this.useCounter,
@@ -881,6 +940,24 @@ export class ProcessedAudioCache {
 			});
 		}
 
+		// Admission: an entry may only be added if the bytes it needs can be
+		// made room for. An entry pinned by an ACTIVE READER cannot be
+		// evicted, so a cache full of clips someone is playing refuses the
+		// write (or degrades to RAM) instead of quietly overrunning its own
+		// budget by writing past the limit.
+		const admission = this.admissionFor({ key, requiredBytes, identity });
+		if (!admission.ok) {
+			return this.degrade({
+				key,
+				identity,
+				frameCount,
+				rendered,
+				requiredBytes,
+				reason: "exceeds-budget",
+				message: admission.message,
+			});
+		}
+
 		await this.publishBlocks({
 			key,
 			identityText,
@@ -899,6 +976,7 @@ export class ProcessedAudioCache {
 
 		const entry: CacheEntry = {
 			key,
+			identityText,
 			channelCount,
 			sampleRate: identity.sampleRate,
 			frameCount,
@@ -944,9 +1022,28 @@ export class ProcessedAudioCache {
 				message,
 			});
 		}
-		// Deliberately NOT added to memoryResidentBytes or the entry index: this
-		// copy was never published, so only this caller holds it, and the check
-		// above guarantees it is at most one memory budget.
+		// DEGRADED HANDLES ARE ACCOUNTED IN AGGREGATE. Each one is bounded by
+		// the whole memory budget on its own, so without this a handful of
+		// low-storage clips would each pass that check and together hold many
+		// times the budget. They are registered here and only released when the
+		// caller says so (`handle.release()`), at which point the RAM copy is
+		// genuinely dropped.
+		if (this.degradedBytes + requiredBytes > this.memoryBudget) {
+			throw new ProcessedAudioStorageError({
+				code: reason === "low-storage" ? "insufficient-storage" : "exceeds-budget",
+				message: `${message} (and ${this.degradedBytes} bytes of unpersisted processed audio are already held in memory, against a ${this.memoryBudget}-byte budget)`,
+			});
+		}
+		const handleId = `${key}:${++this.useCounter}`;
+		this.degraded.set(handleId, requiredBytes);
+		this.degradedBytes += requiredBytes;
+		let released = false;
+		// `held` is nulled by `release()`; the alias keeps the closure typed while
+		// still allowing the drop.
+		let held: Float32Array[] | null = rendered;
+		const dropHeld = () => {
+			held = null;
+		};
 		return {
 			key,
 			sampleRate: identity.sampleRate,
@@ -955,8 +1052,22 @@ export class ProcessedAudioCache {
 			persisted: false,
 			resident: true,
 			degradedReason: reason,
-			read: async (readOptions) =>
-				slicePcm({ channels: rendered, ...readOptions }),
+			release: () => {
+				if (released) return;
+				released = true;
+				dropHeld();
+				this.degraded.delete(handleId);
+				this.degradedBytes -= requiredBytes;
+			},
+			read: async (readOptions) => {
+				if (held === null) {
+					throw new ProcessedAudioStorageError({
+						code: "write-failed",
+						message: "processed audio: this handle was released, so its unpersisted PCM is gone; request it again",
+					});
+				}
+				return slicePcm({ channels: held, ...readOptions });
+			},
 		};
 	}
 
@@ -1116,6 +1227,14 @@ export class ProcessedAudioCache {
 		let adopted = 0;
 		let discarded = 0;
 		for (const key of await this.storage.list()) {
+			// Streaming publication spills each channel to its own file before
+			// interleaving. A spill is never a completed entry, so it is always
+			// discarded — including one left behind by process death.
+			if (key.includes(STREAM_SPILL_SUFFIX)) {
+				await this.storage.remove({ key });
+				discarded += 1;
+				continue;
+			}
 			try {
 				const header = await this.readHeader({ key });
 				if (!header) {
@@ -1126,6 +1245,7 @@ export class ProcessedAudioCache {
 				if (!this.entries.has(key)) {
 					this.entries.set(key, {
 						key,
+						identityText: header.identity,
 						...header.meta,
 						pcm: null,
 						lastUsed: ++this.useCounter,
@@ -1159,6 +1279,7 @@ export class ProcessedAudioCache {
 			persisted: true,
 			resident: entry.pcm !== null,
 			degradedReason: null,
+			release: () => this.release({ key: entry.key }),
 			read: async (readOptions) => await this.readWindow({ entry, ...readOptions }),
 		};
 	}
@@ -1392,6 +1513,448 @@ export class ProcessedAudioCache {
 			this.release({ key: entry.key });
 		}
 	}
+
+	/**
+	 * Whether an entry of `requiredBytes` may be added without breaking the
+	 * disk budget. Entries pinned by an active reader cannot be evicted, so the
+	 * answer depends on how much of the current footprint is evictable.
+	 */
+	private admissionFor({
+		key,
+		requiredBytes,
+		identity,
+	}: {
+		key: string;
+		requiredBytes: number;
+		identity: Pick<ProcessedAudioIdentity, "sourceId">;
+	}): { ok: boolean; message: string } {
+		if (requiredBytes > this.byteBudget) {
+			// Handled (and refused) by the size check the caller already ran.
+			return { ok: true, message: "" };
+		}
+		let bytes = 0;
+		let freeable = 0;
+		let pinned = 0;
+		for (const entry of this.entries.values()) {
+			bytes += entry.bytes;
+			if (entry.key === key) continue;
+			if (entry.readers === 0) freeable += entry.bytes;
+			else pinned += entry.bytes;
+		}
+		if (bytes + requiredBytes - freeable <= this.byteBudget) {
+			return { ok: true, message: "" };
+		}
+		return {
+			ok: false,
+			message:
+				`cannot cache the processed audio for ${identity.sourceId}: it needs ${requiredBytes} bytes and the cache holds ${bytes} of ${this.byteBudget}, ` +
+				`with only ${freeable} evictable (${pinned} bytes are pinned by active readers); finish or release the clips being read, or raise the cache budget`,
+		};
+	}
+
+	/**
+	 * Render, denoise and publish a clip WITHOUT holding its PCM.
+	 *
+	 * This is the long-clip path: `ensure` requires the caller to hand over a
+	 * whole decoded `Float32Array[]`, which for thirty minutes of 48 kHz stereo
+	 * is ~659 MiB per copy — larger than the disk budget, let alone the resident
+	 * one. Here the source is read in bounded blocks, pass 1 keeps only the
+	 * profile, and pass 2 hands completed hops to a sink that writes them
+	 * straight to storage.
+	 *
+	 * The sink is fired CHANNEL-MAJOR (channel 0's whole timeline, then channel
+	 * 1's) while the stored payload is interleaved. Rather than buffer a channel
+	 * in RAM to reconcile the two — which is the allocation this path exists to
+	 * avoid — each channel is spilled to its own bounded file and the
+	 * interleaved payload is assembled one 64 KiB block at a time by reading
+	 * matching windows back from the spills. Resident cost is O(block), not
+	 * O(clip), and the spill files are deleted as soon as the entry publishes.
+	 *
+	 * There is deliberately no degraded fallback here: a clip too large for the
+	 * cache is refused with an actionable error rather than parked in RAM.
+	 */
+	async ensureStreaming(
+		options: EnsureProcessedAudioStreamOptions,
+	): Promise<ProcessedAudioHandle> {
+		assertStreamBounds({
+			identity: options.identity,
+			source: options.source,
+			blockFrames: options.blockFrames,
+		});
+		const key = createProcessedAudioKey({ identity: options.identity });
+		const cached = await this.get({ identity: options.identity });
+		if (cached) return cached;
+
+		const pending = this.inFlight.get(key);
+		if (pending) {
+			pending.waiters += 1;
+			return await this.awaitRender({
+				pending,
+				cancellation: options.cancellation,
+			});
+		}
+
+		const token: RenderToken = {
+			controller: new AbortController(),
+			invalidated: false,
+		};
+		const promise = this.streamRender({ options, key, token });
+		const render: InFlightRender = { key, promise, waiters: 1, token };
+		promise
+			.catch(() => undefined)
+			.finally(() => {
+				if (this.inFlight.get(key) === render) this.inFlight.delete(key);
+			});
+		this.inFlight.set(key, render);
+		return await this.awaitRender({
+			pending: render,
+			cancellation: options.cancellation,
+		});
+	}
+
+	private async streamRender({
+		options,
+		key,
+		token,
+	}: {
+		options: EnsureProcessedAudioStreamOptions;
+		key: string;
+		token: RenderToken;
+	}): Promise<ProcessedAudioHandle> {
+		const { identity, source } = options;
+		const channelCount = identity.channelCount;
+		const frameCount = source.frameCount;
+		const identityText = describeProcessedAudioIdentity({ identity });
+		const requiredBytes = totalBytesFor({
+			identityLength: new TextEncoder().encode(identityText).length,
+			channelCount,
+			frameCount,
+		});
+		if (requiredBytes > this.byteBudget) {
+			throw new ProcessedAudioStorageError({
+				code: "exceeds-budget",
+				message:
+					`processed audio for ${identity.sourceId} needs ${requiredBytes} bytes ` +
+					`(${frameCount} frames x ${channelCount} channels), more than the ${this.byteBudget}-byte cache budget; ` +
+					`a streaming render holds no PCM in memory, so this clip needs a larger disk budget or a shorter trim`,
+			});
+		}
+		const available = await this.storage.availableBytes();
+		if (available !== null && available < requiredBytes + this.reserveBytes) {
+			throw new ProcessedAudioStorageError({
+				code: "insufficient-storage",
+				message:
+					`not enough free storage to cache the processed audio for ${identity.sourceId}: ` +
+					`needs ${requiredBytes + this.reserveBytes} bytes including reserve, ${available} available`,
+			});
+		}
+		const admission = this.admissionFor({ key, requiredBytes, identity });
+		if (!admission.ok) {
+			throw new ProcessedAudioStorageError({
+				code: "exceeds-budget",
+				message: admission.message,
+			});
+		}
+
+		const createdAt = Date.now();
+		await this.publishStreamed({
+			key,
+			identityText,
+			channelCount,
+			frameCount,
+			sampleRate: identity.sampleRate,
+			params: identity.noiseReduction,
+			createdAt,
+			source,
+			blockFrames: options.blockFrames,
+			onProgress: options.onProgress,
+			token,
+		});
+		this.assertNotObsolete({ token });
+
+		// Verify what actually landed: header, identity and shape. A streaming
+		// render is published incrementally, so this is the one place that
+		// proves the finished file is the entry it is about to be indexed as.
+		const verified = await this.readHeader({ key, identity: identityText });
+		if (
+			!verified ||
+			verified.meta.frameCount !== frameCount ||
+			verified.meta.channelCount !== channelCount ||
+			verified.meta.sampleRate !== identity.sampleRate
+		) {
+			await this.drop({ key });
+			throw new ProcessedAudioRenderError(
+				"processed audio: the published streaming file did not verify against its header",
+			);
+		}
+
+		const entry: CacheEntry = {
+			key,
+			identityText,
+			channelCount,
+			sampleRate: identity.sampleRate,
+			frameCount,
+			createdAt,
+			bytes: requiredBytes,
+			payloadStart: headerBytesFor({
+				identityLength: new TextEncoder().encode(identityText).length,
+			}),
+			// Never resident: the whole point of this path is that the clip was
+			// never in memory. Ranged reads stream it back in blocks instead.
+			pcm: null,
+			lastUsed: ++this.useCounter,
+			readers: 0,
+		};
+		this.entries.set(key, entry);
+		await this.enforceBudgets({ keepKey: key });
+		return this.handleFor({ entry });
+	}
+
+	private async publishStreamed({
+		key,
+		identityText,
+		channelCount,
+		frameCount,
+		sampleRate,
+		params,
+		createdAt,
+		source,
+		blockFrames,
+		onProgress,
+		token,
+	}: {
+		key: string;
+		identityText: string;
+		channelCount: number;
+		frameCount: number;
+		sampleRate: number;
+		params: NoiseReductionParams;
+		createdAt: number;
+		source: DenoisePcmSource;
+		blockFrames?: number;
+		onProgress?: (progress: DenoiseProgress) => void;
+		token: RenderToken;
+	}): Promise<void> {
+		const spillKeys = Array.from(
+			{ length: channelCount },
+			(_, channel) => `${key}${STREAM_SPILL_SUFFIX}${channel}`,
+		);
+		const writers: ProcessedAudioWriter[] = [];
+		let published = false;
+		try {
+			for (const spillKey of spillKeys) {
+				writers.push(await this.storage.openWrite({ key: spillKey }));
+			}
+			const written = new Array<number>(channelCount).fill(0);
+			const sink: DenoisePcmSink = {
+				write: async ({ channel, startFrame, samples }) => {
+					this.assertNotObsolete({ token });
+					if (channel < 0 || channel >= channelCount) {
+						throw new ProcessedAudioRenderError(
+							`processed audio: renderer wrote channel ${channel}, outside 0..${channelCount - 1}`,
+						);
+					}
+					if (startFrame !== written[channel]) {
+						throw new ProcessedAudioRenderError(
+							`processed audio: channel ${channel} arrived out of order (expected frame ${written[channel]}, got ${startFrame})`,
+						);
+					}
+					if (!(samples instanceof Float32Array)) {
+						throw new ProcessedAudioRenderError(
+							"processed audio: renderer wrote a non-Float32Array window",
+						);
+					}
+					if (written[channel] + samples.length > frameCount) {
+						throw new ProcessedAudioRenderError(
+							`processed audio: channel ${channel} wrote past the declared ${frameCount} frames`,
+						);
+					}
+					written[channel] += samples.length;
+					if (samples.length === 0) return;
+					await writers[channel].write({ bytes: float32Bytes({ samples }) });
+				},
+			};
+
+			await denoisePcmStreaming({
+				source,
+				sink,
+				params,
+				blockFrames,
+				// The token's signal is what makes `invalidate` abort a streaming
+				// render mid-flight; cancelling waiters are handled by awaitRender.
+				cancellation: token.controller.signal,
+				onProgress,
+			});
+			this.assertNotObsolete({ token });
+
+			for (let channel = 0; channel < channelCount; channel++) {
+				if (written[channel] !== frameCount) {
+					throw new ProcessedAudioRenderError(
+						`processed audio: channel ${channel} produced ${written[channel]} frames, expected ${frameCount}`,
+					);
+				}
+				// Publish each spill atomically before it is read back.
+				await writers[channel].close();
+			}
+
+			const framesPerBlock = Math.max(
+				1,
+				Math.floor(PROCESSED_AUDIO_BLOCK_BYTES / (channelCount * BYTES_PER_SAMPLE)),
+			);
+			const blockBytes = framesPerBlock * channelCount * BYTES_PER_SAMPLE;
+			const block = new Uint8Array(blockBytes + BLOCK_CHECKSUM_BYTES);
+			const blockView = new DataView(block.buffer);
+			const channelBuffers = Array.from(
+				{ length: channelCount },
+				() => new Float32Array(framesPerBlock),
+			);
+
+			const final = await this.storage.openWrite({ key });
+			try {
+				await final.write({
+					bytes: encodeHeader({
+						identity: identityText,
+						channelCount,
+						sampleRate,
+						frameCount,
+						createdAt,
+					}),
+				});
+				for (let start = 0; start < frameCount; start += framesPerBlock) {
+					this.assertNotObsolete({ token });
+					const frames = Math.min(framesPerBlock, frameCount - start);
+					for (let channel = 0; channel < channelCount; channel++) {
+						const bytes = await this.storage.read({
+							key: spillKeys[channel],
+							offset: start * BYTES_PER_SAMPLE,
+							length: frames * BYTES_PER_SAMPLE,
+						});
+						if (!bytes || bytes.length !== frames * BYTES_PER_SAMPLE) {
+							throw new ProcessedAudioRenderError(
+								`processed audio: channel ${channel} spill is short at frame ${start}`,
+							);
+						}
+						const data = new DataView(
+							bytes.buffer,
+							bytes.byteOffset,
+							bytes.byteLength,
+						);
+						const buffered = channelBuffers[channel];
+						for (let i = 0; i < frames; i++) {
+							buffered[i] = data.getFloat32(i * BYTES_PER_SAMPLE, true);
+						}
+					}
+					// Channel-major spills -> interleaved payload, one bounded
+					// block at a time.
+					let offset = 0;
+					for (let frame = 0; frame < frames; frame++) {
+						for (let channel = 0; channel < channelCount; channel++) {
+							blockView.setFloat32(
+								offset,
+								channelBuffers[channel][frame],
+								true,
+							);
+							offset += BYTES_PER_SAMPLE;
+						}
+					}
+					blockView.setUint32(
+						offset,
+						checksum({ bytes: block, start: 0, end: offset }),
+						true,
+					);
+					await final.write({
+						bytes: block.subarray(0, offset + BLOCK_CHECKSUM_BYTES),
+					});
+				}
+				this.assertNotObsolete({ token });
+				await final.close();
+				published = true;
+			} catch (error) {
+				await final.abort();
+				await this.storage.remove({ key });
+				throw error;
+			}
+		} finally {
+			// Spills are transient: present only while a render is in flight, and
+			// never indexed, so they can never be served as a clip.
+			for (let channel = 0; channel < writers.length; channel++) {
+				try {
+					if (!published) await writers[channel].abort();
+				} catch {
+					// Aborting an already-settled writer is not an error here.
+				}
+				await this.storage.remove({ key: spillKeys[channel] });
+			}
+		}
+	}
+}
+
+/**
+ * Strict structural bounds for a streaming render. Every one of these is a
+ * finite upper bound: an infinite or NaN block size would otherwise reach an
+ * allocation, and an absurd frame count would wrap the 32-bit on-disk header.
+ */
+function assertStreamBounds({
+	identity,
+	source,
+	blockFrames,
+}: {
+	identity: ProcessedAudioIdentity;
+	source: DenoisePcmSource;
+	blockFrames?: number;
+}): void {
+	const channelCount = identity.channelCount;
+	if (
+		!Number.isInteger(channelCount) ||
+		channelCount < 1 ||
+		channelCount > PROCESSED_AUDIO_MAX_CHANNELS
+	) {
+		throw new RangeError(
+			`processed audio: identity must declare 1..${PROCESSED_AUDIO_MAX_CHANNELS} channels, received ${channelCount}`,
+		);
+	}
+	if (source.channelCount !== channelCount) {
+		throw new ProcessedAudioRenderError(
+			`processed audio: identity declares ${channelCount} channels but the source has ${source.channelCount}`,
+		);
+	}
+	const frameCount = source.frameCount;
+	if (
+		!Number.isInteger(frameCount) ||
+		frameCount < 1 ||
+		frameCount > PROCESSED_AUDIO_MAX_FRAMES
+	) {
+		throw new RangeError(
+			`processed audio: source frame count must be an integer in 1..${PROCESSED_AUDIO_MAX_FRAMES}, received ${frameCount}`,
+		);
+	}
+	if (!Number.isInteger(identity.sampleRate) || identity.sampleRate < 1) {
+		throw new RangeError(
+			`processed audio: sample rate must be a positive integer, received ${identity.sampleRate}`,
+		);
+	}
+	if (blockFrames !== undefined) {
+		if (!Number.isFinite(blockFrames) || !Number.isInteger(blockFrames)) {
+			throw new RangeError(
+				`processed audio: blockFrames must be a finite integer, received ${blockFrames}`,
+			);
+		}
+		if (blockFrames < 1 || blockFrames > PROCESSED_AUDIO_MAX_BLOCK_FRAMES) {
+			throw new RangeError(
+				`processed audio: blockFrames must be in 1..${PROCESSED_AUDIO_MAX_BLOCK_FRAMES}, received ${blockFrames}`,
+			);
+		}
+	}
+}
+
+/** Little-endian float32 bytes for a window, copied out of the caller's view. */
+function float32Bytes({ samples }: { samples: Float32Array }): Uint8Array {
+	const bytes = new Uint8Array(samples.length * BYTES_PER_SAMPLE);
+	const view = new DataView(bytes.buffer);
+	for (let i = 0; i < samples.length; i++) {
+		view.setFloat32(i * BYTES_PER_SAMPLE, samples[i], true);
+	}
+	return bytes;
 }
 
 function abortError(): Error {

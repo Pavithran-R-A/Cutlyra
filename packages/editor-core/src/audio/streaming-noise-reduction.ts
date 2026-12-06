@@ -130,10 +130,10 @@ export async function denoisePcmStreaming(
 		options.onProgress?.({ fraction: bounded, pass });
 	};
 
-	const blockFrames = Math.max(
+	const blockFrames = resolveBlockFrames({
+		requested: options.blockFrames,
 		frameSize,
-		Math.floor(options.blockFrames ?? frameSize * 4),
-	);
+	});
 	const reader = new BlockPcmReader({ source, blockFrames, frameSize });
 
 	// Bypass: the in-memory denoiser returns exact copies when the pass is off
@@ -291,6 +291,30 @@ export async function denoisePcmStreaming(
 		profileStride: stride,
 		peakResidentFrames: reader.peakResidentFrames,
 	};
+}
+
+/**
+ * Hard ceiling for one source read (4 194 304 frames). A block this large is
+ * ~16 MiB per channel — the point is that it is a CONSTANT, not that it is
+ * generous: an infinite or NaN request would otherwise reach an allocation.
+ */
+export const MAX_BLOCK_FRAMES = 1 << 22;
+
+/** Resolve and clamp the block size. Non-finite input is a programming error. */
+function resolveBlockFrames({
+	requested,
+	frameSize,
+}: {
+	requested?: number;
+	frameSize: number;
+}): number {
+	if (requested === undefined) return frameSize * 4;
+	if (!Number.isFinite(requested) || !Number.isInteger(requested)) {
+		throw new RangeError(
+			`noise reduction: blockFrames must be a finite integer, received ${requested}`,
+		);
+	}
+	return Math.min(MAX_BLOCK_FRAMES, Math.max(frameSize, requested));
 }
 
 /**
