@@ -972,13 +972,61 @@ whole-clip profile cannot be a streaming `AudioProcessor`), so until that render
 exists the export now fails with `ExportUnsupportedException` naming the clip
 and the reason. Untreated audio can no longer leave the app silently.
 
+### Cache integrity repair — PR #143, 2026-12-06
+
+An external review of the first cache found it usable in principle but unsafe
+on long clips and under cancellation. Each finding is fixed with a regression
+test:
+
+- **Ranged reads.** `readWindow` loaded the whole file and sliced it. The payload
+  is now independently checksummed 64 KiB blocks; a read fetches only the blocks
+  the window intersects and verifies exactly those, so read cost tracks the
+  window and a damaged block is rejected instead of played. Checked on real OPFS
+  in Chromium: corrupting the last block leaves reads of the first block working
+  and fails the read that covers it.
+- **Streaming encode and write.** The encoder built the whole clip's blob and
+  OPFS wrote a second copy; both now run one block at a time through `openWrite`.
+- **Independent budgets.** Disk bytes and resident PCM are enforced separately,
+  and an entry that cannot fit the disk budget is never parked outside the
+  resident budget: it is either held inside it (reported as
+  `degradedReason: "exceeds-budget"`, unindexed) or refused with
+  `ProcessedAudioStorageError`.
+- **Full identity.** The header stores the canonical identity string and every
+  read compares it, so a key collision re-renders instead of serving another
+  clip. Keys are two 64-bit halves (source namespace + identity digest).
+- **Render lifecycle.** A shared render stays registered until it settles, a
+  finished job cannot delete a newer registration, and `invalidate` /
+  `invalidateSource` abort in-flight renders so they cannot publish afterwards.
+- **Output validation.** Renderer shape, frame count and finiteness are checked;
+  malformed output raises `ProcessedAudioRenderError` rather than being
+  zero-filled.
+- 28 cache tests (15 adapted + 13 adversarial) plus an eight-check run against
+  real OPFS in Chromium: publish, exact ranged read, end clamping, single-file
+  layout, corruption rejection with deletion, recovery from a fresh instance,
+  and cleanup.
+
+### Streaming denoise — PR #144, 2026-12-06
+
+The DSP scratch was already bounded, but application memory was not: `denoisePcm`
+takes the whole clip and returns the whole processed clip. `denoisePcmStreaming`
+runs the identical instruction sequence over a random-access `DenoisePcmSource`
+and an incremental `DenoisePcmSink` — source read in four-frame blocks, completed
+hops written out, bypass copied without a transform — and reports peak reader
+residency so the bound is measured rather than assumed. Nine tests, including
+bit-identical samples against `denoisePcm` at 1k / 4k / 30k / 250k frames in mono
+and stereo, bounded reads on a 400k-frame source, cancellation, monotonic
+progress and a malformed-source rejection.
+
 ### Still open for Stage 4B
 
 - **Preview application path.** `collectAudioElements` still hands the decoded
   `AudioBuffer` straight to the mixer. It must denoise the trimmed span through
   the cache (identity above) before retime/volume/fades/EQ/ducking/limiting,
   with progress and cancellation, and the processing order must be written down
-  and verified against the export.
+  and verified against the export. The renderer should drive
+  `denoisePcmStreaming` (PR #144) rather than materialising whole-clip PCM, and
+  the web renderer still needs a source that reads the trimmed span from disk or
+  from a decode window.
 - **Android export render.** Decode each denoise-enabled clip's source span,
   run `NoiseReduction.denoise` off the main thread, write a PCM/WAV artifact in
 the cache directory, and build the audio-only `EditedMediaItem` from it while
