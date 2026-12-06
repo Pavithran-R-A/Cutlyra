@@ -284,6 +284,53 @@ class NoiseReductionTest {
         assertTrue("input was mutated", rms(input) > 0.05)
     }
 
+    @Test
+    fun `reports monotonic progress across stereo channels once at one`() {
+        // Regression: each channel restarted its own 0..1 report, so the bar
+        // fell back to 0 % at channel two and reached 100 % twice.
+        val left = whiteNoise(length = 120_000, seed = 3)
+        val right = whiteNoise(length = 120_000, seed = 4)
+        val fractions = ArrayList<Double>()
+        NoiseReduction.denoise(
+            samples = arrayOf(left, right),
+            params = NoiseReductionParams(enabled = true, strengthDb = 12.0),
+            onProgress = { fractions.add(it) },
+        )
+        assertTrue("expected several progress steps, got ${fractions.size}", fractions.size > 10)
+        for (i in 1 until fractions.size) {
+            assertTrue("progress went backwards: $fractions", fractions[i] >= fractions[i - 1])
+        }
+        assertEquals("1.0 must be reported exactly once", 1, fractions.count { it == 1.0 })
+        assertEquals(1.0, fractions.last(), 1e-9)
+        assertTrue("1.0 was reported before the job finished", fractions[fractions.size - 2] < 1.0)
+        assertTrue(
+            "the second channel never advanced past the first",
+            fractions.any { it >= 0.5 && it < 0.6 },
+        )
+    }
+
+    @Test
+    fun `rejects a non-finite percentile`() {
+        try {
+            NoiseReduction.denoise(
+                samples = arrayOf(whiteNoise(length = 4096)),
+                params = NoiseReductionParams(enabled = true, strengthDb = 12.0),
+                noisePercentile = Double.NaN,
+            )
+            fail("expected IllegalArgumentException")
+        } catch (expected: IllegalArgumentException) {
+            // expected: NaN would have poisoned every output sample.
+        }
+    }
+
+    @Test
+    fun `bounds the profile store for the largest frame`() {
+        val worst = NoiseReduction.workingBytes(frameSize = 16_384, maxProfileFrames = 8192)
+        val budget = NoiseReduction.PROFILE_SAMPLE_BUDGET * 8L + 2L * 1024 * 1024
+        assertTrue("worst-case working set $worst exceeds budget", worst < budget)
+        assertTrue(NoiseReduction.workingBytes() < worst)
+    }
+
     private companion object {
         const val SAMPLE_RATE = 44100
     }

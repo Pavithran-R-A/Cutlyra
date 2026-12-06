@@ -27,16 +27,30 @@
  *
  * Working set is therefore constant (~2.6 MB plus the caller's own PCM and the
  * result arrays) whether the clip is ten seconds or thirty minutes;
- * `estimateDenoiseWorkingBytes` reports it and `NOISE_REDUCTION_PROFILE_CAP`
- * bounds it for any input.
+ * `estimateDenoiseWorkingBytes` reports it and the profile store is bounded by
+ * `NOISE_REDUCTION_PROFILE_SAMPLE_BUDGET` for *every* frame-size / cap
+ * combination, so no option can drive the allocation up.
  *
- * PROFILE APPROXIMATION. For clips with more than `maxProfileFrames` analysis
- * frames the profile is a deterministic uniform subsample (every `stride`-th
- * frame, `stride = ceil(analysisFrames / maxProfileFrames)`) instead of every
- * frame. It is a pure integer selection — no randomness — so the TypeScript
- * model and the Kotlin port select exactly the same frames and stay bit-exact;
- * clips small enough to fit the cap (which includes every parity fixture) are
- * unaffected and produce the same samples as before. See
+ * The caller's decoded PCM and the returned arrays are still proportional to
+ * duration. That is the application layer's problem, not this function's: the
+ * app reads and writes PCM through a bounded cache (`processed-audio.ts`)
+ * that spills long clips to disk instead of holding four bytes per sample per
+ * channel in RAM. Keeping this core allocation-free for long input is what
+ * makes that possible.
+ *
+ * COOPERATION. `denoisePcm` is synchronous. `denoisePcmAsync` drives the exact
+ * same generator body but yields to the event loop between report checkpoints,
+ * so a long clip does not block a UI thread and an `AbortController` can fire
+ * from a tap handler while the work is in progress. Both paths produce
+ * bit-identical output.
+ *
+ * PROFILE APPROXIMATION. For clips with more than the effective profile
+ * capacity analysis frames the profile is a deterministic uniform subsample
+ * (every `stride`-th frame, `stride = ceil(analysisFrames / capacity)`)
+ * instead of every frame. It is a pure integer selection — no randomness — so
+ * the TypeScript model and the Kotlin port select exactly the same frames and
+ * stay bit-exact; clips small enough to fit the cap (which includes every
+ * parity fixture) are unaffected and produce the same samples as before. See
  * `NOISE_REDUCTION_ALGORITHM_VERSION`.
  *
  * Deterministic by construction: no randomness, fixed frame/hop, and profiles
@@ -78,6 +92,21 @@ export const NOISE_REDUCTION_MAX_PROFILE_FRAMES = 512;
  * unbounded through an option. */
 export const NOISE_REDUCTION_PROFILE_CAP = 8192;
 
+/** Frames smaller than this cannot resolve speech-band detail. */
+export const NOISE_REDUCTION_MIN_FRAME_SIZE = 64;
+
+/** Ceiling on the analysis frame. Also what a caller gets by rounding up. */
+export const NOISE_REDUCTION_MAX_FRAME_SIZE = 16_384;
+
+/**
+ * Absolute ceiling on profile samples (per-bin values × frames) retained in
+ * pass 1: 16 MiB of Float64. The effective capacity is the smallest of the
+ * requested cap, `NOISE_REDUCTION_PROFILE_CAP` and this budget divided by the
+ * bin count, so the working set stays bounded for a 16 k-point frame as well
+ * as for the default 1 k-point one.
+ */
+export const NOISE_REDUCTION_PROFILE_SAMPLE_BUDGET = 2_097_152;
+
 export function clampNoiseReductionStrength(value: number): number {
 	if (!Number.isFinite(value)) return DEFAULT_NOISE_REDUCTION.strengthDb;
 	return Math.max(
@@ -106,7 +135,8 @@ export interface DenoiseCancellation {
 }
 
 export interface DenoiseProgress {
-	/** 0..1 across both passes. */
+	/** 0..1 across every channel and both passes. Monotonic; 1 is only
+	 * reported once the whole operation has completed. */
 	fraction: number;
 	/** 1 = profile analysis, 2 = subtraction and overlap-add. */
 	pass: 1 | 2;
@@ -115,13 +145,16 @@ export interface DenoiseProgress {
 export interface DenoiseOptions {
 	/** Channel-major samples. All channels must be the same length. */
 	samples: Float32Array[];
-	/** Analysis frame size; must be a power of two >= 64. Default 1024. */
+	/** Analysis frame size; must be a finite number. Values are clamped into
+	 * [`NOISE_REDUCTION_MIN_FRAME_SIZE`, `NOISE_REDUCTION_MAX_FRAME_SIZE`] and
+	 * rounded up to a power of two. Default 1024. */
 	frameSize?: number;
 	/** Frames whose per-bin magnitude falls at/below this percentile form the
-	 * noise profile. Default 0.2 (the quietest fifth). */
+	 * noise profile. Default 0.2 (the quietest fifth). Must be finite. */
 	noisePercentile?: number;
 	/** Upper bound on the frames sampled for the profile (default 512, capped
-	 * at `NOISE_REDUCTION_PROFILE_CAP`). Longer clips are subsampled. */
+	 * at `NOISE_REDUCTION_PROFILE_CAP` and by the profile sample budget).
+	 * Longer clips are subsampled. */
 	maxProfileFrames?: number;
 	/** Polled between frames; aborting throws a named `AbortError` and leaves
 	 * the input untouched. */
@@ -141,8 +174,14 @@ export interface DenoiseResult {
 	profileStride: number;
 }
 
-const MIN_FRAME_SIZE = 64;
+const MIN_FRAME_SIZE = NOISE_REDUCTION_MIN_FRAME_SIZE;
 const REPORT_STEPS = 200;
+
+/**
+ * Intermediate progress never reaches 1: only the final report does, so a
+ * progress bar at 100 % always means the whole operation finished.
+ */
+const MAX_IN_PROGRESS = 0.999;
 
 function nextPowerOfTwo(value: number): number {
 	let size = MIN_FRAME_SIZE;
@@ -235,17 +274,55 @@ function percentile({
 	return sorted[index];
 }
 
+/**
+ * Resolve and validate the analysis frame. Non-finite values are rejected
+ * (they used to propagate NaNs into every output sample); finite values are
+ * clamped into the documented range and rounded up to a power of two.
+ */
 function resolveFrameSize(frameSize: number | undefined): number {
-	return nextPowerOfTwo(Math.max(MIN_FRAME_SIZE, frameSize ?? 1024));
+	if (frameSize === undefined) return 1024;
+	if (!Number.isFinite(frameSize)) {
+		throw new RangeError("noise reduction: frameSize must be a finite number");
+	}
+	const requested = Math.min(
+		NOISE_REDUCTION_MAX_FRAME_SIZE,
+		Math.max(MIN_FRAME_SIZE, Math.floor(frameSize)),
+	);
+	return nextPowerOfTwo(requested);
 }
 
-function resolveProfileCap(maxProfileFrames: number | undefined): number {
+/**
+ * Effective profile capacity: the requested cap clamped to
+ * `NOISE_REDUCTION_PROFILE_CAP` and to the profile sample budget for this bin
+ * count. Numeric out-of-range values are clamped (documented) so old callers
+ * keep working; non-finite ones are rejected.
+ */
+function resolveProfileCapacity({
+	maxProfileFrames,
+	bins,
+}: {
+	maxProfileFrames: number | undefined;
+	bins: number;
+}): number {
 	const requested = maxProfileFrames ?? NOISE_REDUCTION_MAX_PROFILE_FRAMES;
-	if (!Number.isFinite(requested)) return NOISE_REDUCTION_MAX_PROFILE_FRAMES;
-	return Math.max(
-		1,
-		Math.min(NOISE_REDUCTION_PROFILE_CAP, Math.floor(requested)),
-	);
+	if (!Number.isFinite(requested)) {
+		throw new RangeError(
+			"noise reduction: maxProfileFrames must be a finite number",
+		);
+	}
+	const capped = Math.min(NOISE_REDUCTION_PROFILE_CAP, Math.floor(requested));
+	const budgeted = Math.floor(NOISE_REDUCTION_PROFILE_SAMPLE_BUDGET / bins);
+	return Math.max(1, Math.min(capped, budgeted));
+}
+
+function resolveNoisePercentile(noisePercentile: number | undefined): number {
+	if (noisePercentile === undefined) return 0.2;
+	if (!Number.isFinite(noisePercentile)) {
+		throw new RangeError(
+			"noise reduction: noisePercentile must be a finite number",
+		);
+	}
+	return Math.max(0.01, Math.min(1, noisePercentile));
 }
 
 /**
@@ -259,7 +336,10 @@ export function estimateDenoiseWorkingBytes(
 ): number {
 	const frame = resolveFrameSize(options.frameSize);
 	const bins = frame / 2 + 1;
-	const capacity = resolveProfileCap(options.maxProfileFrames);
+	const capacity = resolveProfileCapacity({
+		maxProfileFrames: options.maxProfileFrames,
+		bins,
+	});
 	const profileStore = capacity * bins * 8;
 	const sortScratch = capacity * 8;
 	const fftScratch = frame * 8 * 2;
@@ -275,13 +355,13 @@ function abortError(): Error {
 }
 
 /**
- * Denoise channel-major PCM. Returns fresh arrays; the input is not mutated.
- * A disabled or zero-strength pass returns exact copies (no floating-point
- * round-trip), which is what "bypass" must mean for A/B comparison.
+ * The one implementation, written as a generator so the synchronous entry
+ * point, the cooperative entry point and any future worker bridge all run the
+ * identical instruction sequence (and therefore produce identical samples).
  */
-export function denoisePcm(
+function* denoiseGenerator(
 	options: DenoiseOptions & { params: Partial<NoiseReductionParams> },
-): DenoiseResult {
+): Generator<void, DenoiseResult, void> {
 	const params = normalizeNoiseReductionParams(options.params);
 	const input = options.samples;
 	const copies = () => input.map((channel) => new Float32Array(channel));
@@ -295,14 +375,19 @@ export function denoisePcm(
 	}
 	const length = input[0]?.length ?? 0;
 	if (length === 0 || input.some((channel) => channel.length !== length)) {
-		throw new Error("denoisePcm: every channel must have the same non-zero length");
+		throw new Error(
+			"denoisePcm: every channel must have the same non-zero length",
+		);
 	}
 
 	const frameSize = resolveFrameSize(options.frameSize);
 	const hop = frameSize / 2;
 	const bins = frameSize / 2 + 1;
-	const capacity = resolveProfileCap(options.maxProfileFrames);
-	const noisePercentile = Math.max(0.01, Math.min(1, options.noisePercentile ?? 0.2));
+	const capacity = resolveProfileCapacity({
+		maxProfileFrames: options.maxProfileFrames,
+		bins,
+	});
+	const noisePercentile = resolveNoisePercentile(options.noisePercentile);
 	// Pad both ends by one frame so every original sample is covered by the
 	// same number of overlapping windows as the interior. Without this the
 	// first/last samples are normalised by a near-zero window power and blow up.
@@ -323,6 +408,7 @@ export function denoisePcm(
 		const firstSample = frame * hop - offset;
 		if (firstSample < length && firstSample + frameSize > 0) analysisCount++;
 	}
+	const analysisTotal = Math.max(1, analysisCount);
 	const stride = Math.max(1, Math.ceil(analysisCount / capacity));
 	const profileFrames = Math.max(1, Math.ceil(analysisCount / stride));
 
@@ -336,8 +422,20 @@ export function denoisePcm(
 	const checkCancelled = () => {
 		if (options.cancellation?.aborted) throw abortError();
 	};
-	const report = ({ fraction, pass }: DenoiseProgress) => {
-		options.onProgress?.({ fraction: Math.max(0, Math.min(1, fraction)), pass });
+
+	// Progress is reported over the whole job: every channel contributes an
+	// equal slice, and within a channel pass 1 covers [0, 0.5] and pass 2
+	// [0.5, 1]. It never moves backwards and intermediate values stay below 1,
+	// so 100 % can only be the finished operation.
+	const channelCount = input.length;
+	let lastFraction = 0;
+	const emit = ({ fraction, pass }: DenoiseProgress) => {
+		const bounded = Math.max(
+			lastFraction,
+			Math.min(MAX_IN_PROGRESS, Math.max(0, fraction)),
+		);
+		lastFraction = bounded;
+		options.onProgress?.({ fraction: bounded, pass });
 	};
 
 	// Reusable scratch shared by every frame and every channel; this is what
@@ -352,13 +450,20 @@ export function denoisePcm(
 	const sortScratch = new Float64Array(profileFrames);
 	const profiles = new Float64Array(bins);
 	const result: Float32Array[] = [];
-	for (let channel = 0; channel < input.length; channel++) {
+	for (let channel = 0; channel < channelCount; channel++) {
+		const channelBase = channel / channelCount;
+		const channelScale = 1 / channelCount;
+		const local = (value: number) => channelBase + channelScale * value;
 		const source = input[channel];
 		let analysisOrdinal = 0;
 		for (let frame = 0; frame < frameCount; frame++) {
 			if (frame % reportEvery === 0) {
 				checkCancelled();
-				report({ fraction: 0.5 * (analysisOrdinal / analysisCount), pass: 1 });
+				yield;
+				emit({
+					fraction: local(0.5 * (analysisOrdinal / analysisTotal)),
+					pass: 1,
+				});
 			}
 			const firstSample = frame * hop - offset;
 			const isAnalysis = firstSample < length && firstSample + frameSize > 0;
@@ -385,10 +490,14 @@ export function denoisePcm(
 				sortScratch[sample] = profileStore[sample * bins + bin];
 			}
 			sortScratch.sort();
-			profiles[bin] = percentile({ sorted: sortScratch, fraction: noisePercentile });
+			profiles[bin] = percentile({
+				sorted: sortScratch,
+				fraction: noisePercentile,
+			});
 		}
 		checkCancelled();
-		report({ fraction: 0.5, pass: 1 });
+		yield;
+		emit({ fraction: local(0.5), pass: 1 });
 
 		// Pass 2 for this channel: subtract, apply the floor, inverse and
 		// overlap-add one hop at a time. With 50 % overlap only frames f-1 and f
@@ -399,7 +508,8 @@ export function denoisePcm(
 		for (let frame = 0; frame < frameCount; frame++) {
 			if (frame % reportEvery === 0) {
 				checkCancelled();
-				report({ fraction: 0.5 + 0.5 * (frame / frameCount), pass: 2 });
+				yield;
+				emit({ fraction: local(0.5 + 0.5 * (frame / frameCount)), pass: 2 });
 			}
 			const start = frame * hop;
 			for (let i = 0; i < frameSize; i++) {
@@ -411,7 +521,8 @@ export function denoisePcm(
 			for (let bin = 0; bin < bins; bin++) {
 				const magnitude = Math.hypot(real[bin], imag[bin]);
 				const cleaned = magnitude - alpha * profiles[bin];
-				const gain = magnitude < 1e-12 ? 1 : Math.max(floorGain, cleaned / magnitude);
+				const gain =
+					magnitude < 1e-12 ? 1 : Math.max(floorGain, cleaned / magnitude);
 				real[bin] *= gain;
 				imag[bin] *= gain;
 				if (bin > 0 && bin < frameSize / 2) {
@@ -443,8 +554,70 @@ export function denoisePcm(
 		}
 		result.push(output);
 		checkCancelled();
-		report({ fraction: 1, pass: 2 });
+		yield;
+		emit({ fraction: local(1), pass: 2 });
 	}
 
-	return { samples: result, frames: frameCount, profileFrames, profileStride: stride };
+	// The only report that may carry 1.
+	options.onProgress?.({ fraction: 1, pass: 2 });
+	return {
+		samples: result,
+		frames: frameCount,
+		profileFrames,
+		profileStride: stride,
+	};
+}
+
+/**
+ * Denoise channel-major PCM. Returns fresh arrays; the input is not mutated.
+ * A disabled or zero-strength pass returns exact copies (no floating-point
+ * round-trip), which is what "bypass" must mean for A/B comparison.
+ */
+export function denoisePcm(
+	options: DenoiseOptions & { params: Partial<NoiseReductionParams> },
+): DenoiseResult {
+	const iterator = denoiseGenerator(options);
+	for (;;) {
+		const step = iterator.next();
+		if (step.done) return step.value;
+	}
+}
+
+/** Yield to the event loop so a UI thread is never blocked by a long clip. */
+function yieldToEventLoop(): Promise<void> {
+	return new Promise((resolve) => {
+		setTimeout(resolve, 0);
+	});
+}
+
+/**
+ * Longest a single chunk may run before the driver hands the thread back.
+ * Small enough that taps and animation frames stay responsive, large enough
+ * that timer granularity (which is milliseconds, not microseconds) does not
+ * dominate the actual processing time.
+ */
+export const DENOISE_ASYNC_SLICE_MS = 8;
+
+function monotonicNow(): number {
+	return globalThis.performance?.now?.() ?? Date.now();
+}
+
+/**
+ * Cooperative variant of `denoisePcm`: identical samples, but it yields to the
+ * event loop between checkpoints so callers can keep a UI responsive and abort
+ * from outside the processing path. Cancellation is polled between chunks, not
+ * inside a blocked run, and rejecting leaves the input untouched.
+ */
+export async function denoisePcmAsync(
+	options: DenoiseOptions & { params: Partial<NoiseReductionParams> },
+): Promise<DenoiseResult> {
+	const iterator = denoiseGenerator(options);
+	let sliceStarted = monotonicNow();
+	for (;;) {
+		const step = iterator.next();
+		if (step.done) return step.value;
+		if (monotonicNow() - sliceStarted < DENOISE_ASYNC_SLICE_MS) continue;
+		await yieldToEventLoop();
+		sliceStarted = monotonicNow();
+	}
 }
