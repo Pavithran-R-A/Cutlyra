@@ -1039,6 +1039,13 @@ progress and a malformed-source rejection.
   eslint clean, 84 audio tests + 132 media tests pass. Still open: AudioManager reading
   directly from the cache in bounded playback windows (instead of one AudioBuffer),
   progress/cancellation surfaced to the UI, and a Chromium end-to-end harness.
+  **Update (2026-12-06):** AudioManager now denoises in getPreparedClipBuffer via the
+  processed-audio cache (OPFS-backed in browser, memory fallback), trim span unified
+  with export, native route disabled when NR enabled, managed AudioContext reused.
+  Native export hardened: source-content revision in identity, atomic .tmp
+  publication, payload integrity (frame/sample/channel), free-storage preflight,
+  disk budget + eviction, temp recovery. Instrumented test now decodes the final
+  MP4's AAC and compares enabled vs bypass RMS.
 - **Android export render — DONE (PR #146, squash ad46684).** All 7 checks SUCCESS
   (API-35 + R8 instrumentation included).
   PR #146 replaces the #142 blanket refusal: `ProcessedAudioExport` decodes each
