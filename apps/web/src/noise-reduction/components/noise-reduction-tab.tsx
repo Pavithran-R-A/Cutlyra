@@ -11,6 +11,7 @@ import {
 	SectionHeader,
 	SectionTitle,
 } from "@/components/section";
+import { useRef } from "react";
 import type { AudioElement, VideoElement } from "@/timeline";
 const NOISE_REDUCTION_STRENGTH_MIN_DB = 0;
 const NOISE_REDUCTION_STRENGTH_MAX_DB = 24;
@@ -43,6 +44,14 @@ export function NoiseReductionTab({
 }) {
 	const editor = useEditor();
 	const value = readNr(element);
+	const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	const schedulePreview = (next: NoiseReductionValue) => {
+		if (previewTimer.current) clearTimeout(previewTimer.current);
+		previewTimer.current = setTimeout(() => {
+			preview(next);
+		}, 120);
+	};
 
 	const commit = (next: NoiseReductionValue) => {
 		editor.timeline.updateElements({
@@ -102,11 +111,12 @@ export function NoiseReductionTab({
 							step={1}
 							value={[value.strengthDb]}
 							onValueChange={(v) =>
-								preview({ ...value, strengthDb: v[0] ?? value.strengthDb })
+								schedulePreview({ ...value, strengthDb: v[0] ?? value.strengthDb })
 							}
-							onValueCommit={(v) =>
-								commit({ ...value, strengthDb: v[0] ?? value.strengthDb })
-							}
+							onValueCommit={(v) => {
+								if (previewTimer.current) clearTimeout(previewTimer.current);
+								commit({ ...value, strengthDb: v[0] ?? value.strengthDb });
+							}}
 							disabled={!value.enabled}
 						/>
 					</SectionField>
