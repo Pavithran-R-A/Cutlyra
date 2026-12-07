@@ -852,6 +852,41 @@ export function setElementEq({
 	});
 }
 
+/**
+ * Commit noise-reduction settings for one clip. Same shape as
+ * `setElementEq`: `params.noiseReduction` is an object the engine reads in
+ * preview (AudioManager) and in both exporters (EDL / Kotlin).
+ */
+export function setElementNoiseReduction({
+	editor,
+	ref,
+	value,
+}: {
+	editor: EditorCore;
+	ref: ElementRef;
+	value: unknown;
+}): void {
+	const element = getElement({ editor, ref });
+	if (!element) return;
+	editor.command.execute({
+		command: new UpdateElementsCommand({
+			updates: [
+				{
+					trackId: ref.trackId,
+					elementId: ref.elementId,
+					patch: {
+						// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+						params: {
+							...element.params,
+							noiseReduction: value,
+						} as ParamValues,
+					},
+				},
+			],
+		}),
+	});
+}
+
 export function setElementParam({
 	editor,
 	ref,

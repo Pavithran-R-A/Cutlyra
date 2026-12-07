@@ -34,8 +34,9 @@ import {
 } from "@/audio/processed-audio-cache";
 import {
 	normalizeNoiseReductionParams,
-	type NoiseReductionParams,
 	type DenoiseCancellation,
+	type DenoiseProgress,
+	type NoiseReductionParams,
 } from "@/audio/noise-reduction";
 import type { DenoisePcmSource } from "@/audio/streaming-noise-reduction";
 import {
@@ -195,6 +196,7 @@ export async function denoiseAudioBuffer({
 	trimStartSample,
 	trimEndSample,
 	cancellation,
+	onProgress,
 }: {
 	buffer: AudioBuffer;
 	params: NoiseReductionParams;
@@ -209,6 +211,8 @@ export async function denoiseAudioBuffer({
 	trimEndSample?: number;
 	/** Optional cancellation handle; aborted renders reject and are not cached. */
 	cancellation?: { aborted: boolean };
+	/** Monotonic DenoiseProgress from the streaming renderer. */
+	onProgress?: (progress: DenoiseProgress) => void;
 }): Promise<AudioBuffer> {
 	const startSample =
 		trimStartSample !== undefined
@@ -234,6 +238,7 @@ export async function denoiseAudioBuffer({
 		identity,
 		source,
 		cancellation: (cancellation ?? { aborted: false }) as DenoiseCancellation,
+		onProgress,
 	});
 	const ctx =
 		audioContext ??

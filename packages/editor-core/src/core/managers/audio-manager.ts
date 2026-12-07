@@ -15,7 +15,14 @@ import {
 } from "@/audio/processed-audio-cache";
 import {
 	normalizeNoiseReductionParams,
+	type DenoiseProgress,
+	type NoiseReductionParams,
 } from "@/audio/noise-reduction";
+import {
+	NoiseReductionStatusTracker,
+	type NoiseReductionProcessingState,
+	type NoiseReductionStatusListener,
+} from "@/audio/noise-reduction-status";
 import {
 	buildAudioGainAutomation,
 	getElementAudioRole,
@@ -88,6 +95,16 @@ export class AudioManager {
 	// that several simultaneous denoised clips cannot OOM the tab.
 	private preparedClipBufferBytes = new Map<string, number>();
 	private preparedClipCancellations = new Map<string, { aborted: boolean }>();
+	/** Prepared-render cache key -> owning clip, so Cancel/Retry can target
+	 *  every cache key a single element produced (trim and retime both move
+	 *  the key). */
+	private noiseReductionJobs = new Map<
+		string,
+		{ elementId: string; cancellation: { aborted: boolean } }
+	>();
+	/** Per-clip processing state shared with the UI (see
+	 *  audio/noise-reduction-status.ts). */
+	private readonly noiseReductionStatus = new NoiseReductionStatusTracker();
 	private readonly PREPARED_BUFFER_BUDGET_BYTES = 256 * 1024 * 1024;
 	private decodedBuffers = new Map<string, Promise<AudioBuffer | null>>();
 	private playbackSessionId = 0;
@@ -823,6 +840,107 @@ export class AudioManager {
 		};
 	}
 
+	/** Live per-clip noise-reduction state: idle / queued / processing /
+	 *  ready / cancelled / failed, with monotonic progress. */
+	getNoiseReductionStatus({
+		elementId,
+	}: {
+		elementId: string;
+	}): NoiseReductionProcessingState {
+		return this.noiseReductionStatus.get({ elementId });
+	}
+
+	subscribeNoiseReduction(listener: NoiseReductionStatusListener): () => void {
+		return this.noiseReductionStatus.subscribe(listener);
+	}
+
+	/**
+	 * Render a clip's denoised buffer outside playback, so a panel can show
+	 * real progress and a definitive outcome instead of only warming up while
+	 * something plays. Resolves when the job settles; failures are reported
+	 * through `getNoiseReductionStatus`, not thrown.
+	 */
+	async prepareNoiseReduction({
+		elementId,
+	}: {
+		elementId: string;
+	}): Promise<void> {
+		const clip = await this.findClipForElement({ elementId });
+		if (!clip) return;
+		if (!this.readNoiseReductionParamsForClip({ clip })) return;
+		await this.getPreparedClipBuffer({ clip }).catch(() => null);
+	}
+
+	/**
+	 * Abort the render for one clip. Only this clip's waiters are cancelled;
+	 * the cache keeps a shared render alive for other waiters (see
+	 * ProcessedAudioCache.awaitRender). Cancellation is a distinct outcome
+	 * from failure and is reported as such.
+	 */
+	cancelNoiseReduction({ elementId }: { elementId: string }): void {
+		for (const [cacheKey, job] of this.noiseReductionJobs) {
+			if (job.elementId !== elementId) continue;
+			job.cancellation.aborted = true;
+			this.preparedClipCancellations.delete(cacheKey);
+			this.preparedClipBuffers.delete(cacheKey);
+			this.preparedClipBufferBytes.delete(cacheKey);
+		}
+		this.noiseReductionStatus.cancel({ elementId });
+	}
+
+	/** Clear the failed/cancelled result and start a fresh render. */
+	async retryNoiseReduction({
+		elementId,
+	}: {
+		elementId: string;
+	}): Promise<void> {
+		for (const [cacheKey, job] of this.noiseReductionJobs) {
+			if (job.elementId !== elementId) continue;
+			job.cancellation.aborted = true;
+			this.preparedClipCancellations.delete(cacheKey);
+			this.preparedClipBuffers.delete(cacheKey);
+			this.preparedClipBufferBytes.delete(cacheKey);
+		}
+		this.noiseReductionStatus.reset({ elementId });
+		await this.prepareNoiseReduction({ elementId });
+	}
+
+	/** Forget a clip's processing state (element deleted / feature disabled). */
+	resetNoiseReduction({ elementId }: { elementId: string }): void {
+		this.noiseReductionStatus.reset({ elementId });
+	}
+
+	private readNoiseReductionParamsForClip({
+		clip,
+	}: {
+		clip: AudioClipSource;
+	}): NoiseReductionParams | null {
+		const raw = (clip.timelineElement.params as { noiseReduction?: unknown } | undefined)
+			?.noiseReduction;
+		if (!raw || typeof raw !== "object") return null;
+		if ((raw as { enabled?: unknown }).enabled !== true) return null;
+		return normalizeNoiseReductionParams(
+			raw as Partial<{ enabled: boolean; strengthDb: number }>,
+		);
+	}
+
+	private async findClipForElement({
+		elementId,
+	}: {
+		elementId: string;
+	}): Promise<AudioClipSource | null> {
+		const known = this.clips.find((clip) => clip.id === elementId);
+		if (known) return known;
+		const tracks =
+			this.editor.timeline.getRenderTracks() ??
+			this.editor.scenes.getActiveScene().tracks;
+		const collected = await collectAudioClips({
+			tracks,
+			mediaAssets: this.editor.media.getAssets(),
+		});
+		return collected.find((clip) => clip.id === elementId) ?? null;
+	}
+
 	private disposeSinks(): void {
 		for (const iterator of this.clipIterators.values()) {
 			void iterator.return();
@@ -966,8 +1084,17 @@ export class AudioManager {
 			return existing;
 		}
 
+		const elementId = clip.id;
 		const cancellation = { aborted: false };
 		this.preparedClipCancellations.set(cacheKey, cancellation);
+		// The generation is this job's ownership token: a cancel/retry bumps
+		// it, and a job holding an older token can no longer publish state.
+		const nrParams = this.readNoiseReductionParamsForClip({ clip });
+		const generation =
+			nrParams !== null ? this.noiseReductionStatus.begin({ elementId }) : null;
+		if (generation !== null) {
+			this.noiseReductionJobs.set(cacheKey, { elementId, cancellation });
+		}
 
 		const promise = (async () => {
 			const audioContext = this.ensureAudioContext();
@@ -977,6 +1104,14 @@ export class AudioManager {
 
 			const decodedBuffer = await this.getDecodedBuffer({ clip });
 			if (!decodedBuffer) {
+				if (generation !== null) {
+					this.noiseReductionStatus.fail({
+						elementId,
+						generation,
+						error:
+							"This clip's audio could not be decoded. Try replacing the media file.",
+					});
+				}
 				return null;
 			}
 
@@ -999,22 +1134,22 @@ export class AudioManager {
 					message: "Not enough memory for noise reduction",
 					description: "Try shorter clips or close other projects.",
 				});
+				if (generation !== null) {
+					this.noiseReductionStatus.fail({
+						elementId,
+						generation,
+						error:
+							"Not enough memory to process this clip. Retry after closing other projects, or use a shorter clip.",
+					});
+				}
 				return null;
 			}
 			this.preparedClipBufferBytes.set(cacheKey, estimatedBytes);
 
-			const nrRaw = (clip.timelineElement.params as { noiseReduction?: unknown } | undefined)?.noiseReduction;
-			const nrEnabled =
-				!!nrRaw &&
-				typeof nrRaw === "object" &&
-				(nrRaw as { enabled?: unknown }).enabled === true;
-
 			let sourceBuffer = decodedBuffer;
 			let trimStart = clip.trimStart;
-			if (nrEnabled) {
-				const params = normalizeNoiseReductionParams(
-					nrRaw as Partial<{ enabled: boolean; strengthDb: number }>,
-				);
+			if (nrParams) {
+				const params = nrParams;
 				// Unify with export: process the selected source span, not the
 				// whole file, so the noise profile matches the exported clip.
 				const sampleRate = decodedBuffer.sampleRate;
@@ -1049,6 +1184,14 @@ export class AudioManager {
 					message: "Noise reduction unavailable for this clip",
 					description: "Clip is longer than the supported 10-minute limit.",
 				});
+				if (generation !== null) {
+					this.noiseReductionStatus.fail({
+						elementId,
+						generation,
+						error:
+							"This clip is longer than the supported 10-minute limit for noise reduction. Split it and clean each part.",
+					});
+				}
 				return null;
 			}
 				const spanBuffer = audioContext.createBuffer(
@@ -1072,23 +1215,46 @@ export class AudioManager {
 							? `retime:${JSON.stringify(clip.retime)}`
 							: "none",
 						audioContext,
-						trimStartSample: startSample,
-						trimEndSample: endSample,
-						cancellation,
-					});
-					sourceBuffer = denoised;
-					trimStart = 0;
-				} catch (error) {
-					console.warn("Failed to denoise preview audio:", error);
-					toast.error({
-						message: "Noise reduction failed",
-						description: String(error),
-					});
+											trimStartSample: startSample,
+					trimEndSample: endSample,
+					cancellation,
+					onProgress:
+						generation !== null
+							? (progress: DenoiseProgress) => {
+									this.noiseReductionStatus.progress({
+										elementId,
+										generation,
+										fraction: progress.fraction,
+										pass: progress.pass,
+									});
+								}
+							: undefined,
+				});
+				sourceBuffer = denoised;
+				trimStart = 0;
+			} catch (error) {
+				// Cancellation is its own outcome — it must not surface as a
+				// failure toast, and must not overwrite the cancelled state.
+				if (cancellation.aborted) {
 					return null;
 				}
+				console.warn("Failed to denoise preview audio:", error);
+				toast.error({
+					message: "Noise reduction failed",
+					description: String(error),
+				});
+				if (generation !== null) {
+					this.noiseReductionStatus.fail({
+						elementId,
+						generation,
+						error: `Noise reduction failed: ${error instanceof Error ? error.message : String(error)}`,
+					});
+				}
+				return null;
 			}
+		}
 
-			return await renderRetimedBuffer({
+			const rendered = await renderRetimedBuffer({
 				audioContext,
 				sourceBuffer,
 				trimStart,
@@ -1096,18 +1262,37 @@ export class AudioManager {
 				retime: clip.retime,
 				maintainPitch: shouldMaintainPitchForRetime({ retime: clip.retime }),
 			});
+			// Ready only once the usable buffer exists — never on a progress
+			// report alone.
+			if (rendered && generation !== null) {
+				this.noiseReductionStatus.ready({ elementId, generation });
+			}
+			return rendered;
 		})();
 
 		this.preparedClipBuffers.set(cacheKey, promise);
-		promise.catch(() => {
-			// Don't pin a rejected render so a retry can re-attempt instead
-			// of replaying the same failure.
-			if (this.preparedClipBuffers.get(cacheKey) === promise) {
-				this.preparedClipBuffers.delete(cacheKey);
-				this.preparedClipBufferBytes.delete(cacheKey);
-				this.preparedClipCancellations.delete(cacheKey);
-			}
-		});
+		promise
+			.catch((error: unknown) => {
+				// Don't pin a rejected render so a retry can re-attempt instead
+				// of replaying the same failure.
+				if (this.preparedClipBuffers.get(cacheKey) === promise) {
+					this.preparedClipBuffers.delete(cacheKey);
+					this.preparedClipBufferBytes.delete(cacheKey);
+					this.preparedClipCancellations.delete(cacheKey);
+				}
+				if (generation !== null && !cancellation.aborted) {
+					this.noiseReductionStatus.fail({
+						elementId,
+						generation,
+						error: `Noise reduction failed: ${error instanceof Error ? error.message : String(error)}`,
+					});
+				}
+			})
+			.finally(() => {
+				if (this.noiseReductionJobs.get(cacheKey)?.cancellation === cancellation) {
+					this.noiseReductionJobs.delete(cacheKey);
+				}
+			});
 		return promise;
 	}
 
