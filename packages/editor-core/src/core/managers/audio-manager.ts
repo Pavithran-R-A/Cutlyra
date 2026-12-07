@@ -24,6 +24,13 @@ import {
 	type NoiseReductionStatusListener,
 } from "@/audio/noise-reduction-status";
 import {
+	MAX_PREPARED_SPAN_SECONDS,
+	decidePreparedBufferAdmission,
+	describePreparedBufferRefusal,
+	estimatePreparedBufferBytesAfterDecode,
+	estimatePreparedBufferBytesBeforeDecode,
+} from "@/audio/prepared-buffer-admission";
+import {
 	buildAudioGainAutomation,
 	getElementAudioRole,
 	hasAnimatedVolume,
@@ -94,6 +101,10 @@ export class AudioManager {
 	// the decoded + trimmed + processed + retimed buffers held for each clip so
 	// that several simultaneous denoised clips cannot OOM the tab.
 	private preparedClipBufferBytes = new Map<string, number>();
+	/** Byte reservations for prepared renders that are IN FLIGHT. Without
+	 *  these, several clips admitted at the same time each pass the budget
+	 *  check before any of them allocates. Released when the render settles. */
+	private preparedClipReservations = new Map<string, number>();
 	private preparedClipCancellations = new Map<string, { aborted: boolean }>();
 	/** Prepared-render cache key -> owning clip, so Cancel/Retry can target
 	 *  every cache key a single element produced (trim and retime both move
@@ -1073,6 +1084,18 @@ export class AudioManager {
 		});
 	}
 
+	private sumPreparedBufferBytes(): number {
+		let total = 0;
+		for (const bytes of this.preparedClipBufferBytes.values()) total += bytes;
+		return total;
+	}
+
+	private sumPreparedBufferReservations(): number {
+		let total = 0;
+		for (const bytes of this.preparedClipReservations.values()) total += bytes;
+		return total;
+	}
+
 	private async getPreparedClipBuffer({
 		clip,
 	}: {
@@ -1102,6 +1125,60 @@ export class AudioManager {
 				return null;
 			}
 
+			// Admission BEFORE the decode. Source length and a conservative rate/
+			// channel assumption come from metadata, so obviously over-budget or
+			// over-length work is refused without allocating a whole decode.
+			const sourceSpanSeconds = Math.max(
+				0,
+				getSourceTimeAtClipTime({
+					clipTime: clip.duration,
+					retime: clip.retime,
+					clipDuration: clip.duration,
+				}),
+			);
+			if (nrParams && sourceSpanSeconds > MAX_PREPARED_SPAN_SECONDS) {
+				if (generation !== null) {
+					this.noiseReductionStatus.fail({
+						elementId,
+						generation,
+						error: describePreparedBufferRefusal({ kind: "length" }),
+					});
+				}
+				return null;
+			}
+			const beforeDecode = estimatePreparedBufferBytesBeforeDecode({
+				trimStartSeconds: clip.trimStart,
+				spanSeconds: sourceSpanSeconds > 0 ? sourceSpanSeconds : clip.duration,
+				clipDurationSeconds: clip.duration,
+			});
+			const beforeAdmission = decidePreparedBufferAdmission({
+				bytes: beforeDecode.bytes,
+				budgetBytes: this.PREPARED_BUFFER_BUDGET_BYTES,
+				heldBytes: this.sumPreparedBufferBytes(),
+				reservedBytes: this.sumPreparedBufferReservations(),
+			});
+			if (!beforeAdmission.ok) {
+				console.warn(
+					"Prepared clip buffer budget exceeded before decode; refusing",
+				);
+				toast.warning({
+					message: "Not enough memory for noise reduction",
+					description: "Try shorter clips or close other projects.",
+				});
+				if (generation !== null) {
+					this.noiseReductionStatus.fail({
+						elementId,
+						generation,
+						error: describePreparedBufferRefusal({
+							kind: "memory",
+							budgetBytes: this.PREPARED_BUFFER_BUDGET_BYTES,
+						}),
+					});
+				}
+				return null;
+			}
+			this.preparedClipReservations.set(cacheKey, beforeAdmission.bytes);
+
 			const decodedBuffer = await this.getDecodedBuffer({ clip });
 			if (!decodedBuffer) {
 				if (generation !== null) {
@@ -1115,18 +1192,23 @@ export class AudioManager {
 				return null;
 			}
 
-			// Aggregate byte-based memory budget: account for the decoded,
-			// trimmed, processed (denoised) and retimed buffers that will be
-			// held simultaneously for this clip. Refuse instead of OOMing.
+			// Exact aggregate budget from the real buffer shape, replacing this
+			// render's own conservative reservation.
 			const channels = decodedBuffer.numberOfChannels;
-			const estimatedBytes =
-				decodedBuffer.length * channels * 4 * 3 +
-				Math.round(clip.duration * decodedBuffer.sampleRate) * channels * 4;
-			let currentTotal = 0;
-			for (const b of this.preparedClipBufferBytes.values()) {
-				currentTotal += b;
-			}
-			if (currentTotal + estimatedBytes > this.PREPARED_BUFFER_BUDGET_BYTES) {
+			const estimatedBytes = estimatePreparedBufferBytesAfterDecode({
+				decodedFrames: decodedBuffer.length,
+				channelCount: channels,
+				clipDurationSeconds: clip.duration,
+				sampleRate: decodedBuffer.sampleRate,
+			});
+			const admission = decidePreparedBufferAdmission({
+				bytes: estimatedBytes,
+				budgetBytes: this.PREPARED_BUFFER_BUDGET_BYTES,
+				heldBytes: this.sumPreparedBufferBytes(),
+				reservedBytes: this.sumPreparedBufferReservations(),
+				replacingBytes: this.preparedClipReservations.get(cacheKey) ?? 0,
+			});
+			if (!admission.ok) {
 				console.warn(
 					"Prepared clip buffer budget exceeded; refusing to allocate",
 				);
@@ -1138,12 +1220,15 @@ export class AudioManager {
 					this.noiseReductionStatus.fail({
 						elementId,
 						generation,
-						error:
-							"Not enough memory to process this clip. Retry after closing other projects, or use a shorter clip.",
+						error: describePreparedBufferRefusal({
+							kind: "memory",
+							budgetBytes: this.PREPARED_BUFFER_BUDGET_BYTES,
+						}),
 					});
 				}
 				return null;
 			}
+			this.preparedClipReservations.set(cacheKey, estimatedBytes);
 			this.preparedClipBufferBytes.set(cacheKey, estimatedBytes);
 
 			let sourceBuffer = decodedBuffer;
@@ -1177,7 +1262,8 @@ export class AudioManager {
 			// Capability limit: a single prepared (denoised) buffer must fit
 			// in a bounded window. Refuse over-long spans instead of allocating
 			// an unbounded AudioBuffer that can OOM the tab.
-			const MAX_PREPARED_SPAN_SAMPLES = 10 * 60 * 48000; // 10 min @48k
+						const MAX_PREPARED_SPAN_SAMPLES =
+				MAX_PREPARED_SPAN_SECONDS * 48000;
 			if (spanLength > MAX_PREPARED_SPAN_SAMPLES) {
 				console.warn("Prepared clip span too long for in-memory buffer; refusing");
 				toast.warning({
@@ -1188,8 +1274,7 @@ export class AudioManager {
 					this.noiseReductionStatus.fail({
 						elementId,
 						generation,
-						error:
-							"This clip is longer than the supported 10-minute limit for noise reduction. Split it and clean each part.",
+						error: describePreparedBufferRefusal({ kind: "length" }),
 					});
 				}
 				return null;
@@ -1289,6 +1374,8 @@ export class AudioManager {
 				}
 			})
 			.finally(() => {
+				// The render has settled: its reservation is no longer in flight.
+				this.preparedClipReservations.delete(cacheKey);
 				if (this.noiseReductionJobs.get(cacheKey)?.cancellation === cancellation) {
 					this.noiseReductionJobs.delete(cacheKey);
 				}

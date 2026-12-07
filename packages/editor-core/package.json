@@ -26,6 +26,7 @@
 	"./audio/eq": "./src/audio/eq.ts",
 			"./audio/noise-reduction": "./src/audio/noise-reduction.ts",
 		"./audio/noise-reduction-status": "./src/audio/noise-reduction-status.ts",
+		"./audio/prepared-buffer-admission": "./src/audio/prepared-buffer-admission.ts",
     "./params": "./src/params/index.ts",
     "./params/registry": "./src/params/registry.ts",
     "./effects": "./src/effects/index.ts",
