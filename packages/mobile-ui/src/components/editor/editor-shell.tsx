@@ -32,6 +32,7 @@ import { ExportSheet } from "../panels/export-sheet";
 import { KeyframeGraphSheet } from "../panels/keyframe-graph-sheet";
 import { VolumeKeyframeEditor } from "../panels/volume-keyframe-editor";
 import { EqPanel } from "../panels/eq-panel";
+import { NoiseReductionPanel } from "../panels/noise-reduction-panel";
 import { KeyframeControl } from "../timeline/keyframe-control";
 import { getClipKeyframeEasing } from "../../editor/keyframes";
 import {
@@ -114,7 +115,7 @@ import { PanelSheet } from "../panel-sheet";
 import { SheetHeader } from "../sheet-header";
 import { ProgressOverlay } from "../progress-overlay";
 
-type SheetId = PrimaryToolId | "export" | "graph" | "volume" | "eq";
+type SheetId = PrimaryToolId | "export" | "graph" | "volume" | "eq" | "noise";
 
 interface EditorShellProps {
 	className?: string;
@@ -976,6 +977,11 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 							? () => setActiveSheet("eq")
 							: undefined
 					}
+					onOpenNoiseReduction={
+						AUDIBLE_ELEMENT_TYPES.has(selectedElement.type)
+							? () => setActiveSheet("noise")
+							: undefined
+					}
 					onSetAudioFade={({ fadeIn, fadeOut }) =>
 						setAudioFades({ editor, ref: selectedRef, fadeIn, fadeOut })
 					}
@@ -1347,6 +1353,15 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 
 			{activeSheet === "eq" && selectedRef && selectedElement && AUDIBLE_ELEMENT_TYPES.has(selectedElement.type) && (
 				<EqPanel
+					editor={editor}
+					elementRef={selectedRef}
+					element={selectedElement}
+					onClose={() => setActiveSheet("edit")}
+				/>
+			)}
+
+			{activeSheet === "noise" && selectedRef && selectedElement && AUDIBLE_ELEMENT_TYPES.has(selectedElement.type) && (
+				<NoiseReductionPanel
 					editor={editor}
 					elementRef={selectedRef}
 					element={selectedElement}

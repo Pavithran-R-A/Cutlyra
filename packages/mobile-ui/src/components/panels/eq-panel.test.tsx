@@ -1,5 +1,3 @@
-import { Window } from "happy-dom";
-
 /**
  * Component-level regression tests for the EQ panel.
  *
@@ -14,17 +12,10 @@ import { Window } from "happy-dom";
  *  - one slider gesture produces one undoable commit, while the live
  *    onChange path stays separate for preview/graph updates.
  */
-const window = new Window({ url: "http://localhost/" });
-const globals = globalThis as Record<string, unknown>;
-globals.window = window;
-globals.document = window.document;
-globals.navigator = window.navigator;
-globals.HTMLElement = window.HTMLElement;
-globals.Element = window.Element;
-globals.Node = window.Node;
-globals.MutationObserver = window.MutationObserver;
-globals.ResizeObserver = window.ResizeObserver;
-globals.getComputedStyle = window.getComputedStyle.bind(window);
+import { installDom } from "../../test-support/install-dom";
+
+// Shared, idempotent DOM — see test-support/install-dom.ts.
+installDom();
 
 import { beforeEach, describe, expect, test, mock } from "bun:test";
 import type { EditorCore } from "@cutlyra/editor-core";

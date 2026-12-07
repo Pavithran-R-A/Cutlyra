@@ -1,4 +1,4 @@
-import { Copy, FlipHorizontal2, FlipVertical2, RefreshCw, RotateCcw, RotateCw, Scissors, ScissorsLineDashed, SlidersHorizontal, Spline, Trash2 } from "lucide-react";
+import { AudioWaveform, Copy, FlipHorizontal2, FlipVertical2, RefreshCw, RotateCcw, RotateCw, Scissors, ScissorsLineDashed, SlidersHorizontal, Spline, Trash2 } from "lucide-react";
 import { setElementParam } from "../../editor/actions";
 import { CC_ICON_STROKE } from "../../tokens";
 import { FreezeFrameIcon } from "../../icons";
@@ -58,6 +58,8 @@ interface EditPanelProps {
 	onOpenVolumeKeys?: () => void;
 	/** Opens the EQ panel. Present only for audio-capable clips. */
 	onOpenEq?: () => void;
+	/** Opens the noise-reduction panel. Present only for audio-capable clips. */
+	onOpenNoiseReduction?: () => void;
 	/** Fade lengths in SECONDS; the engine clamps in + out to the clip. */
 	onSetAudioFade?: (args: { fadeIn: number; fadeOut: number }) => void;
 	onSetFraming?: (mode: "fit" | "fill") => void;
@@ -125,6 +127,7 @@ export function EditPanel({
 	onSetVolume,
 	onOpenVolumeKeys,
 	onOpenEq,
+	onOpenNoiseReduction,
 	audioRole = null,
 	onSetAudioRole,
 	ducking,
@@ -382,6 +385,16 @@ export function EditPanel({
 						>
 							<SlidersHorizontal size={20} strokeWidth={CC_ICON_STROKE} />
 							<span>Equalizer</span>
+						</button>
+					)}
+					{onOpenNoiseReduction && (
+						<button
+							type="button"
+							className="cc-panel-actions__btn"
+							onClick={onOpenNoiseReduction}
+						>
+							<AudioWaveform size={20} strokeWidth={CC_ICON_STROKE} />
+							<span>Noise reduction</span>
 						</button>
 					)}
 					{onSetAudioRole && (
