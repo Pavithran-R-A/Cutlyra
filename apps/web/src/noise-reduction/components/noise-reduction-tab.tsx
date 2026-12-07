@@ -53,7 +53,8 @@ export function NoiseReductionTab({
 					patch: {
 						params: {
 							...element.params,
-							noiseReduction: next as any,
+							// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+							noiseReduction: next as unknown as (typeof element.params)[string],
 						},
 					},
 				},
@@ -70,7 +71,8 @@ export function NoiseReductionTab({
 					updates: {
 						params: {
 							...element.params,
-							noiseReduction: next as any,
+							// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+							noiseReduction: next as unknown as (typeof element.params)[string],
 						},
 					},
 				},
