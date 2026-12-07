@@ -82,6 +82,11 @@ export class AudioManager {
 	>();
 	private queuedSources = new Set<AudioBufferSourceNode>();
 	private preparedClipBuffers = new Map<string, Promise<AudioBuffer | null>>();
+	// Aggregate in-flight prepared-buffer byte budget. Tracks an estimate of
+	// the decoded + trimmed + processed + retimed buffers held for each clip so
+	// that several simultaneous denoised clips cannot OOM the tab.
+	private preparedClipBufferBytes = new Map<string, number>();
+	private readonly PREPARED_BUFFER_BUDGET_BYTES = 256 * 1024 * 1024;
 	private decodedBuffers = new Map<string, Promise<AudioBuffer | null>>();
 	private playbackSessionId = 0;
 	private lastIsPlaying = false;
@@ -121,6 +126,7 @@ export class AudioManager {
 		this.unsubscribers = [];
 		this.disposeSinks();
 		this.preparedClipBuffers.clear();
+		this.preparedClipBufferBytes.clear();
 		this.decodedBuffers.clear();
 		if (this.audioContext) {
 			void this.audioContext.close();
@@ -168,6 +174,7 @@ export class AudioManager {
 	private handleTimelineChange = (): void => {
 		this.disposeSinks();
 		this.preparedClipBuffers.clear();
+		this.preparedClipBufferBytes.clear();
 		this.decodedBuffers.clear();
 
 		if (!this.editor.playback.getIsPlaying()) return;
@@ -947,6 +954,25 @@ export class AudioManager {
 				return null;
 			}
 
+			// Aggregate byte-based memory budget: account for the decoded,
+			// trimmed, processed (denoised) and retimed buffers that will be
+			// held simultaneously for this clip. Refuse instead of OOMing.
+			const channels = decodedBuffer.numberOfChannels;
+			const estimatedBytes =
+				decodedBuffer.length * channels * 4 * 3 +
+				Math.round(clip.duration * decodedBuffer.sampleRate) * channels * 4;
+			let currentTotal = 0;
+			for (const b of this.preparedClipBufferBytes.values()) {
+				currentTotal += b;
+			}
+			if (currentTotal + estimatedBytes > this.PREPARED_BUFFER_BUDGET_BYTES) {
+				console.warn(
+					"Prepared clip buffer budget exceeded; refusing to allocate",
+				);
+				return null;
+			}
+			this.preparedClipBufferBytes.set(cacheKey, estimatedBytes);
+
 			const nrRaw = (clip.timelineElement.params as { noiseReduction?: unknown } | undefined)?.noiseReduction;
 			const nrEnabled =
 				!!nrRaw &&
@@ -1039,6 +1065,7 @@ export class AudioManager {
 			// of replaying the same failure.
 			if (this.preparedClipBuffers.get(cacheKey) === promise) {
 				this.preparedClipBuffers.delete(cacheKey);
+				this.preparedClipBufferBytes.delete(cacheKey);
 			}
 		});
 		return promise;

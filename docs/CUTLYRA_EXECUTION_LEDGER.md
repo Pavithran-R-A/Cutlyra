@@ -1069,3 +1069,10 @@ progress and a malformed-source rejection.
   denoised clip across fan noise, hum, hiss and variable background noise.
 - Stage 5 sound library, Stage 6 creator tools and feature freeze, Stage 7 QA,
   Stage 8 release qualification; physical-device EQ/noise-reduction journey.
+
+## Resume point (2026-12-06)
+
+- Merged PR #147: playback routing, trim identity, native cache eviction, decoded-AAC drain fix.
+- Added aggregate byte-based prepared-buffer budget guard in AudioManager (256 MB cap) accounting for decoded/trimmed/processed/retime buffers.
+- Remaining from mission: Phase 2 deeper (session cancellation/stale-render invalidation, user-facing failure surfacing, native WAV payload integrity verification, concurrent-export/active-artifact/temp-ownership/disk-admission verification, pinned-over-budget handling); Phase 3 mobile noise-reduction panel (enable/disable, strength, A/B, progress, cancel/retry, errors, undo/redo, save/reopen, archive/restore, slider coalescing); Phase 4 performance qualification; Phase 5 offline sound library; Phase 6 feature freeze + acceptance matrix; Phase 7 release qualification.
+- Android device verification still requires CI (no local adb/emulator).
