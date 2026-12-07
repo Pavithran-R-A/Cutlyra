@@ -1,5 +1,3 @@
-import { Window } from "happy-dom";
-
 /**
  * Component-level regression tests for the Android noise-reduction panel.
  *
@@ -14,24 +12,11 @@ import { Window } from "happy-dom";
  *  - "Hold for original" previews the bypass and discards it on release, so a
  *    comparison never reaches the persisted project.
  */
-// Bun runs every test file in ONE process, so `@testing-library/react` and
-// react-dom are shared with the other DOM test in this package. Replacing the
-// globals a second time leaves React bound to the first window while queries
-// look at the second one (renders then appear empty). Install the DOM only if
-// it is not already there.
-const globals = globalThis as Record<string, unknown>;
-if (typeof globals.document === "undefined") {
-	const window = new Window({ url: "http://localhost/" });
-	globals.window = window;
-	globals.document = window.document;
-	globals.navigator = window.navigator;
-	globals.HTMLElement = window.HTMLElement;
-	globals.Element = window.Element;
-	globals.Node = window.Node;
-	globals.MutationObserver = window.MutationObserver;
-	globals.ResizeObserver = window.ResizeObserver;
-	globals.getComputedStyle = window.getComputedStyle.bind(window);
-}
+import { installDom } from "../../test-support/install-dom";
+
+// Shared, idempotent DOM: render and queries must use ONE document even though
+// several test files run in the same Bun process.
+installDom();
 
 import { beforeEach, describe, expect, test, mock } from "bun:test";
 import type { EditorCore } from "@cutlyra/editor-core";
