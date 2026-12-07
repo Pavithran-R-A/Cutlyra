@@ -15,7 +15,7 @@ import { SheetHeader } from "../sheet-header";
 import { ParamRow } from "../editor/param-row";
 import { ToggleRow } from "../editor/param-row";
 import { CC_ICON_STROKE } from "../../tokens";
-import { setElementNoiseReduction } from "../../editor/actions";
+import { commitNoiseReduction } from "./noise-reduction-commit";
 
 interface NoiseReductionPanelProps {
 	editor: EditorCore;
@@ -102,7 +102,7 @@ export function NoiseReductionPanel({
 
 	const commit = (next: NoiseReductionParams) => {
 		const normalized = normalizeNoiseReductionParams(next);
-		setElementNoiseReduction({ editor, ref: elementRef, value: normalized });
+		commitNoiseReduction({ editor, ref: elementRef, value: normalized });
 		setDraft({ element, value: normalized });
 		if (normalized.enabled) {
 			void audio.prepareNoiseReduction({ elementId });

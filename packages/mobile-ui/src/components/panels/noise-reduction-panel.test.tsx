@@ -41,8 +41,10 @@ import type { ElementRef, TimelineElement } from "@cutlyra/editor-core/timeline"
 type Commit = { ref: ElementRef; value: unknown };
 const commits: Commit[] = [];
 
-mock.module("../../editor/actions", () => ({
-	setElementNoiseReduction: ({ ref, value }: Commit) => {
+// A dedicated module, not `../../editor/actions`: Bun mocks modules for the
+// whole process, and the EQ panel's tests mock the shared actions module.
+mock.module("./noise-reduction-commit", () => ({
+	commitNoiseReduction: ({ ref, value }: Commit) => {
 		commits.push({ ref, value });
 	},
 }));
