@@ -11,7 +11,8 @@ import {
 	SectionHeader,
 	SectionTitle,
 } from "@/components/section";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import type { AudioElement, VideoElement } from "@/timeline";
 const NOISE_REDUCTION_STRENGTH_MIN_DB = 0;
 const NOISE_REDUCTION_STRENGTH_MAX_DB = 24;
@@ -45,12 +46,25 @@ export function NoiseReductionTab({
 	const editor = useEditor();
 	const value = readNr(element);
 	const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const [comparing, setComparing] = useState(false);
 
 	const schedulePreview = (next: NoiseReductionValue) => {
 		if (previewTimer.current) clearTimeout(previewTimer.current);
 		previewTimer.current = setTimeout(() => {
 			preview(next);
 		}, 120);
+	};
+
+	const startComparing = () => {
+		if (!value.enabled) return;
+		setComparing(true);
+		preview({ ...value, enabled: false });
+	};
+
+	const stopComparing = () => {
+		if (!comparing) return;
+		setComparing(false);
+		preview(value);
 	};
 
 	const commit = (next: NoiseReductionValue) => {
@@ -104,7 +118,7 @@ export function NoiseReductionTab({
 							}
 						/>
 					</SectionField>
-					<SectionField label="Strength">
+					<SectionField label={`Strength (${value.strengthDb} dB)`}>
 						<Slider
 							min={NOISE_REDUCTION_STRENGTH_MIN_DB}
 							max={NOISE_REDUCTION_STRENGTH_MAX_DB}
@@ -120,6 +134,21 @@ export function NoiseReductionTab({
 							disabled={!value.enabled}
 						/>
 					</SectionField>
+					{value.enabled ? (
+						<SectionField label="Compare">
+							<Button
+								variant="outline"
+								size="sm"
+								aria-pressed={comparing}
+								onPointerDown={startComparing}
+								onPointerUp={stopComparing}
+								onPointerLeave={stopComparing}
+								onPointerCancel={stopComparing}
+							>
+								{comparing ? "Original" : "Hold for original"}
+							</Button>
+						</SectionField>
+					) : null}
 				</SectionFields>
 			</SectionContent>
 		</Section>
