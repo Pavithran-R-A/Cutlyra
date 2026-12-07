@@ -29,6 +29,7 @@ import { ClipEffectsTab, StandaloneEffectTab } from "@/effects/components/effect
 import { MasksTab } from "@/masks/components/masks-tab";
 import { SpeedTab } from "@/speed/components/speed-tab";
 import { GraphicTab } from "@/graphics/components/graphic-tab";
+import { NoiseReductionTab } from "@/noise-reduction/components/noise-reduction-tab";
 import { OcShapesIcon } from "@/components/icons";
 
 const TRANSFORM_PARAM_KEYS = [
@@ -150,6 +151,21 @@ function buildAudioTab({
 				paramKeys={AUDIO_PARAM_KEYS}
 				sectionKey="audio"
 			/>
+		),
+	};
+}
+
+function buildNoiseReductionTab({
+	element,
+}: {
+	element: AudioElement | VideoElement;
+}): PropertiesTabDef {
+	return {
+		id: "noise-reduction",
+		label: "Noise reduction",
+		icon: <HugeiconsIcon icon={MagicWand05Icon} size={16} />,
+		content: ({ trackId }) => (
+			<NoiseReductionTab element={element} trackId={trackId} />
 		),
 	};
 }
@@ -302,7 +318,9 @@ function getVideoConfig({
 		defaultTab: "transform",
 		tabs: [
 			buildTransformTab({ element }),
-			...(showAudioTab ? [buildAudioTab({ element })] : []),
+			...(showAudioTab
+				? [buildAudioTab({ element }), buildNoiseReductionTab({ element })]
+				: []),
 			buildSpeedTab({ element }),
 			buildBlendingTab({ element }),
 			buildMasksTab({ element }),
@@ -366,7 +384,11 @@ function getAudioConfig({
 }): ElementPropertiesConfig {
 	return {
 		defaultTab: "audio",
-		tabs: [buildAudioTab({ element }), buildSpeedTab({ element })],
+		tabs: [
+		buildAudioTab({ element }),
+		buildNoiseReductionTab({ element }),
+		buildSpeedTab({ element }),
+	],
 	};
 }
 

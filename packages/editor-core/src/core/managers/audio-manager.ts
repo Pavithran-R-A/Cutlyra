@@ -1,4 +1,5 @@
 import type { EditorCore } from "@/core";
+import { toast } from "@/core/notifications";
 import { TICKS_PER_SECOND } from "@/wasm";
 import { clampRetimeRate } from "@/retime/rate";
 import {
@@ -86,6 +87,7 @@ export class AudioManager {
 	// the decoded + trimmed + processed + retimed buffers held for each clip so
 	// that several simultaneous denoised clips cannot OOM the tab.
 	private preparedClipBufferBytes = new Map<string, number>();
+	private preparedClipCancellations = new Map<string, { aborted: boolean }>();
 	private readonly PREPARED_BUFFER_BUDGET_BYTES = 256 * 1024 * 1024;
 	private decodedBuffers = new Map<string, Promise<AudioBuffer | null>>();
 	private playbackSessionId = 0;
@@ -125,6 +127,14 @@ export class AudioManager {
 		}
 		this.unsubscribers = [];
 		this.disposeSinks();
+		for (const c of this.preparedClipCancellations.values()) {
+			c.aborted = true;
+		}
+		this.preparedClipCancellations.clear();
+		for (const c of this.preparedClipCancellations.values()) {
+			c.aborted = true;
+		}
+		this.preparedClipCancellations.clear();
 		this.preparedClipBuffers.clear();
 		this.preparedClipBufferBytes.clear();
 		this.decodedBuffers.clear();
@@ -173,6 +183,14 @@ export class AudioManager {
 
 	private handleTimelineChange = (): void => {
 		this.disposeSinks();
+		for (const c of this.preparedClipCancellations.values()) {
+			c.aborted = true;
+		}
+		this.preparedClipCancellations.clear();
+		for (const c of this.preparedClipCancellations.values()) {
+			c.aborted = true;
+		}
+		this.preparedClipCancellations.clear();
 		this.preparedClipBuffers.clear();
 		this.preparedClipBufferBytes.clear();
 		this.decodedBuffers.clear();
@@ -541,6 +559,11 @@ export class AudioManager {
 			source.disconnect();
 		}
 		this.queuedSources.clear();
+
+		for (const c of this.preparedClipCancellations.values()) {
+			c.aborted = true;
+		}
+		this.preparedClipCancellations.clear();
 	}
 
 	private async runClipIterator({
@@ -943,6 +966,9 @@ export class AudioManager {
 			return existing;
 		}
 
+		const cancellation = { aborted: false };
+		this.preparedClipCancellations.set(cacheKey, cancellation);
+
 		const promise = (async () => {
 			const audioContext = this.ensureAudioContext();
 			if (!audioContext) {
@@ -969,6 +995,10 @@ export class AudioManager {
 				console.warn(
 					"Prepared clip buffer budget exceeded; refusing to allocate",
 				);
+				toast.warning({
+					message: "Not enough memory for noise reduction",
+					description: "Try shorter clips or close other projects.",
+				});
 				return null;
 			}
 			this.preparedClipBufferBytes.set(cacheKey, estimatedBytes);
@@ -1015,6 +1045,10 @@ export class AudioManager {
 			const MAX_PREPARED_SPAN_SAMPLES = 10 * 60 * 48000; // 10 min @48k
 			if (spanLength > MAX_PREPARED_SPAN_SAMPLES) {
 				console.warn("Prepared clip span too long for in-memory buffer; refusing");
+				toast.warning({
+					message: "Noise reduction unavailable for this clip",
+					description: "Clip is longer than the supported 10-minute limit.",
+				});
 				return null;
 			}
 				const spanBuffer = audioContext.createBuffer(
@@ -1040,11 +1074,16 @@ export class AudioManager {
 						audioContext,
 						trimStartSample: startSample,
 						trimEndSample: endSample,
+						cancellation,
 					});
 					sourceBuffer = denoised;
 					trimStart = 0;
 				} catch (error) {
 					console.warn("Failed to denoise preview audio:", error);
+					toast.error({
+						message: "Noise reduction failed",
+						description: String(error),
+					});
 					return null;
 				}
 			}
@@ -1066,6 +1105,7 @@ export class AudioManager {
 			if (this.preparedClipBuffers.get(cacheKey) === promise) {
 				this.preparedClipBuffers.delete(cacheKey);
 				this.preparedClipBufferBytes.delete(cacheKey);
+				this.preparedClipCancellations.delete(cacheKey);
 			}
 		});
 		return promise;

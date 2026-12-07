@@ -194,6 +194,7 @@ export async function denoiseAudioBuffer({
 	audioContext,
 	trimStartSample,
 	trimEndSample,
+	cancellation,
 }: {
 	buffer: AudioBuffer;
 	params: NoiseReductionParams;
@@ -206,6 +207,8 @@ export async function denoiseAudioBuffer({
 	trimStartSample?: number;
 	/** Absolute source sample (exclusive) this buffer covers. Defaults to buffer.length. */
 	trimEndSample?: number;
+	/** Optional cancellation handle; aborted renders reject and are not cached. */
+	cancellation?: { aborted: boolean };
 }): Promise<AudioBuffer> {
 	const startSample =
 		trimStartSample !== undefined
@@ -230,7 +233,7 @@ export async function denoiseAudioBuffer({
 	const handle = await cache.ensureStreaming({
 		identity,
 		source,
-		cancellation: { aborted: false } as DenoiseCancellation,
+		cancellation: (cancellation ?? { aborted: false }) as DenoiseCancellation,
 	});
 	const ctx =
 		audioContext ??
