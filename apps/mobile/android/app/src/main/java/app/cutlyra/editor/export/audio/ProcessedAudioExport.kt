@@ -46,6 +46,8 @@ object ProcessedAudioExport {
     private const val FREE_SPACE_RESERVE_BYTES = 16L * 1024 * 1024
     /** A decode this far short of the span is a real failure, not a rounding. */
     private const val MAX_SHORTFALL_FRAMES = 4800L
+    /** Sidecar holding the published WAV's SHA-256, one per artifact. */
+    private const val DIGEST_SUFFIX = ".sha256"
 
     data class Artifact(
         /** Published WAV covering exactly the clip's source span. */
@@ -99,12 +101,22 @@ object ProcessedAudioExport {
                 onProgress = { local -> onProgress(base + slice * local) },
             )
         }
-        // Pin every artifact produced by this export until it completes:
-        // eviction must never delete a file a concurrent/just-finished
-        // render still needs.
-        enforceDiskBudget(directory, pinned = artifacts.values.map { it.file }.toSet())
+        // Pin every artifact produced by this export until the caller releases
+        // it: Media3 reads them for the whole export, and eviction must never
+        // delete a file an in-flight (or just-finished) render still needs.
+        ProcessedAudioPins.pin(artifacts.values.map { it.file })
+        enforceDiskBudget(directory)
         onProgress(1.0)
         return artifacts
+    }
+
+    /**
+     * Drop this export's pins once nothing reads the artifacts any more
+     * (completed, failed or cancelled). Releasing more times than the pins
+     * were taken is harmless; an artifact left pinned is simply never evicted.
+     */
+    fun releaseArtifacts(artifacts: Map<String, Artifact>) {
+        ProcessedAudioPins.release(artifacts.values.map { it.file })
     }
 
     /** Clips that will actually reach an audio-only sequence item. */
@@ -164,18 +176,20 @@ object ProcessedAudioExport {
         val output = File(directory, "$key.wav")
         val existing = WavPcm.readHeader(output)
         if (existing != null && existing.frameCount > 0) {
-            // Verify the cached artifact fully matches the requested span.
+            // Verify the cached artifact fully matches the requested span…
             val exactFrames = exactFrameCount(
                 sourceTicks = clip.sourceEndTicks - clip.sourceStartTicks,
                 ticksPerSecond = ticksPerSecond,
                 sampleRate = existing.sampleRate,
             )
-            if (existing.frameCount == exactFrames) {
+            // …and that its payload is still the bytes this render published. A
+            // corrupted or partially overwritten cache file must be rendered
+            // again, never played as if it were the cleaned audio.
+            if (existing.frameCount == exactFrames && artifactPayloadIntact(output)) {
                 return Artifact(output, existing.sampleRate, existing.frameCount, existing.channelCount)
             }
-            output.delete()
         }
-        if (output.exists()) output.delete()
+        deleteArtifact(output)
 
         val startMs = clip.sourceStartTicks * 1000L / ticksPerSecond
         val endMs = clip.sourceEndTicks * 1000L / ticksPerSecond
@@ -258,15 +272,16 @@ object ProcessedAudioExport {
                         "(${header.frameCount} frames at ${header.sampleRate} Hz, expected $exactFrames at ${pcm.sampleRate} Hz)",
                 )
             }
+            recordDigest(output)
             return Artifact(output, header.sampleRate, header.frameCount, header.channelCount)
         } catch (cancelled: CancellationException) {
-            output.delete()
+            deleteArtifact(output)
             throw cancelled
         } catch (unsupported: ExportUnsupportedException) {
-            output.delete()
+            deleteArtifact(output)
             throw unsupported
         } catch (error: Exception) {
-            output.delete()
+            deleteArtifact(output)
             throw ExportUnsupportedException(
                 "noise reduction could not be applied to clip \"${clip.name}\": " +
                     (error.message ?: error.javaClass.simpleName),
@@ -345,18 +360,66 @@ object ProcessedAudioExport {
      * else (a `content://` a streamed import left behind) is refused loudly
      * rather than exported untreated.
      */
-    /** Evict oldest cached artifacts until total size is within budget. */
-    private fun enforceDiskBudget(directory: File, pinned: Set<File> = emptySet()) {
+    /**
+     * Evict the oldest cached artifacts until the total size is within budget.
+     * An artifact any live export still holds ([ProcessedAudioPins]) is skipped:
+     * Media3 reads it for the rest of that export, and deleting it mid-export
+     * would fail the export (or, worse, hand it a truncated file).
+     */
+    internal fun enforceDiskBudget(directory: File, budgetBytes: Long = DISK_BUDGET_BYTES) {
         val files = directory.listFiles { f -> f.isFile && f.name.endsWith(".wav") } ?: return
         var total = files.sumOf { it.length() }
-        if (total <= DISK_BUDGET_BYTES) return
-        // Never evict artifacts required by the current export.
+        if (total <= budgetBytes) return
         for (file in files.sortedBy { it.lastModified() }) {
-            if (total <= DISK_BUDGET_BYTES) break
-            if (file in pinned) continue
+            if (total <= budgetBytes) break
+            if (ProcessedAudioPins.isPinned(file)) continue
             val len = file.length()
-            if (file.delete()) total -= len
+            if (file.delete()) {
+                total -= len
+                digestFileFor(file).delete()
+            }
         }
+    }
+
+    /** An artifact and its digest sidecar, together or not at all. */
+    private fun deleteArtifact(artifact: File) {
+        artifact.delete()
+        digestFileFor(artifact).delete()
+    }
+
+    private fun digestFileFor(artifact: File): File =
+        File(artifact.parentFile, artifact.name + DIGEST_SUFFIX)
+
+    /** SHA-256 of [artifact], recorded next to it when it is published. */
+    internal fun recordDigest(artifact: File) {
+        runCatching { digestFileFor(artifact).writeText(computeDigest(artifact)) }
+    }
+
+    /**
+     * True only when [artifact] still hashes to the value recorded when it was
+     * published. A missing sidecar (an artifact from an older build, or a copy
+     * whose digest was never written) is a miss, not a pass: the caller renders
+     * the clip again instead of trusting an unverified payload.
+     */
+    internal fun artifactPayloadIntact(artifact: File): Boolean {
+        val sidecar = digestFileFor(artifact)
+        if (!artifact.isFile || !sidecar.isFile) return false
+        val recorded = runCatching { sidecar.readText().trim().lowercase() }.getOrNull()
+        if (recorded.isNullOrEmpty()) return false
+        return runCatching { computeDigest(artifact) == recorded }.getOrDefault(false)
+    }
+
+    private fun computeDigest(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        java.io.FileInputStream(file).use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
     }
 
     internal fun resolveSourceFile(sourceUri: String?): File {
@@ -378,4 +441,37 @@ object ProcessedAudioExport {
         }
         return file
     }
+}
+
+/**
+ * In-process reference counts for published artifacts.
+ *
+ * A rendered WAV is read by Media3 for as long as its export runs, while the
+ * disk-budget pass runs at the end of every render — including a later export
+ * started from the export sheet, or a retry after a failure. Eviction therefore
+ * has to know which artifacts a live export still holds, not just which ones
+ * the current render just produced; pinning by path with a count is enough
+ * because every export runs on one thread and holds its own set of paths.
+ */
+internal object ProcessedAudioPins {
+    private val counts = HashMap<String, Int>()
+
+    fun pin(files: Collection<File>) {
+        for (file in files) {
+            val key = file.absolutePath
+            counts[key] = (counts[key] ?: 0) + 1
+        }
+    }
+
+    fun release(files: Collection<File>) {
+        for (file in files) {
+            val key = file.absolutePath
+            val count = counts[key] ?: continue
+            if (count <= 1) counts.remove(key) else counts[key] = count - 1
+        }
+    }
+
+    fun isPinned(file: File): Boolean = counts.containsKey(file.absolutePath)
+
+    fun pinnedCount(): Int = counts.size
 }

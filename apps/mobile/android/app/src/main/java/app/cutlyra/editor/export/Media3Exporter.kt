@@ -158,6 +158,9 @@ object Media3Exporter {
                 mainHandler.post {
                     preparing = false
                     if (prepareCancelled) {
+                        // Cancelled between the last artifact and the
+                        // composition: Media3 will never read them.
+                        ProcessedAudioExport.releaseArtifacts(artifacts)
                         onEvent(Event.Error("export cancelled"))
                         return@post
                     }
@@ -184,6 +187,15 @@ object Media3Exporter {
         mainHandler: Handler,
         onEvent: (Event) -> Unit,
     ) {
+        // The artifacts stay pinned for exactly as long as Media3 reads them:
+        // released on this export's single terminal event (done or error,
+        // through both encoder tiers), never earlier.
+        val report: (Event) -> Unit = { event ->
+            if (event is Event.Done || event is Event.Error) {
+                ProcessedAudioExport.releaseArtifacts(processedAudio)
+            }
+            onEvent(event)
+        }
         run {
             try {
                 val composition = EdlToComposition.buildComposition(
@@ -210,17 +222,17 @@ object Media3Exporter {
                     useSoftwareEncoder = false,
                     outputParams = outputParams,
                     progressOffset = PREPARE_PROGRESS_SHARE,
-                    onEvent = onEvent,
+                    onEvent = report,
                 )
             } catch (e: ExportUnsupportedException) {
-                onEvent(Event.Error(diagnosticMessage(e, "EDL has an unsupported construct for native export")))
+                report(Event.Error(diagnosticMessage(e, "EDL has an unsupported construct for native export")))
             } catch (e: Exception) {
                 // Stage 11 physical QA (iQOO I2221): media3 can throw a
                 // message-less exception synchronously out of
                 // `Transformer.start()` — surfacing only the fallback string
                 // hid the real fault. Log the full stack and name the class.
                 android.util.Log.e("cutlyra-export", "export failed to start", e)
-                onEvent(Event.Error(diagnosticMessage(e, "export failed to start")))
+                report(Event.Error(diagnosticMessage(e, "export failed to start")))
             }
         }
     }
