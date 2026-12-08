@@ -106,6 +106,109 @@ class NoiseReductionPanelInstrumentedTest {
         )
     }
 
+    /**
+     * The panel's own behaviour, on the real engine, for two different clips.
+     *
+     * `ExportNoiseReductionInstrumentedTest` proves the artifact and the decoded
+     * AAC; the component suite proves the panel's state machine. What neither
+     * covers is the shipping app: that toggling the row actually drives the
+     * engine to `ready` for the *selected* clip, that a second clip has its own
+     * independent state, and that the panel's Undo/Redo act on the committed
+     * param rather than a local draft.
+     */
+    @Test
+    fun enablingRefinesTheSelectedClipOnlyAndUndoRedoFollowsTheProject() {
+        find(By.text("+ New project"), 60_000).click()
+
+        // --- clip A -------------------------------------------------------
+        insertSound("Soft Chime")
+        openNoiseReduction()
+        assertNotNull(
+            "a fresh clip must report that it is untreated",
+            device.wait(Until.findObject(By.text("Not processed")), 15_000),
+        )
+        toggleNoiseReduction()
+        awaitStatus("Processed", 180_000)
+
+        // --- clip B -------------------------------------------------------
+        closePanel()
+        insertSound("Deep Pulse")
+        openNoiseReduction()
+        assertNotNull(
+            "the second clip must not inherit the first clip's processed state",
+            device.wait(Until.findObject(By.text("Not processed")), 20_000),
+        )
+        assertTrue(
+            "the second clip's toggle must start off",
+            device.wait(Until.gone(By.text("Processed")), 5_000),
+        )
+
+        // Enabling B processes B, not A.
+        toggleNoiseReduction()
+        awaitStatus("Processed", 180_000)
+
+        // Undo returns the committed param to "off", so the status row (which
+        // only renders while enabled) leaves with it.
+        find(By.text("Undo"), 15_000).click()
+        assertTrue(
+            "Undo must return the clip to the untreated state",
+            device.wait(Until.gone(By.text("Processed")), 20_000),
+        )
+
+        // Redo restores it; the engine still holds the finished artifact, so the
+        // panel must not claim it needs to process again.
+        find(By.text("Redo"), 15_000).click()
+        awaitStatus("Processed", 60_000)
+
+        assertEquals(PACKAGE, device.currentPackageName)
+    }
+
+    /** Insert a bundled sound through the Audio sheet; it becomes selected. */
+    private fun insertSound(name: String) {
+        find(By.text("Audio"), 60_000).click()
+        findScrolling(By.textContains(name), 30_000).click()
+        device.wait(Until.gone(By.textContains("Adding")), 30_000)
+        device.pressBack()
+        device.wait(Until.gone(By.textContains("Bundled local sounds")), 10_000)
+    }
+
+    private fun openNoiseReduction() {
+        find(By.text("Edit"), 30_000).click()
+        find(By.text("Noise reduction"), 30_000).click()
+        find(By.text("Strength"), 30_000)
+    }
+
+    private fun closePanel() {
+        device.pressBack()
+        device.wait(Until.gone(By.text("Strength")), 15_000)
+    }
+
+    /**
+     * Taps the toggle ROW, not the sheet title: both read "Noise reduction",
+     * and the row is the lower of the two nodes.
+     */
+    private fun toggleNoiseReduction() {
+        val deadline = System.currentTimeMillis() + 20_000
+        while (System.currentTimeMillis() < deadline) {
+            val nodes = device.findObjects(By.text("Noise reduction"))
+            val row = nodes.maxByOrNull { it.visibleBounds.top }
+            if (row != null) {
+                row.click()
+                return
+            }
+            device.waitForIdle()
+        }
+        throw AssertionError("the noise-reduction toggle row never appeared")
+    }
+
+    /** Waits for one engine status label (idle / processing / ready / …). */
+    private fun awaitStatus(label: String, timeoutMs: Long) {
+        assertNotNull(
+            "the panel never reached \"$label\" within ${timeoutMs}ms",
+            device.wait(Until.findObject(By.text(label)), timeoutMs),
+        )
+    }
+
     private fun find(selector: BySelector, timeoutMs: Long): UiObject2 =
         device.wait(Until.findObject(selector), timeoutMs)
             ?: throw AssertionError("timed out after ${timeoutMs}ms waiting for $selector")
