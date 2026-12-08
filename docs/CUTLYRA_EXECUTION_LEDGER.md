@@ -1076,3 +1076,51 @@ progress and a malformed-source rejection.
 - Added aggregate byte-based prepared-buffer budget guard in AudioManager (256 MB cap) accounting for decoded/trimmed/processed/retime buffers.
 - Remaining from mission: Phase 2 deeper (session cancellation/stale-render invalidation, user-facing failure surfacing, native WAV payload integrity verification, concurrent-export/active-artifact/temp-ownership/disk-admission verification, pinned-over-budget handling); Phase 3 mobile noise-reduction panel (enable/disable, strength, A/B, progress, cancel/retry, errors, undo/redo, save/reopen, archive/restore, slider coalescing); Phase 4 performance qualification; Phase 5 offline sound library; Phase 6 feature freeze + acceptance matrix; Phase 7 release qualification.
 - Android device verification still requires CI (no local adb/emulator).
+
+## Phase 4 — denoise artifact lifetime + payload integrity (PR #152, squash 1fa19d15)
+
+- `ProcessedAudioExport.enforceDiskBudget` was only told about the artifacts the
+  current render had just produced, so a second export (sheet reopened, or a
+  retry) could evict WAVs Media3 was still reading for an in-flight export.
+  Artifacts are now reference-counted by path (`ProcessedAudioPins`) and released
+  on the export's single terminal event (`Done`/`Error`, both encoder tiers) and
+  on the cancel-between-render-and-composition path.
+- Cache hits trusted the WAV header alone. Each published artifact now records a
+  SHA-256 sidecar; a cache hit requires a matching digest, and a missing or
+  mismatched one re-renders the clip instead of playing an unverified payload.
+- New `ProcessedAudioPinsTest` (JVM, 4 tests): pin/release refcounting, eviction
+  keeps pinned artifacts and their digests, released artifacts become evictable,
+  corrupted payload invalidates the cache hit.
+- New `NoiseReductionPanelInstrumentedTest` (UiAutomator): the customer journey
+  New project → Audio → bundled sound → Edit → Noise reduction → panel mounted →
+  Back leaves the editor mounted. API-35 job ran 145 tests, all green; before
+  this change that job ran 144.
+- All seven required checks SUCCESS (API-35 16m12s, R8 14m34s).
+
+## Phase 5 — offline sound library: categories, search, preview (PR #153)
+
+- Catalogue: 8 bundled entries across Notification / Beat / Ambient / Interface,
+  all generated in-house by `synthesizeToneWavDataUri` (deterministic, zero
+  network, no binary assets). Provenance is documented in the module: every
+  sample is generated from a frequency, duration and envelope, so no third-party
+  audio or licence is carried; the CC0/OFL file-backed swap path stays recorded
+  for when real assets arrive.
+- New pure helpers `localSoundCategories`, `groupLocalSounds`,
+  `searchLocalSounds` (case-insensitive over name/category/id; category filter
+  composes with the query) with `local-sounds.test.ts` covering catalogue
+  integrity, grouping order and filtering.
+- Audio panel: search field, category chips built from the catalogue, grouped
+  sound list, and a per-sound preview that plays the same WAV bytes an insert
+  materializes — one at a time, stopped on close, cleared if playback fails.
+  Insert remains one tap on the sound name.
+- The journey test scrolls the sheet when the target sound is below the fold,
+  since the panel gained a search field and chips.
+
+## Resume point (2026-12-08)
+
+- `main` @ 1fa19d15 (PR #152 merged). PR #153 open on `feat/offline-sound-library`.
+- Remaining from mission: Phase 6 feature freeze + acceptance matrix, Phase 7
+  release qualification (QA APK/AAB, checksums, R8 mapping, release notes).
+  No Play upload, no signing changes, nothing published.
+- Android device verification still requires CI (no local emulator; local Gradle
+  needs `~/.jdks/jdk-21.0.12.1+1`).

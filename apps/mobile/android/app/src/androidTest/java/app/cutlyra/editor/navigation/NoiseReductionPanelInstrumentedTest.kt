@@ -64,9 +64,10 @@ class NoiseReductionPanelInstrumentedTest {
         find(By.text("+ New project"), 60_000).click()
 
         // Audio panel → a bundled local sound becomes a real audio clip and is
-        // selected on insert.
+        // selected on insert. The sound list can sit below the fold (the panel
+        // now carries a search field and category chips), so scroll if needed.
         find(By.text("Audio"), 60_000).click()
-        find(By.textContains("Soft Chime"), 30_000).click()
+        findScrolling(By.textContains("Soft Chime"), 30_000).click()
 
         // The sheet stays open after a sound insert, so leave it and go to Edit.
         // (Whether the insert already finished does not matter: the wait below
@@ -108,4 +109,23 @@ class NoiseReductionPanelInstrumentedTest {
     private fun find(selector: BySelector, timeoutMs: Long): UiObject2 =
         device.wait(Until.findObject(selector), timeoutMs)
             ?: throw AssertionError("timed out after ${timeoutMs}ms waiting for $selector")
+
+    /**
+     * Finds [selector], scrolling the sheet body upwards when it is below the
+     * fold. The swipe stays inside the panel (never from the scrim, which would
+     * dismiss it) and each attempt is short, so a genuinely missing node still
+     * fails within the overall timeout.
+     */
+    private fun findScrolling(selector: BySelector, timeoutMs: Long): UiObject2 {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            device.wait(Until.findObject(selector), 2_000)?.let { return it }
+            val x = device.displayWidth / 2
+            val top = (device.displayHeight * 0.75).toInt()
+            val bottom = (device.displayHeight * 0.45).toInt()
+            device.swipe(x, top, x, bottom, 20)
+            device.waitForIdle()
+        }
+        throw AssertionError("timed out after ${timeoutMs}ms waiting for $selector")
+    }
 }
