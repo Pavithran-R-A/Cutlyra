@@ -111,7 +111,13 @@ export class AudioManager {
 	 *  the key). */
 	private noiseReductionJobs = new Map<
 		string,
-		{ elementId: string; cancellation: { aborted: boolean } }
+		{
+			elementId: string;
+			cancellation: { aborted: boolean };
+			/** The render this job owns, so Cancel/Retry can tell its own
+			 *  promise from a newer one that took the same cache key. */
+			promise?: Promise<AudioBuffer | null>;
+		}
 	>();
 	/** Per-clip processing state shared with the UI (see
 	 *  audio/noise-reduction-status.ts). */
@@ -877,8 +883,28 @@ export class AudioManager {
 		elementId: string;
 	}): Promise<void> {
 		const clip = await this.findClipForElement({ elementId });
-		if (!clip) return;
-		if (!this.readNoiseReductionParamsForClip({ clip })) return;
+		if (!clip) {
+			// The request was accepted (the user just switched the feature on),
+			// so it must end in a state the panel can show. Returning silently
+			// left the UI at idle/queued forever with no way to retry.
+			const generation = this.noiseReductionStatus.begin({ elementId });
+			this.noiseReductionStatus.fail({
+				elementId,
+				generation,
+				error:
+					"This clip is no longer in the project. Reopen it and try again.",
+			});
+			return;
+		}
+		if (!this.readNoiseReductionParamsForClip({ clip })) {
+			// Nothing was asked for (the feature is off): not a failure, but no
+			// request may leave a queued/processing state behind either.
+			const current = this.noiseReductionStatus.get({ elementId });
+			if (current.status === "queued" || current.status === "processing") {
+				this.noiseReductionStatus.reset({ elementId });
+			}
+			return;
+		}
 		await this.getPreparedClipBuffer({ clip }).catch(() => null);
 	}
 
@@ -892,6 +918,15 @@ export class AudioManager {
 		for (const [cacheKey, job] of this.noiseReductionJobs) {
 			if (job.elementId !== elementId) continue;
 			job.cancellation.aborted = true;
+			// Only drop what THIS job owns. A newer render for the same element
+			// and key must keep its promise, its bytes and its cancellation
+			// registration, or the newer generation's state would be
+			// unobservable and its memory reservation leaked.
+			if (this.noiseReductionJobs.get(cacheKey) !== job) continue;
+			this.noiseReductionJobs.delete(cacheKey);
+			if (job.promise && this.preparedClipBuffers.get(cacheKey) !== job.promise) {
+				continue;
+			}
 			this.preparedClipCancellations.delete(cacheKey);
 			this.preparedClipBuffers.delete(cacheKey);
 			this.preparedClipBufferBytes.delete(cacheKey);
@@ -908,6 +943,15 @@ export class AudioManager {
 		for (const [cacheKey, job] of this.noiseReductionJobs) {
 			if (job.elementId !== elementId) continue;
 			job.cancellation.aborted = true;
+			// Only drop what THIS job owns. A newer render for the same element
+			// and key must keep its promise, its bytes and its cancellation
+			// registration, or the newer generation's state would be
+			// unobservable and its memory reservation leaked.
+			if (this.noiseReductionJobs.get(cacheKey) !== job) continue;
+			this.noiseReductionJobs.delete(cacheKey);
+			if (job.promise && this.preparedClipBuffers.get(cacheKey) !== job.promise) {
+				continue;
+			}
 			this.preparedClipCancellations.delete(cacheKey);
 			this.preparedClipBuffers.delete(cacheKey);
 			this.preparedClipBufferBytes.delete(cacheKey);
@@ -940,8 +984,10 @@ export class AudioManager {
 	}: {
 		elementId: string;
 	}): Promise<AudioClipSource | null> {
-		const known = this.clips.find((clip) => clip.id === elementId);
-		if (known) return known;
+		// Authority first. `this.clips` is the snapshot captured when playback
+		// last scheduled sinks; a noise-reduction setting committed afterwards
+		// (the panel's toggle, which never plays the clip) is absent from it,
+		// and resolving the stale copy silently prepared the untreated clip.
 		const tracks =
 			this.editor.timeline.getRenderTracks() ??
 			this.editor.scenes.getActiveScene().tracks;
@@ -949,7 +995,11 @@ export class AudioManager {
 			tracks,
 			mediaAssets: this.editor.media.getAssets(),
 		});
-		return collected.find((clip) => clip.id === elementId) ?? null;
+		const fresh = collected.find((clip) => clip.id === elementId);
+		if (fresh) return fresh;
+		// The snapshot is only a fallback for a clip the render tracks no
+		// longer describe (e.g. mid-edit), never an override of the truth.
+		return this.clips.find((clip) => clip.id === elementId) ?? null;
 	}
 
 	private disposeSinks(): void {
@@ -1104,7 +1154,11 @@ export class AudioManager {
 		const cacheKey = this.buildPreparedClipCacheKey({ clip });
 		const existing = this.preparedClipBuffers.get(cacheKey);
 		if (existing) {
-			return existing;
+			return this.reconcilePreparedClipBuffer({
+				clip,
+				cacheKey,
+				promise: existing,
+			});
 		}
 
 		const elementId = clip.id;
@@ -1115,13 +1169,28 @@ export class AudioManager {
 		const nrParams = this.readNoiseReductionParamsForClip({ clip });
 		const generation =
 			nrParams !== null ? this.noiseReductionStatus.begin({ elementId }) : null;
-		if (generation !== null) {
-			this.noiseReductionJobs.set(cacheKey, { elementId, cancellation });
+		const job: {
+			elementId: string;
+			cancellation: { aborted: boolean };
+			promise?: Promise<AudioBuffer | null>;
+		} | null = generation !== null ? { elementId, cancellation } : null;
+		if (job) {
+			this.noiseReductionJobs.set(cacheKey, job);
 		}
 
 		const promise = (async () => {
 			const audioContext = this.ensureAudioContext();
 			if (!audioContext) {
+				// Every accepted generation must reach a terminal state. Returning
+				// here left the panel "queued" forever with no retry offered.
+				if (generation !== null) {
+					this.noiseReductionStatus.fail({
+						elementId,
+						generation,
+						error:
+							"Audio is unavailable on this device right now. Close other audio apps and retry.",
+					});
+				}
 				return null;
 			}
 
@@ -1356,15 +1425,17 @@ export class AudioManager {
 		})();
 
 		this.preparedClipBuffers.set(cacheKey, promise);
+		if (job) job.promise = promise;
 		promise
+			.then((buffer) => {
+				// A render that resolves to nothing (refused, cancelled, unavailable)
+				// must not stay pinned: the next request has to re-attempt instead
+				// of replaying a dead promise, and its byte accounting and
+				// cancellation registration must be released.
+				if (buffer === null) this.evictPreparedClipRender({ cacheKey, promise });
+			})
 			.catch((error: unknown) => {
-				// Don't pin a rejected render so a retry can re-attempt instead
-				// of replaying the same failure.
-				if (this.preparedClipBuffers.get(cacheKey) === promise) {
-					this.preparedClipBuffers.delete(cacheKey);
-					this.preparedClipBufferBytes.delete(cacheKey);
-					this.preparedClipCancellations.delete(cacheKey);
-				}
+				this.evictPreparedClipRender({ cacheKey, promise });
 				if (generation !== null && !cancellation.aborted) {
 					this.noiseReductionStatus.fail({
 						elementId,
@@ -1381,6 +1452,56 @@ export class AudioManager {
 				}
 			});
 		return promise;
+	}
+
+	/**
+	 * A cache hit must not only hand back the buffer: the panel reads this
+	 * manager's per-clip state, so a caller that arrives after the render
+	 * already settled (Undo/Redo restoring the same settings, switching back
+	 * to a clip) has to be told the artifact exists instead of sitting at
+	 * idle forever.
+	 *
+	 * `buildPreparedClipCacheKey` covers id, source, start, duration, trim and
+	 * retiming, and the settings are read from the same clip the key was built
+	 * from, so a hit is by definition the artifact this request asked for.
+	 */
+	private async reconcilePreparedClipBuffer({
+		clip,
+		cacheKey,
+		promise,
+	}: {
+		clip: AudioClipSource;
+		cacheKey: string;
+		promise: Promise<AudioBuffer | null>;
+	}): Promise<AudioBuffer | null> {
+		const elementId = clip.id;
+		const buffer = await promise.catch(() => null);
+		if (buffer === null) {
+			this.evictPreparedClipRender({ cacheKey, promise });
+			return null;
+		}
+		if (this.readNoiseReductionParamsForClip({ clip }) === null) return buffer;
+		if (this.noiseReductionStatus.get({ elementId }).status === "ready") {
+			return buffer;
+		}
+		const generation = this.noiseReductionStatus.begin({ elementId });
+		this.noiseReductionStatus.ready({ elementId, generation });
+		return buffer;
+	}
+
+	/** Drop one prepared render from the cache if (and only if) it is still
+	 *  the entry pinned under its key. A newer render may own the key by now. */
+	private evictPreparedClipRender({
+		cacheKey,
+		promise,
+	}: {
+		cacheKey: string;
+		promise: Promise<AudioBuffer | null>;
+	}): void {
+		if (this.preparedClipBuffers.get(cacheKey) !== promise) return;
+		this.preparedClipBuffers.delete(cacheKey);
+		this.preparedClipBufferBytes.delete(cacheKey);
+		this.preparedClipCancellations.delete(cacheKey);
 	}
 
 	private async getDecodedBuffer({

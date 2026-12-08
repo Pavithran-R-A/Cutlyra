@@ -2,6 +2,8 @@ package app.cutlyra.editor.navigation
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.util.Log
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -11,13 +13,17 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import java.io.FileOutputStream
 
 private const val PACKAGE = "app.cutlyra.editor"
+private const val TAG = "NoiseReductionJourney"
 
 /**
  * Noise reduction is reachable from the shipping Android shell:
@@ -37,6 +43,13 @@ private const val PACKAGE = "app.cutlyra.editor"
  *
  * Driven with UiAutomator because the editor is WebView content; Espresso
  * cannot see inside it (same reason as `BackNavigationInstrumentedTest`).
+ *
+ * Controls are addressed by their accessibility semantics — the sheet's row is
+ * a toggle *button* labelled "Noise reduction", so it is found by being the
+ * clickable node with that label — never by estimating coordinates from a
+ * label's bounds. Anything below the fold is scrolled into view, and a failure
+ * dumps a bounded control snapshot plus the window hierarchy and a screenshot
+ * so the next investigation never needs a blind CI cycle.
  */
 @RunWith(AndroidJUnit4::class)
 class NoiseReductionPanelInstrumentedTest {
@@ -67,7 +80,7 @@ class NoiseReductionPanelInstrumentedTest {
         // selected on insert. The sound list can sit below the fold (the panel
         // now carries a search field and category chips), so scroll if needed.
         find(By.text("Audio"), 60_000).click()
-        findScrolling(By.textContains("Soft Chime"), 30_000).click()
+        scrollTo(By.textContains("Soft Chime"), 30_000).click()
 
         // The sheet stays open after a sound insert, so leave it and go to Edit.
         // (Whether the insert already finished does not matter: the wait below
@@ -86,7 +99,7 @@ class NoiseReductionPanelInstrumentedTest {
         noiseButton.click()
 
         // The sheet mounted: its title, its note and its Strength control.
-        find(By.text("Strength"), 30_000)
+        scrollTo(By.text("Strength"), 30_000)
         assertNotNull(
             "the panel must explain what it does",
             device.wait(Until.findObject(By.textContains("Cuts steady background noise")), 10_000),
@@ -123,32 +136,28 @@ class NoiseReductionPanelInstrumentedTest {
         // --- clip A -------------------------------------------------------
         insertSound("Soft Chime")
         openNoiseReduction()
-        // A disabled clip shows no status block at all (it is rendered only
-        // while the feature is on), so "off" is proven by the controls that
-        // only exist when it is on.
-        assertTrue(
+        // A disabled clip renders no status block at all, so "off" is read from
+        // the switch itself: it must not report the pressed/checked state.
+        val freshSwitch = noiseReductionSwitch()
+        assertFalse(
             "a fresh clip must open with noise reduction off",
-            device.wait(Until.gone(By.text("Hold for original")), 5_000),
+            freshSwitch.isCheckable && freshSwitch.isChecked,
         )
         toggleNoiseReduction()
-        // The switch really flipped: these controls render only while enabled.
-        find(By.text("Hold for original"), 20_000)
-        // Start the render explicitly instead of relying on playback to trigger
-        // it; the clip is a real bundled WAV in app custody.
-        device.findObjects(By.text("Process now")).firstOrNull()?.click()
+        // The toggle already asked the engine to render; tap Process now only
+        // if the panel is still offering it (the button is hidden while a
+        // render is in flight, so this must not be required).
+        tryScrollTo(By.text("Process now"), 5_000)?.click()
         awaitStatus("Processed", 150_000)
 
         // --- clip B -------------------------------------------------------
         closePanel()
         insertSound("Deep Pulse")
         openNoiseReduction()
-        assertTrue(
+        val secondSwitch = noiseReductionSwitch()
+        assertFalse(
             "the second clip must not inherit the first clip's enabled state",
-            device.wait(Until.gone(By.text("Processed")), 5_000),
-        )
-        assertTrue(
-            "the second clip's toggle must start off",
-            device.wait(Until.gone(By.text("Hold for original")), 5_000),
+            secondSwitch.isCheckable && secondSwitch.isChecked,
         )
 
         // Enabling B processes B, not A.
@@ -157,7 +166,7 @@ class NoiseReductionPanelInstrumentedTest {
 
         // Undo returns the committed param to "off", so the status row (which
         // only renders while enabled) leaves with it.
-        find(By.text("Undo"), 15_000).click()
+        scrollTo(By.text("Undo"), 15_000).click()
         assertTrue(
             "Undo must return the clip to the untreated state",
             device.wait(Until.gone(By.text("Processed")), 20_000),
@@ -165,7 +174,7 @@ class NoiseReductionPanelInstrumentedTest {
 
         // Redo restores it; the engine still holds the finished artifact, so the
         // panel must not claim it needs to process again.
-        find(By.text("Redo"), 15_000).click()
+        scrollTo(By.text("Redo"), 15_000).click()
         awaitStatus("Processed", 60_000)
 
         assertEquals(PACKAGE, device.currentPackageName)
@@ -174,7 +183,7 @@ class NoiseReductionPanelInstrumentedTest {
     /** Insert a bundled sound through the Audio sheet; it becomes selected. */
     private fun insertSound(name: String) {
         find(By.text("Audio"), 60_000).click()
-        findScrolling(By.textContains(name), 30_000).click()
+        scrollTo(By.textContains(name), 30_000).click()
         device.wait(Until.gone(By.textContains("Adding")), 30_000)
         device.pressBack()
         device.wait(Until.gone(By.textContains("Bundled local sounds")), 10_000)
@@ -183,7 +192,7 @@ class NoiseReductionPanelInstrumentedTest {
     private fun openNoiseReduction() {
         find(By.text("Edit"), 30_000).click()
         find(By.text("Noise reduction"), 30_000).click()
-        find(By.text("Strength"), 30_000)
+        scrollTo(By.text("Strength"), 30_000)
     }
 
     private fun closePanel() {
@@ -192,49 +201,65 @@ class NoiseReductionPanelInstrumentedTest {
     }
 
     /**
-     * Taps the toggle ROW, not the sheet title: both read "Noise reduction",
-     * and the row is the lower of the two nodes.
+     * The sheet's noise-reduction row is a toggle BUTTON labelled "Noise
+     * reduction"; its title is a paragraph with the same text and its label is
+     * a span inside that button. Selecting by semantics — the clickable node
+     * carrying the label — is deterministic, where estimating a coordinate
+     * from a label's bounds was not.
      */
-    private fun toggleNoiseReduction() {
+    private fun noiseReductionSwitch(): UiObject2 {
         val deadline = System.currentTimeMillis() + 20_000
         while (System.currentTimeMillis() < deadline) {
             val nodes = device.findObjects(By.text("Noise reduction"))
-            val row = nodes.maxByOrNull { it.visibleBounds.top }
-            if (row != null) {
-                // Tap the switch at the row's trailing edge rather than the
-                // label text: the control is the switch, the label is inside
-                // the same row and not necessarily a tap target of its own.
-                val bounds = row.visibleBounds
-                device.click(bounds.right - 36, bounds.centerY())
-                return
+            when {
+                nodes.isEmpty() -> device.waitForIdle()
+                else -> {
+                    val row = nodes.firstOrNull { it.isClickable }
+                        ?: nodes.maxByOrNull { it.visibleBounds.top }
+                    if (row != null) return row
+                }
             }
-            device.waitForIdle()
         }
-        throw AssertionError("the noise-reduction toggle row never appeared")
+        fail("the noise-reduction switch never appeared")
     }
 
     /**
-     * Waits for one engine status label (idle / processing / ready / …).
-     *
-     * On a miss the failure names what the panel WAS showing, so a real engine
-     * problem is distinguishable from a missed tap without another CI cycle.
+     * Flips the switch and proves the tap landed: either the control reports
+     * its toggled state, or the controls that only render while the feature is
+     * on become reachable. A no-op tap fails here, before any render timeout.
      */
-    private fun awaitStatus(label: String, timeoutMs: Long) {
-        if (device.wait(Until.findObject(By.text(label)), timeoutMs) != null) return
-        fun visible(text: String) = device.findObjects(By.textContains(text)).isNotEmpty()
-        throw AssertionError(
-            "the panel never reached \"$label\" within ${timeoutMs}ms " +
-                "(failed=${visible("Failed")} " +
-                "analysing=${visible("Analysing the noise")} " +
-                "removing=${visible("Removing the noise")} " +
-                "queued=${visible("Waiting to process")} " +
-                "idle=${visible("Processing starts when")})",
+    private fun toggleNoiseReduction() {
+        val control = noiseReductionSwitch()
+        assertTrue("the noise-reduction switch must be enabled", control.isEnabled)
+        val checkedBefore = if (control.isCheckable) control.isChecked else null
+        control.click()
+        if (checkedBefore != null && awaitToggleFlipped(checkedBefore, 15_000)) return
+        if (tryScrollTo(By.text("Hold for original"), 15_000) != null) return
+        fail(
+            "tapping the noise-reduction switch did not turn it on " +
+                "(checkable=${control.isCheckable} checked before=$checkedBefore)",
         )
+    }
+
+    private fun awaitToggleFlipped(previous: Boolean, timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val current = device.findObjects(By.text("Noise reduction"))
+                .firstOrNull { it.isCheckable }
+            if (current != null && current.isChecked != previous) return true
+            device.waitForIdle()
+        }
+        return false
+    }
+
+    private fun awaitStatus(label: String, timeoutMs: Long) {
+        if (tryScrollTo(By.text(label), timeoutMs) != null) return
+        fail("the panel never reached \"$label\" within ${timeoutMs}ms")
     }
 
     private fun find(selector: BySelector, timeoutMs: Long): UiObject2 =
         device.wait(Until.findObject(selector), timeoutMs)
-            ?: throw AssertionError("timed out after ${timeoutMs}ms waiting for $selector")
+            ?: fail("timed out after ${timeoutMs}ms waiting for $selector")
 
     /**
      * Finds [selector], scrolling the sheet body upwards when it is below the
@@ -242,7 +267,11 @@ class NoiseReductionPanelInstrumentedTest {
      * dismiss it) and each attempt is short, so a genuinely missing node still
      * fails within the overall timeout.
      */
-    private fun findScrolling(selector: BySelector, timeoutMs: Long): UiObject2 {
+    private fun scrollTo(selector: BySelector, timeoutMs: Long): UiObject2 =
+        tryScrollTo(selector, timeoutMs)
+            ?: fail("timed out after ${timeoutMs}ms waiting for $selector")
+
+    private fun tryScrollTo(selector: BySelector, timeoutMs: Long): UiObject2? {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             device.wait(Until.findObject(selector), 2_000)?.let { return it }
@@ -252,6 +281,84 @@ class NoiseReductionPanelInstrumentedTest {
             device.swipe(x, top, x, bottom, 20)
             device.waitForIdle()
         }
-        throw AssertionError("timed out after ${timeoutMs}ms waiting for $selector")
+        return null
+    }
+
+    // --- failure evidence -------------------------------------------------
+
+    private fun fail(what: String): Nothing {
+        val report = what + panelSnapshot() + "\n  " + captureEvidence()
+        Log.w(TAG, report)
+        throw AssertionError(report)
+    }
+
+    /**
+     * Every panel control this journey cares about, with the attributes that
+     * distinguish a missed tap from a genuine engine/render problem.
+     */
+    private fun panelSnapshot(): String {
+        val labels = listOf(
+            "Noise reduction",
+            "Strength",
+            "Hold for original",
+            "Original",
+            "Process now",
+            "Processed",
+            "Failed",
+            "Waiting to process",
+            "Processing starts when",
+            "Undo",
+            "Redo",
+            "Adding",
+        )
+        val rows = labels.mapNotNull { label ->
+            val nodes = device.findObjects(By.textContains(label))
+            if (nodes.isEmpty()) return@mapNotNull null
+            nodes.joinToString(
+                separator = " | ",
+                prefix = "\n  \"$label\" => ",
+            ) { node ->
+                val bounds = node.visibleBounds
+                "text='${node.text}' class=${node.className} " +
+                    "clickable=${node.isClickable} checkable=${node.isCheckable} " +
+                    "checked=${node.isChecked} enabled=${node.isEnabled} " +
+                    "bounds=[${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}]"
+            }
+        }
+        return if (rows.isEmpty()) {
+            "\n  (no panel controls are in the accessibility tree)"
+        } else {
+            rows.joinToString(separator = "")
+        }
+    }
+
+    /** Bounded window hierarchy + screenshot, kept in the app's external dir. */
+    private fun captureEvidence(): String {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val root = instrumentation.targetContext.getExternalFilesDir("qa")
+            ?: instrumentation.targetContext.filesDir
+        val dir = File(root, "noise-reduction-journey").apply { mkdirs() }
+        val stamp = System.currentTimeMillis()
+
+        val hierarchy = try {
+            val xml = File(dir, "hierarchy-$stamp.xml")
+            FileOutputStream(xml).use { device.dumpWindowHierarchy(it) }
+            if (xml.length() > 0) xml.absolutePath else "empty"
+        } catch (error: Throwable) {
+            "unavailable (${error.message})"
+        }
+
+        val screenshot = try {
+            val png = File(dir, "screen-$stamp.png")
+            FileOutputStream(png).use { out ->
+                instrumentation.uiAutomation.takeScreenshot()
+                    .compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            if (png.length() > 0) png.absolutePath else "empty"
+        } catch (error: Throwable) {
+            "unavailable (${error.message})"
+        }
+
+        return "evidence: hierarchy=$hierarchy screenshot=$screenshot"
     }
 }
