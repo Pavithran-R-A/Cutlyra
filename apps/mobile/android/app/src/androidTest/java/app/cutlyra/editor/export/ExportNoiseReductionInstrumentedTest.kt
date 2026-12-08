@@ -589,9 +589,20 @@ class ExportNoiseReductionInstrumentedTest {
             eq = EdlEq(bass = 0.0, mid = -2.0, treble = 0.0),
         )
         val audioTrack = base.tracks.first { it.trackId == "track-audio" }
-            .copy(clips = if (includeMusicBed) listOf(dialogue, music) else listOf(dialogue))
+            .copy(clips = listOf(dialogue))
+        // One clip per audio track, the way the editor lays out a bed under a
+        // voiceover (see `ExportDuckingInstrumentedTest`): two clips on ONE
+        // track are laid out end to end by the exporter, which would double the
+        // project duration instead of mixing them.
+        val musicTrack = audioTrack.copy(
+            trackId = "track-music",
+            name = "Music",
+            zIndex = 2,
+            clips = listOf(music),
+        )
         return base.copy(
-            tracks = base.tracks.map { if (it.trackId == "track-audio") audioTrack else it },
+            tracks = base.tracks.map { if (it.trackId == "track-audio") audioTrack else it } +
+                (if (includeMusicBed) listOf(musicTrack) else emptyList()),
             output = base.output.copy(
                 audioDucking = if (ducking && includeMusicBed) {
                     EdlAudioDucking(
