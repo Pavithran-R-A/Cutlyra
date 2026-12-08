@@ -1,12 +1,19 @@
-import { FolderOpen, Mic, Music, Square, X } from "lucide-react";
+import { FolderOpen, Mic, Music, Play, Square, X } from "lucide-react";
 import { CC_ICON_STROKE } from "../../tokens";
 import { PanelSheet } from "../panel-sheet";
+import { SegmentedControl } from "../segmented-control";
 import { SheetHeader } from "../sheet-header";
 import type { EditorCore } from "@cutlyra/editor-core";
-import { getLocalSounds } from "@cutlyra/editor-core/sounds/local-sounds";
+import {
+	getLocalSounds,
+	groupLocalSounds,
+	localSoundCategories,
+	searchLocalSounds,
+	type LocalSound,
+} from "@cutlyra/editor-core/sounds/local-sounds";
 import { importAndPlaceAudio, insertLocalSound } from "../../editor/actions";
 import { useVoiceoverRecorder } from "../../editor/voiceover-recorder";
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 interface AudioPanelProps {
 	editor: EditorCore;
@@ -21,13 +28,22 @@ function formatClock(ms: number): string {
 	return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
+/** "All" is a UI-only pseudo-category; `null` is how the filter spells it. */
+const ALL_CATEGORIES = "all";
+
 /**
  * M8 Audio panel — plan M8 item 3: "The Freesound proxy... is cut... Ship
  * a small bundled local sound set instead." Lists `getLocalSounds()`
  * (real, zero-network, procedurally-synthesized WAV data URIs — see
- * `sounds/local-sounds.ts`). Per-clip volume/speed/reverse for an inserted
- * sound are the SAME retimable controls the Edit panel exposes once the
- * clip is selected — not duplicated here.
+ * `sounds/local-sounds.ts`), grouped by the catalogue's own categories and
+ * filterable by text. Per-clip volume/speed/reverse for an inserted sound are
+ * the SAME retimable controls the Edit panel exposes once the clip is
+ * selected — not duplicated here.
+ *
+ * Auditioning happens in the sheet: the round play button plays the bundled
+ * WAV through an `<audio>` element (the same bytes the insert materializes
+ * into custody), and only one preview plays at a time. Inserting is still a
+ * single tap on the sound's own name, unchanged from before.
  *
  * The Record row is the voiceover recorder: RECORD_AUDIO at the point of
  * use, a live elapsed clock against the allowed take length, Stop to insert
@@ -39,7 +55,59 @@ function formatClock(ms: number): string {
 export function AudioPanel({ editor, onClose, onInserted }: AudioPanelProps) {
 	const sounds = getLocalSounds();
 	const [importing, setImporting] = useState(false);
+	const [insertingId, setInsertingId] = useState<string | null>(null);
 	const [importError, setImportError] = useState<string | null>(null);
+	const [query, setQuery] = useState("");
+	const [category, setCategory] = useState<string | null>(null);
+	const [previewingId, setPreviewingId] = useState<string | null>(null);
+	const previewRef = useRef<HTMLAudioElement | null>(null);
+
+	const categories = useMemo(() => localSoundCategories({ sounds }), [sounds]);
+	const categorySegments = useMemo(
+		() => [
+			{ id: ALL_CATEGORIES, label: "All" },
+			...categories.map((name) => ({ id: name, label: name })),
+		],
+		[categories],
+	);
+	const visibleSounds = useMemo(
+		() => searchLocalSounds({ sounds, query, category }),
+		[sounds, query, category],
+	);
+	const groups = useMemo(() => groupLocalSounds({ sounds: visibleSounds }), [visibleSounds]);
+
+	const stopPreview = useCallback(() => {
+		const audio = previewRef.current;
+		previewRef.current = null;
+		setPreviewingId(null);
+		if (audio) {
+			audio.pause();
+			audio.src = "";
+		}
+	}, []);
+
+	// Leaving the sheet (or closing it) must never leave a sound playing.
+	useEffect(() => stopPreview, [stopPreview]);
+
+	const togglePreview = (sound: LocalSound) => {
+		if (previewingId === sound.id) {
+			stopPreview();
+			return;
+		}
+		stopPreview();
+		const audio = new Audio(sound.sourceUrl);
+		previewRef.current = audio;
+		setPreviewingId(sound.id);
+		audio.onended = () => {
+			if (previewRef.current === audio) stopPreview();
+		};
+		// Autoplay refusal or a missing codec must clear the button, not leave
+		// it claiming to play something silent.
+		void audio.play().catch(() => {
+			if (previewRef.current === audio) stopPreview();
+		});
+	};
+
 	const voiceover = useVoiceoverRecorder({
 		editor,
 		onInserted: (ref) => {
@@ -49,7 +117,7 @@ export function AudioPanel({ editor, onClose, onInserted }: AudioPanelProps) {
 	});
 	const recording = voiceover.phase === "recording";
 	const voiceoverBusy = voiceover.phase === "starting" || voiceover.phase === "saving";
-	const busy = importing || recording || voiceoverBusy;
+	const busy = importing || insertingId !== null || recording || voiceoverBusy;
 	return (
 		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			{/* Voiceover: the take is captured by the native recorder into
@@ -130,39 +198,89 @@ export function AudioPanel({ editor, onClose, onInserted }: AudioPanelProps) {
 				<span>{importing ? "Importing…" : "Import audio from Files"}</span>
 			</button>
 			{importError && <p className="cc-panel-note">{importError}</p>}
+
 			<p className="cc-panel-note">Bundled local sounds — no network, no CapCut library clone.</p>
-			<div className="cc-panel-actions">
-				{sounds.map((sound) => (
-					<button
-						key={sound.id}
-						type="button"
-						className="cc-panel-actions__btn"
-						disabled={busy}
-						onClick={() => {
-							// #63: insertion materializes the sound into native custody
-							// before placing it, so the export sees the same rows.
-							setImporting(true);
-							setImportError(null);
-							insertLocalSound({
-								editor,
-								sourceUrl: sound.sourceUrl,
-								name: sound.name,
-								durationSeconds: sound.durationSeconds,
-							})
-								.then((ref) => {
-									if (ref) onInserted(ref);
-								})
-								.catch((error: unknown) =>
-									setImportError(error instanceof Error ? error.message : String(error)),
-								)
-								.finally(() => setImporting(false));
-						}}
-					>
-						<Music size={20} strokeWidth={CC_ICON_STROKE} />
-						<span>{importing ? "Adding…" : sound.name}</span>
-					</button>
-				))}
-			</div>
+			<label className="cc-template-field">
+				<span>Search sounds</span>
+				<input
+					type="search"
+					value={query}
+					placeholder="Name or category"
+					onChange={(event) => setQuery(event.target.value)}
+				/>
+			</label>
+			<SegmentedControl
+				aria-label="Sound category"
+				segments={categorySegments}
+				activeId={category ?? ALL_CATEGORIES}
+				onSelect={(id) => setCategory(id === ALL_CATEGORIES ? null : id)}
+			/>
+
+			{groups.length === 0 && (
+				<p className="cc-panel-note">No bundled sound matches that search.</p>
+			)}
+			{groups.map((group) => (
+				<div key={group.category}>
+					<p className="cc-template-section">{group.category}</p>
+					<div className="cc-panel-actions">
+						{group.sounds.map((sound) => (
+							<button
+								key={sound.id}
+								type="button"
+								className="cc-panel-actions__btn"
+								disabled={busy}
+								onClick={() => {
+									// #63: insertion materializes the sound into native custody
+									// before placing it, so the export sees the same rows.
+									setInsertingId(sound.id);
+									setImportError(null);
+									stopPreview();
+									insertLocalSound({
+										editor,
+										sourceUrl: sound.sourceUrl,
+										name: sound.name,
+										durationSeconds: sound.durationSeconds,
+									})
+										.then((ref) => {
+											if (ref) onInserted(ref);
+										})
+										.catch((error: unknown) =>
+											setImportError(error instanceof Error ? error.message : String(error)),
+										)
+										.finally(() => setInsertingId(null));
+								}}
+							>
+								<Music size={20} strokeWidth={CC_ICON_STROKE} />
+								<span>{insertingId === sound.id ? "Adding…" : sound.name}</span>
+							</button>
+						))}
+						{/* One preview at a time; the label names the sound so the
+						    button is unambiguous out of context. */}
+						{group.sounds.map((sound) => (
+							<button
+								key={`${sound.id}-preview`}
+								type="button"
+								className="cc-panel-actions__btn"
+								aria-label={
+									previewingId === sound.id
+										? `Stop previewing ${sound.name}`
+										: `Preview ${sound.name}`
+								}
+								aria-pressed={previewingId === sound.id}
+								disabled={insertingId !== null}
+								onClick={() => togglePreview(sound)}
+							>
+								{previewingId === sound.id ? (
+									<Square size={20} strokeWidth={CC_ICON_STROKE} />
+								) : (
+									<Play size={20} strokeWidth={CC_ICON_STROKE} />
+								)}
+								<span>{previewingId === sound.id ? "Stop" : "Preview"}</span>
+							</button>
+						))}
+					</div>
+				</div>
+			))}
 		</PanelSheet>
 	);
 }

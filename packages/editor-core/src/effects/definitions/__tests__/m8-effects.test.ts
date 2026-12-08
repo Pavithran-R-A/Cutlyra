@@ -94,11 +94,13 @@ describe("M8 local sounds", () => {
 		expect(binary.slice(8, 12)).toBe("WAVE");
 	});
 
-	test("bundled set has 4 distinct, zero-network local sounds", () => {
+	test("bundled set has distinct, zero-network local sounds", () => {
 		const sounds = getLocalSounds();
-		expect(sounds.length).toBe(4);
+		// The set grows with content (Phase 5); what must hold is that every
+		// entry is distinct and self-contained.
+		expect(sounds.length).toBeGreaterThanOrEqual(4);
 		const ids = new Set(sounds.map((s) => s.id));
-		expect(ids.size).toBe(4);
+		expect(ids.size).toBe(sounds.length);
 		for (const sound of sounds) {
 			expect(sound.sourceUrl.startsWith("data:audio/wav;base64,")).toBe(true);
 			expect(sound.durationSeconds).toBeGreaterThan(0);
