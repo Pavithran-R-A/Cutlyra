@@ -123,9 +123,12 @@ class NoiseReductionPanelInstrumentedTest {
         // --- clip A -------------------------------------------------------
         insertSound("Soft Chime")
         openNoiseReduction()
-        assertNotNull(
-            "a fresh clip must report that it is untreated",
-            device.wait(Until.findObject(By.text("Not processed")), 15_000),
+        // A disabled clip shows no status block at all (it is rendered only
+        // while the feature is on), so "off" is proven by the controls that
+        // only exist when it is on.
+        assertTrue(
+            "a fresh clip must open with noise reduction off",
+            device.wait(Until.gone(By.text("Hold for original")), 5_000),
         )
         toggleNoiseReduction()
         awaitStatus("Processed", 180_000)
@@ -134,13 +137,13 @@ class NoiseReductionPanelInstrumentedTest {
         closePanel()
         insertSound("Deep Pulse")
         openNoiseReduction()
-        assertNotNull(
-            "the second clip must not inherit the first clip's processed state",
-            device.wait(Until.findObject(By.text("Not processed")), 20_000),
+        assertTrue(
+            "the second clip must not inherit the first clip's enabled state",
+            device.wait(Until.gone(By.text("Processed")), 5_000),
         )
         assertTrue(
             "the second clip's toggle must start off",
-            device.wait(Until.gone(By.text("Processed")), 5_000),
+            device.wait(Until.gone(By.text("Hold for original")), 5_000),
         )
 
         // Enabling B processes B, not A.
@@ -193,7 +196,11 @@ class NoiseReductionPanelInstrumentedTest {
             val nodes = device.findObjects(By.text("Noise reduction"))
             val row = nodes.maxByOrNull { it.visibleBounds.top }
             if (row != null) {
-                row.click()
+                // Tap the switch at the row's trailing edge rather than the
+                // label text: the control is the switch, the label is inside
+                // the same row and not necessarily a tap target of its own.
+                val bounds = row.visibleBounds
+                device.click(bounds.right - 36, bounds.centerY())
                 return
             }
             device.waitForIdle()
