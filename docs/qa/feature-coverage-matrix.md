@@ -1,12 +1,13 @@
 # Cutlyra capability matrix — what ships, what is partial, what is absent (#58)
 
-**Method:** every row is classified from the current source on `main@8b3b878` plus
-the executed suites (unit suites via `scripts/invariants.sh`, and 58 instrumented
-tests on the API-35 emulator in both the normal and R8 test variants). A row is
-`SHIP` only when the code path exists **and** something in the repo exercises it —
-a test, or a shipped panel/toolbar entry point. Engine-only support with no UI to
-reach it is `PARTIAL`, never `SHIP`. Rows that an emulator export test covers are
-still device-unverified; see the `BLOCKED` rows and the rebaseline notes.
+**Method:** every row is classified from the current source on `main@bd53cd2f` plus
+the executed suites (unit suites via `scripts/invariants.sh`, and the instrumented
+suite on the API-35 emulator in both the normal and R8 test variants — 38 test
+classes / 145 test methods as of `1fa19d15`). A row is `SHIP` only when the code
+path exists **and** something in the repo exercises it — a test, or a shipped
+panel/toolbar entry point. Engine-only support with no UI to reach it is `PARTIAL`,
+never `SHIP`. Rows an emulator export test covers are still device-unverified; see
+the `BLOCKED` rows and the correction log at the end.
 
 **Legend**
 
@@ -38,9 +39,9 @@ This is a checklist, not a promise list. No unchecked item is production-ready.
 | Gap removal / ripple | **PARTIAL** | `dead-space.test.ts` + `dead-space-cut.test.ts` cover maths; UI exposure unverified |
 | Replace clip | **SHIP** (video/image only) | `ReplaceClipMediaCommand` + `planClipMediaReplacement`; Edit panel Replace/Relink; 19 unit tests + 3 ExportReplaceClip instrumentation tests; durability races (12 tests: 7 original + 5 reliability) + per-asset serialized persistence coordinator; project save/backup durability gate. Cross-type and audio-clip replacement are not supported. |
 | Freeze frame | **SHIP** | Edit panel Freeze / hold slider / Remove. `FreezeFrameCapture` (native) decodes the clip's SOURCE frame at the playhead's mapped instant with `getFrameAtTime(..., OPTION_CLOSEST)`, persists it as a real PNG asset with provenance, and `FreezeFrameCommand` splits the clip and inserts a duration-adjustable silent still with main-track ripple. Undo/redo, save/reopen and backup/restore covered by tests; `ExportFreezeFrameInstrumentedTest` decodes the exported MP4 and asserts the frozen frame's own colour, the neighbouring frames and the total duration. |
-| Reverse | **SHIP** (reversed clips are silent) | Edit panel Reverse button with real progress and Cancel. `ReverseMediaGenerator` decodes the clip's exact source range (`trimStart` + retime span) backwards with `OPTION_CLOSEST` and re-encodes it into a video-only MP4 in media custody; the clip is retargeted at that file in one undoable `UpdateElementsCommand`, so preview and native export play ordinary forward media. Original source is untouched; duration, transform, crop, framing and effects stay on the element. `ReverseVideoInstrumentedTest` decodes the generated MP4 and asserts reversed frame order (blue→green→red), duration, portrait orientation, no audio track, cancellation cleanup and out-of-range refusal. Reversed audio is NOT implemented and the UI says the clip is silent. |
+| Reverse | **SHIP** (video and audio) | Edit panel Reverse button with real progress and Cancel. `ReverseMediaGenerator` decodes the clip's exact source range (`trimStart` + retime span) backwards with `OPTION_CLOSEST` and re-encodes it in media custody; the clip is retargeted at that file in one undoable `UpdateElementsCommand`, so preview and native export play ordinary forward media. Reversed **audio** ships too (mission D3): `ReversedAudio.kt` decodes the source range's PCM backwards, writes it as an audio track and muxes it into the generated file when `settings.reverseAudio` is true (default on; the Edit panel exposes a "Reverse audio too" toggle persisted through `readReverseAudioEnabled`/`setReverseAudioEnabled`). Evidence: `ReverseVideoInstrumentedTest` (frame order, duration, portrait orientation, cancellation cleanup, out-of-range refusal) and `ReverseMediaAudioInstrumentedTest` (decoded AAC of the generated file, full and trimmed ranges). Turning the toggle off still yields a silent reversed clip, which the UI states. |
 | Rotate ±90/180 and H/V flip on a clip | **SHIP** | Edit panel Transform controls (`edit-panel.tsx` Rotate L/R, Flip H/V + degree readout) over `rotateVisualElement`/`flipVisualElement`; one `UpdateElementsCommand` per action, so each is one undo step. Exported pixels are asserted for identity, ±90°, 180°, H, V and rotate+H/V by `ExportTransformParityInstrumentedTest` (12 cases, both instrumentation variants). Emulator-only: physical-device parity remains `BLOCKED` (see the row below). |
-| Crop with aspect-ratio presets | **GAP** | `RATIO_PRESETS` is the *canvas* ratio list, not a per-clip crop tool; no crop-rect UI or crop param exists. Fill+framing is the only cropping behaviour, and it is cover-and-centre, not user-chosen. |
+| Per-clip crop | **SHIP** (free-form; no aspect-preset picker) | Edit panel Crop writes `crop.x` / `crop.y` / `crop.width` / `crop.height` (0–1 of the source frame) through `setElementParam`, so each edit is one undo step and the rect persists. The rect flows into `CropRect` (`packages/editor-core/src/rendering/crop.ts`), the preview compositor (`frame-descriptor.ts`, `visual-overlay.ts`) and the EDL (`EdlCropRect`, additive), and `ExportCropInstrumentedTest` decodes an exported MP4 built from a four-quadrant PNG and asserts the surviving quadrants for the crop rect. What does **not** exist: named aspect-ratio presets (1:1, 9:16, 4:5 …) or a draggable crop frame — the rect is authored with four sliders. `RATIO_PRESETS` is still the *canvas* ratio list, not a crop tool. |
 | Undo / redo | **PARTIAL** | Every mutation is a `Command`. Transform actions now have action-level undo/redo and single-step `BatchCommand` assertions (`transform-params.test.ts`), but the stack itself is still unasserted across other edit kinds (see `timeline-05`) |
 | Import multiple videos at once | **BLOCKED** | Needs the Photo Picker multi-select grid on a device |
 | Battery/disk-hungry states | **BLOCKED** | Needs a device |
@@ -63,9 +64,8 @@ This is a checklist, not a promise list. No unchecked item is production-ready.
 | Stabilisation | **GAP** | No stabiliser |
 | Overlay / PiP layers | **SHIP** | Overlay panel (opacity/blend), overlay track on duplicate; export covered by the crossfade+overlay instrumented tests |
 | Multiple overlays | **SHIP** | Placement `newTrack` per duplicate/overlay insert |
-| Crossfade + cut transitions | **SHIP** | Instrumented crossfade geometry/blend/luminance tests, plus `22 fps`/`24 fps` variants |
-| Zoom/slide/blur/whip transitions | **GAP** | Only fade-style transitions are mapped to native |
-| Animated stickers / GIF | **SHIP** | Real per-frame GIF decode with delays + loop count, EDL frame feed, decode preflight; `GifFrameTimelineTest`, `gif-decoder.test.ts` |
+| Transitions | **SHIP** (8 kinds; no whip/pan) | One shared definition layer, `packages/editor-core/src/timeline/transition-definitions.ts`, declares fade, slide, push, zoom, wipe, dip-to-black, dip-to-white and blur — each with its direction support, layer order and audio policy. The timeline's `transition-sheet.tsx` renders exactly `Object.values(TRANSITION_DEFINITIONS)` (plus a "None" entry), so a kind cannot appear in the UI before both renderers implement it; it also offers direction, duration and "Apply to all". Preview derives the effect pass in `preview-renderer.tsx`; Android export classifies the same strings in `TransitionAlphaMath.TransitionKind` and paints them through `EdlWipeEffect`/`EdlDipEffect`/`EdlBlurEffect`. Evidence: `ExportCrossfadeBlendInstrumentedTest` (geometry, blend, luminance), `ExportMotionTransitionInstrumentedTest` (slide/push/zoom/wipe/dip/blur against decoded frames, with a sharp-fade reference to prove blur), `exportCrossfadeGeometryProbeInstrumentedTest`, `22 fps`/`24 fps` variants and `transition-definitions.test.ts`. **Whip-pan and any speed-blur transition do not exist** in the definition layer, so they cannot be selected. |
+| Animated stickers / GIF | **SHIP** (GIF decode; stickers are static art) | Real per-frame GIF decode with delays + loop count, EDL frame feed, decode preflight; `GifFrameTimelineTest`, `gif-decoder.test.ts`. "Animated sticker" in the marketing sense — a sticker whose own motion is authored inside the sticker — does not exist: the stickers panel inserts still art, and animation of a sticker element comes only from the generic transform/keyframe channels. |
 | Editable project templates | **SHIP** | 12 offline templates, planner/apply engine, Templates panel (`templates/` tests) |
 
 ## 3. Audio
@@ -74,13 +74,14 @@ This is a checklist, not a promise list. No unchecked item is production-ready.
 | --- | --- | --- |
 | Import audio (SAF) | **SHIP** | `library_pick_intent_resolves_to_either_the_photo_picker_or_the_saf_fallback` |
 | Audio in export for file-backed clips | **SHIP** | `export_clamps_audio_that_outlasts_visual_timeline`, `exports_a_video_only_mp4_...` |
-| Bundled sound library audible in export | **SHIP** | Fixed under #63 (closed 2026-11-09): library sounds are materialized into a real asset (`materializeLibraryAudio`/`ensureLibraryAudioAsset`, `library-audio.test.ts`) so they no longer reach `audibleClips` with a null `assetId`. `ExportLibraryAudioInstrumentedTest` decodes the exported MP4 and asserts the synthesized library tone is present at the expected amplitude; it is part of the 58-test suite green on `8b3b878`. |
+| Bundled sound library audible in export | **SHIP** | Fixed under #63 (closed 2026-11-09): library sounds are materialized into a real asset (`materializeLibraryAudio`/`ensureLibraryAudioAsset`, `library-audio.test.ts`) so they no longer reach `audibleClips` with a null `assetId`. `ExportLibraryAudioInstrumentedTest` decodes the exported MP4 and asserts the synthesized library tone is present at the expected amplitude; it is part of the instrumented suite green on `1fa19d15`. |
 | Mute / volume / split / extract | **SHIP** | Edit + audio panels; `channel-layout.test.ts` |
-| Fades | **PARTIAL** | Transition/volume plumbing exists; a fade-in/out audio UI was not found |
-| Voiceover recording | **SHIP** (mic capture device-only) | `RECORD_AUDIO` + `VoiceoverRecorder`/`AudioRecordPcmSource`; take becomes an audio asset + clip at the playhead (`media/voiceover.ts`), mixed at unity gain with no ducking. `ExportVoiceoverInstrumentedTest` decodes the MP4: onset 0.380 s vs 0.400 s, gain 0.01 dB vs the clip bed, no ducking (0.42 dB), trimmed bounds and archive→restore. `VoiceoverRecorderTest` + `voiceover.test.ts`. Live mic input is not exercised on emulator/CI. |
-| Ducking / beat markers / silence detection | **FUTURE** | Needs DSP work; nothing in tree |
+| Audio fades (in / out) | **SHIP** (Android; iOS does not read the field yet) | Edit panel exposes Fade in / Fade out sliders per clip, each bounded by the other (`edit-panel.tsx`), writing `params.fadeIn`/`params.fadeOut` in seconds through `setAudioFades` → `buildAudioFadeParamsPatch` (clamped, milliseconds, one undo step). `timeline/audio-fades.ts` owns the envelope; the EDL carries an additive `clip.audioFade = { inTicks, outTicks }` only when a fade is non-zero, so an unfaded project stays byte-identical. Android applies it per frame in `AudioGainProcessors` through `AudioFadeMath`, under the existing limiter. Evidence: `audio-fades` unit tests (clamp, envelope, EDL omission), `AudioFadeMathTest` (JVM ramp shape + overlap rule), `EdlParserTest` fade cases and `ExportAudioFadeInstrumentedTest` (decoded-AAC RMS profile across the ramp). **iOS export ignores `audioFade`.** |
+| Voiceover recording | **SHIP** (mic capture device-only) | `RECORD_AUDIO` + `VoiceoverRecorder`/`AudioRecordPcmSource`; take becomes an audio asset + clip at the playhead (`media/voiceover.ts`), and it is tagged `params.audioRole = "dialogue"` so it is the ducking TRIGGER. `ExportVoiceoverInstrumentedTest` decodes the MP4: onset 0.380 s vs 0.400 s, gain 0.01 dB vs the clip bed, trimmed bounds and archive→restore. `VoiceoverRecorderTest` + `voiceover.test.ts`. Live mic input is not exercised on emulator/CI. |
+| Automatic music-bed ducking | **SHIP** (Android + preview; iOS deferred) | Mission D2 (`32cb765`, PR #127). Roles, not inference: a clip the user designates as `params.audioRole = "music"` is ducked; `dialogue` clips trigger it and keep their own level; a clip with no role is neither. `timeline/audio-ducking.ts` is the single envelope definition (threshold-free: enabled + role + overlap), `export/VoiceoverDucking.kt` mirrors it, the EDL carries `output.audioDucking` only when a bed exists (pre-ducking descriptors stay byte-identical), and the Edit panel exposes enable, reduction dB, attack and release behind one project-settings command. Evidence: `audio-ducking.test.ts`, `edl-audio-ducking.test.ts`, `VoiceoverDuckingTest` (Kotlin, same numbers as the TS model) and `ExportDuckingInstrumentedTest` (decoded mix under a voiceover). |
+| Beat markers / silence detection | **FUTURE** | Needs DSP work; nothing in the tree |
 | Equaliser | **SHIP** | Edit → Equalizer for audible clips (`eq-panel.tsx`): Bass/Mid/Treble, response graph, presets, bypass, reset, undo/redo through `params.eq`; preview filtering via `audio/eq-webaudio.ts`; `ExportEqInstrumentedTest` decodes the exported AAC and asserts boost/cut/limiting; `EqCoefficientParityTest` pins Kotlin coefficients to the TS reference. |
-| Noise reduction | **SHIP** (emulator-verified; physical device `BLOCKED`) | Real shared engine, fail-closed export, and a mobile panel: Edit → Noise reduction (enable, strength, A/B hold-for-original, progress, cancel, retry) with typed per-clip processing state (`audio/noise-reduction-status.ts`). Export renders the denoised span to a digest-verified WAV artifact (`ProcessedAudioExport`, `StreamingDenoise`) whose samples are pinned to `NoiseReduction.denoise`; memory is admitted before decoding and in-flight renders are counted. Evidence: `noise-reduction-panel.test.tsx`, `noise-reduction-status.test.ts`, `prepared-buffer-admission.test.ts`, `StreamingDenoiseTest`, `ProcessedAudioPinsTest`, `ExportNoiseReductionInstrumentedTest`, and the UI journey `NoiseReductionPanelInstrumentedTest` (API-35 + R8). |
+| Noise reduction | **SHIP** (emulator-verified; physical device `BLOCKED`) | Real shared engine, fail-closed export, and a mobile panel: Edit → Noise reduction (enable, strength, A/B hold-for-original, progress, cancel, retry) with typed per-clip processing state (`audio/noise-reduction-status.ts`). Export renders the denoised span to a digest-verified WAV artifact (`ProcessedAudioExport`, `StreamingDenoise`) whose samples are pinned to `NoiseReduction.denoise`; memory is admitted before decoding and in-flight renders are counted; artifacts are reference-counted for the whole export (`ProcessedAudioPins`) so a second export cannot evict a file a live export is reading. Evidence: `noise-reduction-panel.test.tsx`, `noise-reduction-status.test.ts`, `prepared-buffer-admission.test.ts`, `StreamingDenoiseTest`, `ProcessedAudioPinsTest`, `ExportNoiseReductionInstrumentedTest`, and the UI journey `NoiseReductionPanelInstrumentedTest` (API-35 + R8). |
 | Pitch shift | **GAP** | Only playback-rate pitch preservation exists |
 | Local royalty-free sound pack | **SHIP** | `packages/editor-core/src/sounds/local-sounds.ts`: 8 bundled entries across Notification/Beat/Ambient/Interface, all generated in-house (provenance and licence statement in the module doc — no third-party audio). Audio panel groups by category, filters by search, and previews each sound before insert; insertion materializes the WAV into custody so export plays it (`library-audio.test.ts`, `ExportLibraryAudioInstrumentedTest`). Coverage: `local-sounds.test.ts`. |
 
@@ -88,22 +89,22 @@ This is a checklist, not a promise list. No unchecked item is production-ready.
 
 | Capability | State | Evidence / what is missing |
 | --- | --- | --- |
-| Text add / edit / size / colour | **SHIP** | `text-panel.tsx`, `typography.ts` |
-| Stroke / shadow / background box | **PARTIAL** | Stroke + background exist in `primitives.ts`/`typography.ts`; shadow not found |
+| Text add / edit / size / colour | **SHIP** | `text-panel.tsx`, `typography.ts`, native `EdlTextOverlay.kt` (content, size, colour, position) |
+| Stroke / shadow / background box | **PARTIAL** (shadow is preview-only) | Stroke and background box exist in `primitives.ts`/`typography.ts`. Shadow is real in the authoring layer — `params.shadowColor`/`shadowBlur`/offets, a dedicated `drawTextShadow` pass in `text/primitives.ts`, a Text panel toggle (`setTextShadowEnabled`, `text-panel.tsx`) and caption style resolution (`resolve-style.ts`). But `EdlTextOverlay.kt` builds its native overlay from content/fontSize/colour/position only, so **a shadow authored in the app is not drawn by the Android exporter**. Stroke and box export paths are not asserted by a decoded-pixel test either. |
 | Font families | **PARTIAL** | A fixed bundled set; licence-safe custom font import is absent |
 | Text animations / karaoke | **PARTIAL** | Param animation channels exist; karaoke word highlight absent |
 | On-device English captions | **SHIP** | `caption-pipeline-integration.test.ts`, `generate-captions-e2e.test.ts`, instrumented caption-window diagnostics |
 | Edit/correct transcript text and timing | **PARTIAL** | Caption track rows are editable; per-word timing UI not found |
-| SRT/VTT import or export | **PARTIAL** | SRT export + paste import exist (`buildSrtFromCaptions`); native SAF file picking is still missing |
+| SRT/VTT import or export | **SHIP** (import and export) | `pickSubtitleFile` is implemented end to end: `NativeBridgePlugin.pickSubtitleFile` opens a SAF document picker restricted to `text/*`/`application/x-subrip`, `capacitor-bridge.ts` coerces the format to `srt`/`vtt`, and `captions-panel.tsx` parses the returned text into cues (SRT export via `buildSrtFromCaptions`). Tests: subtitle parse/round-trip suites plus the caption panel's own tests. The system picker dialog itself is not tappable from UiAutomator, so the picker's *own* UI remains untested (see `BLOCKED` rows for the same reason). |
 | Multilingual captions | **GAP** | Single English model; no optional multilingual pack |
 | Emoji stickers | **SHIP** | Stickers panel; `sticker-id.test.ts` |
-| Sticker packs / animation / transform | **GAP** | Fixed set, still, no transform handles |
+| Sticker packs / animation / transform | **GAP** | Fixed still set, no transform handles, no per-sticker animation |
 
 ## 5. Export, project, lifecycle
 
 | Capability | State | Evidence / what is missing |
 | --- | --- | --- |
-| H.264/AAC MP4 | **SHIP** | Many instrumented export tests (geometry, blend, grade, fps, audio clamp) |
+| H.264/AAC MP4 | **SHIP** | 30+ instrumented export tests (geometry, blend, grade, fps, audio clamp, crop, mask, chroma, EQ, NR, ducking, fades) |
 | 720p / 1080p exact output | **SHIP** | `exports_exact_1280x720_...`, `exports_exact_1920x1080_...`, portrait 1080×1920 |
 | 4K | **PARTIAL** | `export-sheet.tsx` offers 4K; no test proves a 4K encode, and device support is unknown |
 | 24/25/30/60 fps | **SHIP** | FPS selection with honest downgrade warnings (`export-frame-rate.ts` + tests) |
@@ -127,8 +128,8 @@ This is a checklist, not a promise list. No unchecked item is production-ready.
 | Item | State | Evidence |
 | --- | --- | --- |
 | Closed test with 12+ testers | **BLOCKED** | Console state is owner-side; not inspected here, and uploading is not authorized |
-| DEX/R8 optimisation | **PARTIAL** | `minifyEnabled false` explains the 1% warning; keep-rule worklist in `release-quality-audit.md`, not enabled |
-| Edge-to-edge on Android 15+ | **PARTIAL** | CSS-only insets + a new API-35 instrumentation guard; other OEMs unverified |
+| DEX/R8 optimisation | **PARTIAL** | `minifyEnabled false` for `release`; `r8test` is the variant CI instruments. Keep-rule worklist in `release-quality-audit.md`. A production mapping file is therefore **not applicable** until production minification is deliberately enabled. |
+| Edge-to-edge on Android 15+ | **PARTIAL** | CSS-only insets + a new API-35 instrumentation guard (`ExportInsetInstrumentedTest`); other OEMs unverified |
 | System PiP | **GAP (not planned)** | Product-fit assessment in `release-quality-audit.md` |
 | No telemetry / ads / payments | **SHIP** | Offline-audit gate green; no such dependency in `app/build.gradle` |
 | No outbound network use | **SHIP** | Offline-audit gate green (source + built bundle) |
@@ -145,54 +146,56 @@ This is a checklist, not a promise list. No unchecked item is production-ready.
 3. **~~Sound-library export~~** — done: #63's materialization fix and its export test closed this row.
 4. **Undo/redo and project duplicate/delete tests** — cheap rows that are currently PARTIAL only for lack of an assertion.
 5. **A device session (or an API-29 + API-36 CI matrix)** — unblocks 9 BLOCKED rows at once.
+6. **Native text styling parity** — `EdlTextOverlay` draws no shadow, so a shadow the user sets does not reach the MP4. This is the largest single preview≠export divergence left in the authoring surfaces.
+
+---
+
+## Correction log — 2026-12-08 (feature-freeze rebaseline)
+
+The rows above were re-derived from source at `main@bd53cd2f` (PRs #149–#154 merged).
+Eight rows were stale and are corrected here with the code and test that refute them.
+Nothing in this section is a code change; it is a documentation correction.
+
+| Row (as it read) | Was | Now | Evidence |
+| --- | --- | --- | --- |
+| "Crop with aspect-ratio presets" | GAP | SHIP free-form, presets absent | `edit-panel.tsx` crop.x/y/width/height sliders; `rendering/crop.ts`; `EdlCropRect`; `ExportCropInstrumentedTest` |
+| "Reverse (reversed clips are silent)" | SHIP, silent | SHIP video **and audio** | `media/reverse/ReversedAudio.kt`; `reverseAudio` setting + Edit-panel toggle; `ReverseMediaAudioInstrumentedTest` |
+| "Ducking / beat markers / silence detection" | FUTURE, nothing in tree | Ducking SHIP; beat markers/silence FUTURE | `timeline/audio-ducking.ts`, `export/VoiceoverDucking.kt`, `audio-ducking.test.ts`, `ExportDuckingInstrumentedTest` |
+| "Zoom/slide/blur/whip transitions" | GAP | SHIP 8 kinds; whip absent | `transition-definitions.ts`, `transition-sheet.tsx`, `TransitionAlphaMath.TransitionKind`, `ExportMotionTransitionInstrumentedTest` |
+| "Fades" | PARTIAL, no fade UI | SHIP (Android) | `audio-fades.ts`, `edit-panel.tsx` fade sliders, `AudioFadeMathTest`, `ExportAudioFadeInstrumentedTest` |
+| "SRT/VTT … native SAF file picking is still missing" | PARTIAL | SHIP | `NativeBridgePlugin.pickSubtitleFile`, `capacitor-bridge.ts`, `captions-panel.tsx` |
+| "Stroke / shadow / background box … shadow not found" | PARTIAL | PARTIAL, shadow preview-only | `setTextShadowEnabled`, `text/primitives.ts` `drawTextShadow`; **no** shadow fields in `EdlTextOverlay.kt` |
+| "Animated stickers / GIF" | SHIP (conflated) | GIF decode SHIP; animated sticker packs GAP | `gif-decoder.ts` + `GifFrameTimelineTest`; stickers panel inserts still art only |
+
+Also corrected: the method header's test count (58 → 145 methods across 38 classes), and
+the R8 row, which now records that production minification is off and therefore a
+production mapping artifact does not exist to be qualified.
 
 ---
 
 ## 2026-11-09 rebaseline note (PR #66, `feat/22-canvas-fit-fill`, head `1c351be`+docs)
 
-- **#22 canvas fit/fill (focused slice):** PR #66 adds per-clip `fit` (default, preserve whole frame) / `fill` (cover+crop) across preview geometry/bounds, renderer effect sizing, EDL (additive `framing` field; schema/golden updated), and native Media3 export (`Presentation` layout crop for fill). UI exposes Fit/Fill for main-track video/image clips. Deterministic tests added: `packages/editor-core/src/rendering/__tests__/framing.test.ts`, EDL framing propagation/golden; instrumented `ExportFramingInstrumentedTest` added. **Evidence status:** code/tests committed; PASS requires green CI on the exact final head SHA and device preview↔export parity (owner-blocked).
-- **#48 (not in scope, no unrelated closure):** Filters/Adjust are exposed as export-safe per current toolbar/source (color-grade mapping in `EdlToComposition`); Effects remains hidden. Full #48 scope (blur feasibility, all params, pixel-level active/inactive checks across required cases, every unsupported param visibly refuses, 6/6 head+main CI) remains open.
-- **#50 (not implemented in this slice):** reverse/freeze/crop-rotate-flip/timeline productivity scope remains open; framing UI clarity is the only adjacent usability change here.
+- **#22 canvas fit/fill (focused slice):** PR #66 adds per-clip `fit` (default, preserve whole frame) / `fill` (cover+crop) across preview geometry/bounds, renderer effect sizing, EDL (additive `framing` field; schema/golden updated), and native Media3 export (`Presentation` layout crop for fill). UI exposes Fit/Fill for main-track video/image clips. Deterministic tests added: `packages/editor-core/src/rendering/__tests__/framing.test.ts`, EDL framing propagation/golden; instrumented `ExportFramingInstrumentedTest` added.
+- **#48 (not in scope, no unrelated closure):** Filters/Adjust are exposed as export-safe per current toolbar/source (color-grade mapping in `EdlToComposition`); Effects remains hidden.
+- **#50 (not implemented in this slice):** reverse/freeze/crop-rotate-flip/timeline productivity scope remained open at the time; it has since landed (see the correction log).
 
 ## 2026-11-09 merged-main qualification recovery (`8a76c8ae`, corrective branch)
 
 - **Merged-main CI:** Bun CI 42672196713 attempt 3 (3/3 invariants jobs) and Mobile CI 42672197042 attempt 3 (4/4 jobs, 46 tests 0 failures normal + 46 R8 instrumentation) are **green** on `8a76c8aeb31241bf0e650721c2039bc14877d216`. Earlier attempts 1–2 showed GitHub Actions scheduling/execution anomalies (zero/partial jobs; no workflow files changed by merge; PR-head `66f1eb5` had been fully green). Root cause classified as likely GitHub-side scheduling anomaly, not code regression (proven by recovery on rerun).
-- **QA inventory reconciliation:** `docs/qa/beta-case-inventory.json` summary now computed from rows (56 cases: 26 PASS, 0 FAIL, 17 VERIFY, 13 BLOCKED); integrity test added. Historical 2026-11-03 FAIL evidence preserved in `historical_baseline`/per-case baselines. Export-22 automated export geometry is PASS (Mobile CI 42669153296 on PR head + 42672197042 on merged main, both 46/46 normal+R8 incl. framing export test); physical preview↔export parity remains BLOCKED (`export-22b`). Former FAILs (filmstrip, bundled audio export, lost media reference, R8 release readiness) reassessed as VERIFY with build-specific evidence/gaps — not silently closed.
+- **QA inventory reconciliation:** `docs/qa/beta-case-inventory.json` summary now computed from rows (56 cases: 26 PASS, 0 FAIL, 17 VERIFY, 13 BLOCKED); integrity test added. Historical 2026-11-03 FAIL evidence preserved in `historical_baseline`/per-case baselines.
 
 ## 2026-11-10 evidence update on `main@8b3b878` (PR #69 merged, rotate/flip)
 
-Verified build: `8b3b8786b8d54f8b6cef60944783690ec91bd769` (merge of PR #69). This note corrects two stale rows and records what the run did and did not prove. Rows above already carry the corrected text; this section is the evidence trail.
-
-### Stale claims corrected
-
-- **Rotate/flip was listed as `PARTIAL` with no rotate UI and no export coverage.** It now has shipped UI (Edit panel Transform: Rotate L, Rotate R, Flip H, Flip V plus a live degree readout), an action per control, and real exported-pixel assertions. Row split into a `SHIP` rotate/flip row and a separate `GAP` row for per-clip crop-with-ratio, which still does not exist (`RATIO_PRESETS` is the canvas ratio list).
-- **"Bundled sound-library audio cannot be exported" was `GAP (defect)`.** #63 is closed: library sounds are materialized into a real asset before the EDL is built, and `ExportLibraryAudioInstrumentedTest` decodes the exported MP4 and finds the synthesized library tone. Row is now `SHIP` with that test named as the evidence.
-
-### PR #69 / merged-main evidence
-
-- **What ships:** rotate ±90°, 180° (as two ±90 steps), horizontal flip, vertical flip, and combined rotate+flip, for video and image clips on the timeline. Each control is one `UpdateElementsCommand` parameter patch, so it is one undo step; flip preserves magnitude and toggles the sign rather than zeroing the transform.
-- **Fit/Fill interaction is tested:** fit on a 9:16 canvas presents 1080x1920 with letterbox bars top/bottom and no pillarbox; fill covers the canvas. Rotation re-frames pixels inside the project canvas — it never reshapes the canvas.
-- **Image and video both covered:** the parity suite includes a 90°-rotated image clip exported through the real native pipeline, not just video.
-- **PR-head CI (`df17b61`):** Mobile CI run 42810540771 success, all 4 jobs — instrumentation API 35 `Tests 58/58 completed. (0 skipped) (0 failed)`, instrumentation R8 `Tests 58/58 completed. (0 skipped) (0 failed)`; Bun CI run 42810541409 success.
-- **Merged-main CI (`8b3b878`):** Bun CI run 42813555378 success (3/3 invariants: ubuntu, macos, windows); Mobile CI run 42813555396 success (4/4: Android debug APK, iOS simulator, instrumentation API 35 `Starting 58 tests` → `Finished 58 tests` → BUILD SUCCESSFUL, instrumentation R8 `Tests 58/58 completed. (0 skipped) (0 failed)`).
-
-### What this evidence does NOT establish
-
-- **No physical-device proof.** CI is an API-35 x86_64 emulator with a software encoder. The owner's POCO M4 Pro 5G has not run this build; preview↔export transform parity on that device stays `BLOCKED` (`export-23b` in the inventory).
-- **Non-zero `positionX`/`positionY` in export is untested.** `EdlTransformEffect` applies `postScale` → `postRotate` → `postTranslate`; the parity suite only ever exports centred clips, so the translate term is exercised only as translation-to-centre. `export-24` records this as `VERIFY`.
-- **Animated/keyframed transform time base in native export is untested.** The effect accepts a `presentationTimeUs`-driven animation path, but no export test drives a keyframed transform.
-- **Source-metadata edge cases stay open.** One case is covered (a source carrying rotation metadata with an identity clip transform exports without crashing); odd dimensions, anamorphic pixel aspect and HDR/10-bit sources are not.
-- **The coded-vs-presented distinction is real, not cosmetic.** Media3 1.11.0 `VideoEncoderWrapper.getSurfaceInfo` always prefers a landscape encode and records a clockwise display rotation, so a correct 9:16 export is stored 1920x1080 with `rotation=90` and *presents* 1080x1920. Any future "portrait output must be coded portrait" assertion would be wrong; assert presented geometry.
-
-### Still absent from this feature area
-
-- Reverse: engine param + hidden action only, native export has no implementation. #50 stays open.
-- Freeze frame: engine handling exists, no toolbar/panel entry point.
-- Speed ramps, new transition types, crop-with-ratio: unchanged, out of scope for #69.
+- **Rotate/flip** has shipped UI and real exported-pixel assertions (`ExportTransformParityInstrumentedTest`). The separate per-clip crop row was `GAP` at that time; free-form crop has since landed (correction log above).
+- **"Bundled sound-library audio cannot be exported" was `GAP (defect)`.** #63 is closed.
+- **PR-head CI (`df17b61`):** Mobile CI run 42810540771 success, all 4 jobs — instrumentation API 35 `Tests 58/58 completed. (0 skipped) (0 failed)`, instrumentation R8 `Tests 58/58 completed.`; Bun CI run 42810541409 success.
+- **Merged-main CI (`8b3b878`):** Bun CI 42813555378 success (3/3); Mobile CI 42813555396 success (4/4).
+- **No physical-device proof** was made in that pass, and that remains true today: CI is an API-35 x86_64 emulator with a software encoder.
+- **Coded-vs-presented distinction:** Media3 1.11.0 `VideoEncoderWrapper.getSurfaceInfo` prefers a landscape encode and records a clockwise display rotation, so a correct 9:16 export is stored 1920x1080 with `rotation=90` and *presents* 1080x1920. Assert presented geometry, never coded geometry.
 
 ## 2026-11-10 evidence update (PR #72, `feat/replace-clip-reliability`)
 
-- **Durability coordinator:** `ReplaceClipMediaCommand` now tracks per-asset generation/intent/durable-generation/failed-generation and serializes save/delete intents per `projectId:assetId`. `ProjectManager.saveCurrentProject()` awaits pending media writes and aborts the save (with a visible toast) when a replacement's required media persistence failed; `buildExportRecipe()` awaits pending writes and throws `BackupError` on failure so a backup can never silently omit referenced media.
-- **UI truthfulness:** Replace Clip success toast now reads "Clip media replaced — saving media…" (provisional) instead of claiming durable success; the command's existing failure toast surfaces "Couldn't save the replacement" when persistence fails. Single-step Undo/Redo preserved.
-- **Tests:** focused replace-clip suite 31 pass / 0 fail (115 expect); full invariants green (lint 131, 773 pass / 0 fail). Native proxy cleanup remains an explicitly unresolved limitation (no verified safe delete API; no unsafe recursive/guessed-path deletion added). Physical POCO acceptance and real process-crash recovery remain BLOCKED.
+- **Durability coordinator:** `ReplaceClipMediaCommand` tracks per-asset generation/intent/durable-generation/failed-generation and serializes save/delete intents per `projectId:assetId`. `ProjectManager.saveCurrentProject()` awaits pending media writes and aborts the save (with a visible toast) when a replacement's required media persistence failed; `buildExportRecipe()` awaits pending writes and throws `BackupError` on failure so a backup can never silently omit referenced media.
+- **UI truthfulness:** Replace Clip success toast reads "Clip media replaced — saving media…" (provisional) instead of claiming durable success.
+- **Tests:** focused replace-clip suite 31 pass / 0 fail (115 expect); full invariants green (lint 131, 773 pass / 0 fail).
 - **Lint:** aggregate 131 errors (baseline preserved, no rule/baseline weakening).

@@ -1124,3 +1124,58 @@ progress and a malformed-source rejection.
   No Play upload, no signing changes, nothing published.
 - Android device verification still requires CI (no local emulator; local Gradle
   needs `~/.jdks/jdk-21.0.12.1+1`).
+
+## Phase 6 — documentation reconciled against source (2026-12-08, feature freeze)
+
+The capability matrix and `REMAINING_MISSION_V2.md` were carrying claims that the
+tree no longer supported. Every row that named a feature was re-derived from source
+and from an executed suite on `main@bd53cd2f`; eight were wrong, and each is now
+recorded with the code and the test that refute the old text.
+
+- **Crop**: was `GAP` ("no crop param exists"). `edit-panel.tsx` writes
+  `crop.x`/`crop.y`/`crop.width`/`crop.height`, `rendering/crop.ts` owns `CropRect`,
+  the EDL carries `EdlCropRect` and `ExportCropInstrumentedTest` decodes the result.
+  Row is now SHIP free-form, with the true gap named: no aspect-ratio presets and no
+  draggable crop frame.
+- **Reverse**: was "reversed clips are silent". Mission D3 shipped reversed audio
+  (`media/reverse/ReversedAudio.kt`, `settings.reverseAudio`, Edit-panel toggle,
+  `ReverseMediaAudioInstrumentedTest` on the decoded AAC).
+- **Ducking**: was `FUTURE — nothing in tree`. Mission D2 (`32cb765`, PR #127) shipped
+  roles + envelope + Kotlin mirror + `ExportDuckingInstrumentedTest`. Row split:
+  ducking SHIP, beat markers / silence detection still FUTURE.
+- **Transitions**: was `GAP` ("only fade-style transitions are mapped to native"). The
+  shared definition layer declares fade, slide, push, zoom, wipe, dip-black,
+  dip-white and blur; `transition-sheet.tsx` renders exactly that set with direction,
+  duration and apply-to-all; `TransitionAlphaMath.TransitionKind` maps all eight and
+  `ExportMotionTransitionInstrumentedTest` decodes them. Only whip-pan is absent.
+- **Audio fades**: was `PARTIAL — no fade-in/out UI`. The Edit panel has both sliders,
+  `audio-fades.ts` owns the envelope, the EDL is additive and
+  `ExportAudioFadeInstrumentedTest` measures the decoded ramp. iOS export still
+  ignores `audioFade`, which the row now says.
+- **Subtitle files**: was "native SAF file picking still missing". `pickSubtitleFile`
+  exists in the plugin, the bridge and the captions panel.
+- **Text shadow**: was "shadow not found". It exists in the authoring layer and the
+  Text panel, but `EdlTextOverlay.kt` builds its overlay from content/size/colour/
+  position only — so the row is now PARTIAL with the real defect named: a shadow the
+  user sets is **not** drawn by the Android exporter.
+- **Animated stickers / GIF**: the row conflated the two. GIF animation is real and
+  export-tested; sticker packs are still static art with no transform handles.
+
+Also corrected: the matrix's header test count (58 → 145 methods across 38 classes) and
+the R8 row, which now states that production `minifyEnabled` is false and that a
+production mapping artifact therefore does not exist to be qualified — rather than
+implying one is pending.
+
+No source changed in this phase. Nothing was published, installed or uploaded.
+
+## Resume point (2026-12-08, after the release-qualification merge)
+
+- `main` @ `bd53cd2f` (PR #154 merged after 7/7 checks on `54bacb03`).
+- Still open from the mission: Phase 2 (NR acceptance beyond panel navigation),
+  Phase 3 (per-sound preview/insert acceptance), Phase 4 (exhaustive E/F/G UI matrix),
+  Phase 5 (performance; 4K/device rows stay BLOCKED), Phase 7 (QA3 signed APK — needs
+  the protected signing environment's approval), Phase 8 (production AAB — needs owner
+  version confirmation and signing authorization).
+- `:app:bundleQa` previously failed on a full host volume. The host now reports ~4 GB
+  free; the AAB is still produced only through `play-bundle.yml`, not locally.
+- Android device verification still requires CI (no local emulator).
