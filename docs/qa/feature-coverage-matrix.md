@@ -89,7 +89,7 @@ This is a checklist, not a promise list. No unchecked item is production-ready.
 | Capability | State | Evidence / what is missing |
 | --- | --- | --- |
 | Text add / edit / size / colour | **SHIP** | `text-panel.tsx`, `typography.ts` |
-| Stroke / shadow / background box | **PARTIAL** | Stroke + background exist in `primitives.ts`/`typography.ts`; shadow not found |
+| Stroke / shadow / background box | **SHIP** | All three are authored and drawn: `primitives.ts` (`drawTextShadow` paints its own pass behind stroke and fill so the border never casts a second shadow), resolved by `typography.ts` and `text-node.ts`, pinned by `text/__tests__/text-shadow.test.ts`. The shipping Android export prerenders every text/caption node with the SAME painter (`export/overlay-frames.ts` → `renderTextToContext`) at export resolution and composites the bitmaps through `PrerenderedOverlay` (`export-sheet.tsx` → `bridge.exportProject({ edl, overlayFrames })`), so shadow colour, blur, offset and multiline placement reach the MP4. Correction to the previous row: `EdlTextOverlay.kt` does not draw shadows, but it is only the degraded native fallback used when prerendering throws ("overlay prerender failed — native text path"); it is not the shipping route. Fallback limitation recorded, not a shipping defect. |
 | Font families | **PARTIAL** | A fixed bundled set; licence-safe custom font import is absent |
 | Text animations / karaoke | **PARTIAL** | Param animation channels exist; karaoke word highlight absent |
 | On-device English captions | **SHIP** | `caption-pipeline-integration.test.ts`, `generate-captions-e2e.test.ts`, instrumented caption-window diagnostics |
