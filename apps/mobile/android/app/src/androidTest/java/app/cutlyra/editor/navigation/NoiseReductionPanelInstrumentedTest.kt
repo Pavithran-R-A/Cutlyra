@@ -131,7 +131,12 @@ class NoiseReductionPanelInstrumentedTest {
             device.wait(Until.gone(By.text("Hold for original")), 5_000),
         )
         toggleNoiseReduction()
-        awaitStatus("Processed", 180_000)
+        // The switch really flipped: these controls render only while enabled.
+        find(By.text("Hold for original"), 20_000)
+        // Start the render explicitly instead of relying on playback to trigger
+        // it; the clip is a real bundled WAV in app custody.
+        device.findObjects(By.text("Process now")).firstOrNull()?.click()
+        awaitStatus("Processed", 150_000)
 
         // --- clip B -------------------------------------------------------
         closePanel()
@@ -208,11 +213,22 @@ class NoiseReductionPanelInstrumentedTest {
         throw AssertionError("the noise-reduction toggle row never appeared")
     }
 
-    /** Waits for one engine status label (idle / processing / ready / …). */
+    /**
+     * Waits for one engine status label (idle / processing / ready / …).
+     *
+     * On a miss the failure names what the panel WAS showing, so a real engine
+     * problem is distinguishable from a missed tap without another CI cycle.
+     */
     private fun awaitStatus(label: String, timeoutMs: Long) {
-        assertNotNull(
-            "the panel never reached \"$label\" within ${timeoutMs}ms",
-            device.wait(Until.findObject(By.text(label)), timeoutMs),
+        if (device.wait(Until.findObject(By.text(label)), timeoutMs) != null) return
+        fun visible(text: String) = device.findObjects(By.textContains(text)).isNotEmpty()
+        throw AssertionError(
+            "the panel never reached \"$label\" within ${timeoutMs}ms " +
+                "(failed=${visible("Failed")} " +
+                "analysing=${visible("Analysing the noise")} " +
+                "removing=${visible("Removing the noise")} " +
+                "queued=${visible("Waiting to process")} " +
+                "idle=${visible("Processing starts when")})",
         )
     }
 
