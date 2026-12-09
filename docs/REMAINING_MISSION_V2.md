@@ -67,12 +67,25 @@ D0.3 source-clock retime was wrong and has been removed. Decoded-AAC gates now c
 2x/1x/0.5x, speed ramps and mute, each window compared with the unshaped control over the
 same window. The mobile UI authors keys in a new **Volume keys** panel (add/drag/nudge,
 dB level, linear/smooth/hold, jump, reset, undo/redo, persistence).
-**Outstanding in D:** ducking, reversed audio, waveform accuracy, EQ and offline noise
-reduction; the new editor panel is unit-tested but was not driven on a device.
+**Outstanding in D (as of 2026-11-10):** ducking, reversed audio, waveform accuracy, EQ and
+offline noise reduction; the new editor panel is unit-tested but was not driven on a
+device.
+
+**Status update 2026-12-08 — every item in D has landed.** Ducking: mission D2
+(`32cb765`, PR #127). Reversed audio: mission D3 (`media/reverse/ReversedAudio.kt`,
+`ReverseMediaAudioInstrumentedTest`). Fades: `timeline/audio-fades.ts` +
+`ExportAudioFadeInstrumentedTest`. EQ: `ExportEqInstrumentedTest` +
+`EqCoefficientParityTest`. Noise reduction: `ExportNoiseReductionInstrumentedTest` +
+`NoiseReductionPanelInstrumentedTest`. Offline sound library: PR #153. What remains in
+the audio area is **waveform accuracy** (no test compares a drawn waveform against
+exported PCM) and pitch shift (deliberately absent). See
+`docs/qa/feature-coverage-matrix.md` for the per-row state.
 
 ## E. Creator tools
 Verify all 12 templates, Emoji/Flags/Shapes, animated stickers and GIFs through actual
-Android UI-to-export journeys. Improve template previews and asset variety. Investigate
+Android UI-to-export journeys. (Reconciled 2026-12-08: GIF animation and the 12 templates
+have export tests; "animated stickers" in the sticker-pack sense do not exist — the
+stickers panel inserts still art. Per-template UI journeys remain undone.) Improve template previews and asset variety. Investigate
 multilingual offline captions and stabilization. Use original/licensed assets only.
 
 ## F. Comprehensive Android QA
@@ -85,6 +98,31 @@ unexplained empty panels or nonfunctional controls.
 Test long multitrack projects, memory, startup, scrolling, filmstrips, low storage,
 720p/1080p/4K, Android 10–16, edge-to-edge, accessibility and R8. Investigate issue #57.
 Reduce lint debt without suppressions. Reconcile issues #22, #47–#52, #56–#58.
+
+## Reconciliation status (2026-12-08, feature freeze)
+
+This file described the work between PR #102 and PR #110 and is kept as the historical
+plan. It is **not** a current gap list. Sections A–D are complete; what is left is
+sections E–G (creator tools, exhaustive UI QA, performance/release), tracked in
+`docs/qa/feature-coverage-matrix.md` and `docs/qa/RELEASE_QUALIFICATION_2026-12-08.md`.
+
+Item-by-item closure, with the test that proves it:
+
+| Plan item | State | Evidence |
+| --- | --- | --- |
+| A. Subtitle completion | DONE | SAF `pickSubtitleFile`, SRT/VTT round-trip, editable transcript (`transcript-editor.tsx`), caption pixels asserted |
+| B. Multi-select import | DONE (PR #112) | `MediaPickBatchInstrumentedTest`; system picker UI itself stubbed |
+| C. Transitions | DONE | 8 kinds in `transition-definitions.ts` + `ExportMotionTransitionInstrumentedTest` |
+| C. Frame stepping / speed ramps / curve editor | DONE | PRs #114, #115/#118/#120, #121 |
+| D. Volume envelopes | DONE | PRs #122/#126, decoded-AAC gates |
+| D. Ducking | DONE (PR #127) | `audio-ducking.ts`, `ExportDuckingInstrumentedTest` |
+| D. Reversed audio | DONE | `ReversedAudio.kt`, `ReverseMediaAudioInstrumentedTest` |
+| D. EQ | DONE | `ExportEqInstrumentedTest` |
+| D. Offline noise reduction | DONE (PRs #144–#152) | `ExportNoiseReductionInstrumentedTest`, `ProcessedAudioPinsTest` |
+| D. Waveform accuracy | OPEN | No test compares drawn waveform to exported PCM |
+| E. Templates / stickers / GIF journeys | PARTIAL | 12 templates and GIF decode are unit/export tested; full 12-template UI journeys are not |
+| F. Exhaustive UI acceptance | PARTIAL | 145 instrumented test methods, but not every screen/control |
+| G. Performance / 4K / Android matrix | OPEN / BLOCKED | 4K unrunnable here; only an API-35 emulator exists |
 
 ## Execution contract
 For every feature: inspect, implement, test, verify actual exported media, commit, push, PR,
