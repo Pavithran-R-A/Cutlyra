@@ -6,6 +6,8 @@
 **Device:** `CIUWEMJBPBDUWC7D`, model `22031116AI` (POCO M4 Pro 5G), Android 13 (SDK 33), `arm64-v8a`, 1080×2400 @440dpi. Battery 52%→54% USB-powered during tests, temp 29.5°C→34.6°C. /data 8.6 GB free of 49.8 GB.
 **Install:** `adb install -r` only. Success. `firstInstallTime=2026-11-18` unchanged → in-place update. All 7 Cutlyra packages still listed (`app.cutlyra.editor` v0.1.0 untouched, qa, qa2, qa3, rc, rc2, qa.test).
 
+**Follow-up (evening session, same device):** export-resolution defect fixed in PR #160 → merged source `aa68d1c7254fbf301d813bbdc4512880907f5cb6`; main CI green; QA3 rebuilt (run 48364095595, APK SHA-256 `87dd3cd9c58d345c77fdff673c4ec79d4807e48fa0d891b1d039397f1dbf1f5a`, signer unchanged). Install of the fix build is BLOCKED by `INSTALL_FAILED_USER_RESTRICTED` (on-device confirmation needed) — see the addendum at the end. Evidence was preserved to `Downloads/cutlyra-qa-evidence-20261209/` (outside the repo), including `fix-aa68d1c7/app-qa3-aa68d1c7.apk` with checksums.
+
 ## Backup before install (non-destructive, no restore needed)
 
 `run-as tar` of `no_backup/` (media, proxies, thumbnails) + WebView IndexedDB (`app_webview/Default/IndexedDB`, where projects live) → `/tmp/qa3-backup-20261209/` (local temp, not committed):
@@ -70,3 +72,47 @@ Background/process-death recovery, archive/restore round-trip, missing-media rec
 ## Production AAB
 
 NOT built in this session. Owner confirmed versionCode 2 is unused; production packaging follows the owner phone checks above. If the owner confirms PASS on the five lines, dispatch `play-bundle.yml` from the final SHA and verify the AAB (package `app.cutlyra.editor`, 0.1.1/2, upload cert, 16 KB alignment, model, legal notices) before any upload.
+
+---
+
+## Addendum — evening session (final acceptance pass)
+
+**Scope discipline:** feature freeze active; disposable QA3 projects only; production `app.cutlyra.editor` (v0.1.0) untouched; no uninstall/clear-data.
+
+### Export resolution defect (CONFIRMED, FIXED in PR #160)
+
+The earlier "1920×864 is correct, not a defect" note above is superseded. Investigation:
+
+- Preset semantics = **short side** (`720p` on 20:9 = 1600×720; on 16:9 = 1280×720; `1080p` on 20:9 = 2400×1080). Native `EdlToComposition` honours `edl.output.resolution` correctly.
+- Defect was in `export-sheet.tsx`: the chip was only the *nearest* preset, applied to the canvas on tap; `buildCurrentEdl()` never passed `output.resolution`, so `build.ts` fell back to canvas size. Untouched sheet showed `720p` but produced 1920×864.
+- POCO proof on the old build (same source): explicit 720p tap → 1600×720; explicit 1080p tap → 2400×1080 (ffprobe-verified). Only the untouched path was wrong.
+- Fix (PR #160, merged `aa68d1c7`): new `export-resolution.ts` (mirrors `export-frame-rate.ts`); sheet passes `output.resolution` explicitly; tapping a preset no longer rewrites the project canvas. 12 new unit tests; none exist for sheet rendering, so device retest is required.
+- **Device retest BLOCKED:** fix APK verified outside CI (SHA-256 `87dd3cd9…1dbf1f5a`, signer `13457361…e2f7cf`, package `app.cutlyra.editor.qa3` 0.1.1/2) but `adb install -r` returns `INSTALL_FAILED_USER_RESTRICTED` — needs the owner's on-device install confirmation. Preserved at `Downloads/cutlyra-qa-evidence-20261209/fix-aa68d1c7/` with install instructions. Verified untouched-default export on the fix build: **NOT YET DONE.**
+
+### Automatable POCO tests driven this session (disposable projects)
+
+- Template journey: **PASS** — "Romantic Memories" detail → Use template → 3 photo picks → new project "Romantic Memories: 6 clips added", timeline 00:16. (All-12 UI journeys still not driven; engine apply covered by PR #157 tests, 19/19.)
+- SRT import: **PASS** — Captions → Import subtitles from file… → `test.srt` → "Imported 1 cue from test.srt", caption editor with cue text/timing shown. SRT export button present (not driven end-to-end).
+- Process-death recovery: **PASS** — `am force-stop` + relaunch → all projects intact (Project 1/2/3, Romantic Memories).
+- Memory (longer project, 16–20 s timeline): TOTAL PSS 341,708 KB with clip loaded; 259,847–373,598 KB across session states. Short-project figure (287 MB) superseded by these.
+- Panels browsed: Stickers Flags list, Emoji grid (18 items), Shapes grid (16 items), Text (Add text + style guard), Audio (8+ bundled sounds, Import audio, Record voiceover), Adjust guard ("Select a clip…"), Overlay (blend modes). Insert taps for emoji/shape: grid tap registered visually; not asserted in timeline state — recorded as visible-only.
+- Media import via Add-clip picker: **PASS** (video imported, timeline extended to 00:20). Multi-select import: not driven.
+- GIF import: **NOT PROVEN on device.** `anim.gif` fixture placed in Pictures; picker grid has no filenames and repeated cell taps imported device videos instead. No GIF claim made.
+- Export cancel/retry: **NOT PROVEN by automation.** Export of the 16 s project shows progress + Cancel button and completes in seconds; uiautomator polling could not tap Cancel before completion. Stays on the owner checklist (line 4). Retry after success works (second export produced a new file).
+- Archive/restore: no in-app Archive button exists (archive = Backup & restore export/import, proven earlier in evidence screenshots 30–42). Missing-media recovery: not driven. Crop/Fit/Fill/masks, speed ramps/keyframes/freeze/reverse, EQ/ducking/NR panel taps: not driven this session; CI engine coverage only — **not PASS**.
+
+### Transcript reconciliation
+
+Panel text is truthful: there is no transcript editor; caption text/timing editing lives in Captions (`TranscriptEditor` inside Captions panel). Coverage matrix already records transcript editing as PARTIAL. PR #160 fixed the stale `toolbar-defs.ts` comment that wrongly called Template a "not in Cutlyra yet" sheet.
+
+### 4K
+
+PR #160 adds a truthful in-sheet note when 4K is selected ("not yet verified on this device; 720p and 1080p are verified"). 4K remains PARTIAL/unqualified in the matrix; no 4K output was produced.
+
+### Owner checks still open
+
+Pinch/pan, trim handles, audible previews, voiceover record/playback, export cancel, NR listening — all still owner-only (unchanged). Plus now: approve the QA3 fix install so the untouched-default export can be re-probed.
+
+### Production AAB
+
+Still NOT built. Blocked by (a) fix-build device retest and (b) owner PASS on the five lines above. No upload without final verified artifact presented first.
