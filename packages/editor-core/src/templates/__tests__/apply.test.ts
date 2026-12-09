@@ -196,6 +196,76 @@ describe("applyTemplateToNewProject", () => {
 		expect(JSON.stringify(template)).toBe(before);
 	});
 
+	it("every shipped template applies fully: slots, canvas, fps and text", async () => {
+		// The single-template tests above pin the apply mechanics; this one
+		// walks the whole shipped library so a template whose slots cannot be
+		// filled (or whose canvas/fps the engine rejects) fails here, not on
+		// a customer's phone. 12 templates at the time of writing.
+		expect(TEMPLATES.length).toBeGreaterThanOrEqual(12);
+		for (const template of TEMPLATES) {
+			const h = bootHarness();
+			const result = await applyTemplateToNewProject({
+				editor: h.editor,
+				template,
+				prepareMedia: async ({ slots }) => {
+					h.editor.media.setAssets({
+						assets: slots.map((slot) =>
+							asset({ id: `picked-${slot.id}`, type: slot.kind }),
+						),
+					});
+					const assignments: Record<
+						string,
+						{ mediaId: string; name: string; type: "video" | "image"; sourceDuration: number }
+					> = {};
+					for (const slot of slots) {
+						assignments[slot.id] = {
+							mediaId: `picked-${slot.id}`,
+							name: slot.label,
+							type: slot.kind,
+							sourceDuration: slot.duration,
+						};
+					}
+					return assignments;
+				},
+			});
+
+			expect(result.summary.unfilledSlots).toHaveLength(0);
+			expect(result.summary.insertedElements).toBe(
+				template.mediaSlots.length +
+					template.textSlots.length +
+					(template.graphics?.length ?? 0),
+			);
+
+			const project = h.editor.project.getActive();
+			expect(project.settings.canvasSize).toEqual(template.canvas);
+			expect(project.settings.fps).toEqual(template.fps);
+
+			const scene = h.editor.scenes.getActiveScene();
+			expect(scene.tracks.main.elements).toHaveLength(template.mediaSlots.length);
+			for (const [index, slot] of template.mediaSlots.entries()) {
+				const element = scene.tracks.main.elements[index];
+				expect(seconds(element.startTime)).toBeCloseTo(slot.startTime, 3);
+				expect(seconds(element.duration)).toBeCloseTo(slot.duration, 3);
+			}
+			// One fade between each adjacent pair; none dangling past the end.
+			expect(h.editor.scenes.getActiveTransitions()).toHaveLength(
+				template.mediaSlots.length - 1,
+			);
+
+			const overlayElements: TimelineElement[] = [];
+			for (const track of scene.tracks.overlay) {
+				for (const element of track.elements) overlayElements.push(element);
+			}
+			expect(overlayElements.filter((element) => element.type === "text")).toHaveLength(
+				template.textSlots.length,
+			);
+			expect(
+				overlayElements.filter((element) => element.type === "graphic"),
+			).toHaveLength(template.graphics?.length ?? 0);
+			EditorCore.reset();
+		}
+	});
+
 	it("asks the picker only for slots that are not already filled", async () => {
 		const template = getTemplate({ id: "ig-reel-pop" });
 		expect(template).not.toBeNull();
