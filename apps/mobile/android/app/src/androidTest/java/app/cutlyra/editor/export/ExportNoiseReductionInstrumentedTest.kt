@@ -11,7 +11,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.cutlyra.editor.edl.Edl
 import app.cutlyra.editor.edl.EdlAsset
 import app.cutlyra.editor.edl.EdlAssetKind
+import app.cutlyra.editor.edl.EdlAudioDucking
+import app.cutlyra.editor.edl.EdlAudioFade
 import app.cutlyra.editor.edl.EdlClip
+import app.cutlyra.editor.edl.EdlEq
 import app.cutlyra.editor.edl.EdlMeta
 import app.cutlyra.editor.edl.EdlNoiseReduction
 import app.cutlyra.editor.edl.EdlOutput
@@ -546,6 +549,139 @@ class ExportNoiseReductionInstrumentedTest {
         )
         assertNotEquals("artifact should not be empty", 0L, artifact.frameCount)
         assertEquals(0, PcmInt16Reader.toShort(0f).toInt())
+    }
+
+    /**
+     * A realistic multitrack project built on the same two-second noisy WAV:
+     *
+     *  - a DIALOGUE clip that is denoised, EQ'd and faded in/out, and
+     *  - a MUSIC bed that is denoised, EQ'd and faded in/out at -6 dB.
+     *
+     * Both clips are denoised, so the exporter must hold TWO artifacts of the
+     * same asset shape concurrently, and the ducking envelope must be computed
+     * across them. The mission asked for denoise combined with EQ, ducking and
+     * fades in one pass; this is that pass. Speed ramps are exercised separately
+     * (`ExportSpeedRampInstrumentedTest`) because a ramp changes the clip's
+     * source-span mapping, and this fixture's value is the audio chain rather
+     * than more timing arithmetic.
+     */
+    private fun buildCombinedEdl(
+        wav: File,
+        ducking: Boolean,
+        includeMusicBed: Boolean = true,
+    ): Edl {
+        val base = buildEdl(wav, strengthDb = 12.0)
+        val audioClip = base.tracks.first { it.trackId == "track-audio" }.clips.first()
+        val fade = EdlAudioFade(inTicks = ticksPerSecond / 10, outTicks = ticksPerSecond / 10)
+        val dialogue = audioClip.copy(
+            clipId = "clip-dialogue",
+            name = "dialogue",
+            audioRole = "dialogue",
+            audioFade = fade,
+            eq = EdlEq(bass = 6.0, mid = 0.0, treble = -3.0),
+        )
+        val music = audioClip.copy(
+            clipId = "clip-music",
+            name = "music",
+            volumeDb = -6.0,
+            audioRole = "music",
+            audioFade = fade,
+            eq = EdlEq(bass = 0.0, mid = -2.0, treble = 0.0),
+        )
+        val audioTrack = base.tracks.first { it.trackId == "track-audio" }
+            .copy(clips = listOf(dialogue))
+        // One clip per audio track, the way the editor lays out a bed under a
+        // voiceover (see `ExportDuckingInstrumentedTest`): two clips on ONE
+        // track are laid out end to end by the exporter, which would double the
+        // project duration instead of mixing them.
+        val musicTrack = audioTrack.copy(
+            trackId = "track-music",
+            name = "Music",
+            zIndex = 2,
+            clips = listOf(music),
+        )
+        return base.copy(
+            tracks = base.tracks.map { if (it.trackId == "track-audio") audioTrack else it } +
+                (if (includeMusicBed) listOf(musicTrack) else emptyList()),
+            output = base.output.copy(
+                audioDucking = if (ducking && includeMusicBed) {
+                    EdlAudioDucking(
+                        enabled = true,
+                        reductionDb = 12.0,
+                        attackMs = 100.0,
+                        releaseMs = 200.0,
+                    )
+                } else {
+                    null
+                },
+            ),
+        )
+    }
+
+    /** Export one EDL and fail the test with the exporter's own message. */
+    private fun exportOrFail(edl: Edl, output: File) {
+        val latch = CountDownLatch(1)
+        var error: String? = null
+        var succeeded = false
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            Media3Exporter.start(
+                context = context,
+                edl = edl,
+                outputFile = output,
+                onEvent = { event ->
+                    when (event) {
+                        is Media3Exporter.Event.Done -> {
+                            succeeded = true
+                            latch.countDown()
+                        }
+                        is Media3Exporter.Event.Error -> {
+                            error = event.message
+                            latch.countDown()
+                        }
+                        is Media3Exporter.Event.Progress -> Unit
+                    }
+                },
+            )
+        }
+        assertTrue("export did not finish", latch.await(240, TimeUnit.SECONDS))
+        assertTrue("export failed: $error", succeeded)
+        assertTrue("output missing", output.exists() && output.length() > 0)
+    }
+
+    @Test
+    fun twoDenoisedClipsWithEqFadesAndDuckingExportTogether() {
+        val wav = synthesizeNoisyWav()
+        val edl = buildCombinedEdl(wav, ducking = true)
+        val output = tmp("combined", "mp4")
+        exportOrFail(edl, output)
+
+        val probed = MediaProbe.probe(output, null)
+        assertTrue("a combined denoise/EQ/fade/duck export must keep its audio", probed.hasAudio)
+        assertTrue(
+            "timeline is 1s; exported ${probed.durationMicros}us",
+            kotlin.math.abs(probed.durationMicros - 1_000_000L) <= 250_000L,
+        )
+        // Both clips are denoised: if either artifact were missing the exporter
+        // would fail closed, so reaching here already proves both were held.
+        assertTrue("decoded AAC has no energy", decodedAacRms(output) > 0.0)
+    }
+
+    @Test
+    fun aDenoisedMusicBedIsQuieterUnderDuckingThanWithoutIt() {
+        val wav = synthesizeNoisyWav()
+        val duckedOut = tmp("ducked", "mp4")
+        val plainOut = tmp("plain", "mp4")
+        exportOrFail(buildCombinedEdl(wav, ducking = true), duckedOut)
+        exportOrFail(buildCombinedEdl(wav, ducking = false), plainOut)
+
+        val ducked = decodedAacRms(duckedOut)
+        val plain = decodedAacRms(plainOut)
+        assertTrue("ducked export has no energy", ducked > 0.0)
+        assertTrue("unducked export has no energy", plain > 0.0)
+        assertTrue(
+            "the denoised bed was not attenuated under dialogue (ducked=$ducked plain=$plain)",
+            ducked < plain,
+        )
     }
 
     @Test
