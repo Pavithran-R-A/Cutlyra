@@ -31,9 +31,11 @@ import { ChromaKeyIcon } from "../../icons";
  * maps its non-affine params (sharpen/vignette) to the native exporter
  * yet, and shipping a preview-only tool is explicitly out of bounds.
  *
- * Transcript and Template open a "not in Cutlyra yet" sheet (deliberate,
- * visible response — v1 scope per docs/DECISIONS.md); Aspect ratio and
- * Background are real panels over the engine's project settings.
+ * Transcript opens a "not in Cutlyra yet" sheet: there is no transcript
+ * editor, and caption text/timing edits live in the Captions panel (the
+ * coverage matrix records transcript editing as PARTIAL for that reason).
+ * Template is a real panel (12 templates); Aspect ratio and Background
+ * are real panels over the engine's project settings.
  */
 export const PRIMARY_TOOLBAR_ITEMS: ToolbarItemDef[] = [
 	{ id: "edit", label: "Edit", icon: Scissors },
