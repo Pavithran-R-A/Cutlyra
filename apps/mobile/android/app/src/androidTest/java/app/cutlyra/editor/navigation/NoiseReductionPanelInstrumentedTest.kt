@@ -74,7 +74,8 @@ class NoiseReductionPanelInstrumentedTest {
     @Test
     fun editToNoiseReductionOpensThePanelForAnAudioClip() {
         // A new (empty) project is enough: the sound comes from the app.
-        find(By.text("+ New project"), 60_000).click()
+        ensureProjectsScreen()
+        scrollTo(By.text("+ New project"), 60_000).click()
 
         // Audio panel → a bundled local sound becomes a real audio clip and is
         // selected on insert. The sound list can sit below the fold (the panel
@@ -138,7 +139,8 @@ class NoiseReductionPanelInstrumentedTest {
      */
     @Test
     fun panelOpensIndependentlyForEachClip() {
-        find(By.text("+ New project"), 60_000).click()
+        ensureProjectsScreen()
+        scrollTo(By.text("+ New project"), 60_000).click()
 
         // --- clip A -------------------------------------------------------
         insertSound("Soft Chime")
@@ -178,6 +180,32 @@ class NoiseReductionPanelInstrumentedTest {
             "the editor must still be mounted after the panel closes",
             device.wait(Until.findObject(By.text("Export")), 10_000),
         )
+    }
+
+    /**
+     * Makes sure the app is on the project list before a test creates a
+     * project. A previous test (or a stale task) may leave the app in an
+     * editor or a sheet, and a fresh launch under load can be slow to render
+     * the list, so back out and relaunch as a last resort instead of failing
+     * on the first "+ New project" lookup.
+     */
+    private fun ensureProjectsScreen() {
+        if (device.wait(Until.findObject(By.text("+ New project")), 20_000) != null) return
+        repeat(3) {
+            if (device.wait(Until.findObject(By.text("+ New project")), 5_000) != null) return
+            device.pressBack()
+            device.waitForIdle()
+        }
+        if (device.wait(Until.findObject(By.text("+ New project")), 10_000) == null) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val intent = context.packageManager.getLaunchIntentForPackage(PACKAGE)
+            assertNotNull("launcher intent for $PACKAGE", intent)
+            intent!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            context.startActivity(intent)
+            device.waitForIdle()
+            device.wait(Until.findObject(By.res(PACKAGE, "getStartedButton")), 15_000)?.click()
+            device.wait(Until.findObject(By.text("+ New project")), 60_000)
+        }
     }
 
     /** Insert a bundled sound through the Audio sheet; it becomes selected. */
