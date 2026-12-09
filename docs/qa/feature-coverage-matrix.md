@@ -115,7 +115,7 @@ This is a checklist, not a promise list. No unchecked item is production-ready.
 | GIF / HEVC / HDR / transparent export | **GAP** | None of these codecs/containers are wired |
 | Custom cover/thumbnail | **GAP** | Not found |
 | Project list with real thumbnails | **PARTIAL** | List renders; thumbnail generation for projects not verified |
-| Project duplicate/delete | **VERIFY** | No dedicated test found for either action |
+| Project duplicate/delete | **SHIP** | `project-lifecycle.test.ts` (PR #157): real `ProjectManager` over stubbed storage — fresh-id `(n) Name` copy with media under the new id, numbering past existing copies, missing-id fail-closed writes nothing, empty-list no-op, delete removes project+media and clears active state only when the active project is deleted. Matrix row corrected 2026-12-09; see `RELEASE_QUALIFICATION_2026-12-09.md` §3. |
 | Archive export/import | **SHIP** | `backup-service.test.ts`, `backup-cleanup.test.ts` |
 | Missing-source repair / relink UI | **SHIP** (relink) | Edit panel relabels to "Relink media" when a clip's media is missing and `ReplaceClipMediaCommand` re-points it; EDL goes unresolved→clean. |
 | Non-destructive migrations | **SHIP** | 30 migration test files (v0→v31) + `persistence.test.ts` |
