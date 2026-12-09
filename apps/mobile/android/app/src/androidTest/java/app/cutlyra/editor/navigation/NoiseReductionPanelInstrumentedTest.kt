@@ -155,6 +155,10 @@ class NoiseReductionPanelInstrumentedTest {
             device.wait(Until.findObject(By.text("Strength")), 10_000),
         )
         closePanel()
+        // closePanel returns to the Edit sheet; drop it to reach the editor
+        // before inserting the next clip.
+        device.pressBack()
+        device.waitForIdle()
 
         // --- clip B -------------------------------------------------------
         insertSound("Deep Pulse")
