@@ -20,7 +20,7 @@ import {
 } from "@cutlyra/editor-core/export/overlay-frames";
 import {
 	assertGifFramesExportable,
-	buildNativeEdlAssetResolver, materializeLibraryAudioSounds, setProjectFps, setProjectResolution, toEdlMediaAssets } from "../../editor/actions";
+	buildNativeEdlAssetResolver, materializeLibraryAudioSounds, setProjectFps, toEdlMediaAssets } from "../../editor/actions";
 import { exportErrorMessage } from "../../editor/export-errors";
 import {
 	describeFrameRateCapability,
@@ -28,18 +28,21 @@ import {
 	nearestFpsOptionId,
 	type VideoSourceRate,
 } from "./export-frame-rate";
+import {
+	nearestResolutionOptionId,
+	outputSizeForResolutionId,
+	RESOLUTION_OPTIONS,
+} from "./export-resolution";
 
 interface ExportSheetProps {
 	editor: EditorCore;
 	onClose: () => void;
 }
 
-const RESOLUTIONS: Array<{ id: string; label: string; height: number }> = [
-	{ id: "480p", label: "480p", height: 480 },
-	{ id: "720p", label: "720p", height: 720 },
-	{ id: "1080p", label: "1080p", height: 1080 },
-	{ id: "4k", label: "4K", height: 2160 },
-];
+// Resolution presets live in ./export-resolution.ts (same pattern as the
+// frame-rate contract in ./export-frame-rate.ts): the sheet and its
+// regression tests share ONE definition of what a preset means. A preset
+// is the output SHORT side; the long side follows the canvas aspect.
 
 // FPS options + the frame-rate capability contract moved to
 // ./export-frame-rate.ts (GitHub #21 / PAV-71) so the sheet and its
@@ -82,15 +85,17 @@ type ExportRunState = "idle" | "exporting" | "done" | "error";
 // the dialog. Imported, not re-declared.
 
 /**
- * M8 Export sheet — task scope: "resolution/fps/quality." Resolution and
- * fps write straight to REAL `TProjectSettings` via
- * `UpdateProjectSettingsCommand` (the same command the rest of the editor
- * uses) — there is no separate "export resolution" concept in this engine,
- * the canvas size IS the render resolution (see actions.ts's
- * `setProjectResolution` header note). Quality/format are draft
- * `ExportOptions` (real types from `@/export`) held as local sheet state,
- * since `ExportOptions` is passed at `editor.project.export()` call time,
- * not persisted project state.
+ * M8 Export sheet — task scope: "resolution/fps/quality." Frame rate writes
+ * to REAL `TProjectSettings` via `UpdateProjectSettingsCommand` (the same
+ * command the rest of the editor uses). Resolution is a sheet-local export
+ * choice: it is passed to `buildEdl` as `output.resolution` and the native
+ * exporter renders at that size, so picking 720p changes ONLY this export —
+ * it never rewrites the project canvas (the preview size). An earlier
+ * version wrote the canvas and only on tap, so an untouched sheet showed
+ * the nearest chip ("720p") while exporting at the canvas size (864p).
+ * Quality/format are draft `ExportOptions` (real types from `@/export`)
+ * held as local sheet state, since `ExportOptions` is passed at
+ * `editor.project.export()` call time, not persisted project state.
  *
  * The "Preview EDL output" button is a REAL verification step, not
  * decoration: it calls the actual `buildEdl()` (same function the real
@@ -123,23 +128,14 @@ type ExportRunState = "idle" | "exporting" | "done" | "error";
  */
 export function ExportSheet({ editor, onClose }: ExportSheetProps) {
 	const project = editor.project.getActive();
-	// The chip must reflect the ACTUAL output: buildEdl exports at the
-	// project's canvasSize, so an untouched sheet showing a hardcoded
-	// "1080p" while the canvas was (say) proxy-class 540p silently lied —
-	// and that untouched default is exactly the grainy-export path
-	// (2026-08-22). Resolution presets mean the canvas's SHORT side (the
-	// "p" convention — a portrait 1080×1920 canvas is 1080p).
-	const canvasShortSide = Math.min(
-		project.settings.canvasSize.width,
-		project.settings.canvasSize.height,
+	// The chip starts on the preset nearest the canvas short side, and the
+	// export below uses that same preset's exact output size — shown chip
+	// and produced file can no longer disagree. Resolution presets mean the
+	// canvas's SHORT side (the "p" convention — a portrait 1080×1920 canvas
+	// is 1080p).
+	const [resolutionId, setResolutionId] = useState(() =>
+		nearestResolutionOptionId({ canvasSize: project.settings.canvasSize }),
 	);
-	const [resolutionId, setResolutionId] = useState(() => {
-		const nearest = [...RESOLUTIONS].sort(
-			(a, b) =>
-				Math.abs(a.height - canvasShortSide) - Math.abs(b.height - canvasShortSide),
-		)[0];
-		return nearest?.id ?? "1080p";
-	});
 	// PAV-71: start on the PROJECT's own fps (nearest selectable option), not
 	// a hardcoded 30. `applyFps` persists the selection into project settings,
 	// so a sheet that reopened at "30" over a 60-fps project would silently
@@ -170,22 +166,11 @@ export function ExportSheet({ editor, onClose }: ExportSheetProps) {
 	// CompositionBuilder/VideoCompositionBuilder), so there is nothing left
 	// to warn about in the media class.
 
+	// Sheet-local by design (see the header note): changing the preset must
+	// not reshape the project. `buildCurrentEdl` reads this same state, so
+	// tap, preview and export all agree.
 	const applyResolution = (id: string) => {
 		setResolutionId(id);
-		const preset = RESOLUTIONS.find((r) => r.id === id);
-		if (!preset) return;
-		// preset.height is the SHORT side ("1080p" on a portrait canvas is
-		// 1080×1920, not 608×1080 — the old height-is-vertical math DOWN-
-		// graded every portrait project the moment the chip was tapped).
-		const { width: cw, height: ch } = project.settings.canvasSize;
-		const aspect = cw / ch;
-		const even = (v: number) => Math.max(2, Math.round(v / 2) * 2);
-		const shortSide = preset.height;
-		const canvasSize =
-			aspect >= 1
-				? { width: even(shortSide * aspect), height: shortSide }
-				: { width: shortSide, height: even(shortSide / aspect) };
-		setProjectResolution({ editor, canvasSize });
 	};
 
 	const applyFps = (id: string) => {
@@ -253,6 +238,13 @@ export function ExportSheet({ editor, onClose }: ExportSheetProps) {
 				bitrate: QUALITY_BITRATE[quality],
 				includeAudio: true,
 				fps: fpsPreset,
+				// The sheet's chosen preset, computed from the CURRENT canvas
+				// aspect. Without this, buildEdl falls back to the canvas size
+				// and the shown chip lies (the 720p-shown / 864p-produced bug).
+				resolution: outputSizeForResolutionId({
+					canvasSize: project.settings.canvasSize,
+					resolutionId,
+				}),
 			},
 		});
 
@@ -430,8 +422,14 @@ export function ExportSheet({ editor, onClose }: ExportSheetProps) {
 					<div className="cc-param-row__head">
 						<span className="cc-param-row__label">Resolution</span>
 					</div>
-					<SegmentedControl aria-label="Resolution" segments={RESOLUTIONS} activeId={resolutionId} onSelect={applyResolution} />
+					<SegmentedControl aria-label="Resolution" segments={RESOLUTION_OPTIONS} activeId={resolutionId} onSelect={applyResolution} />
 				</div>
+				{resolutionId === "4k" && (
+					<p className="cc-panel-note">
+						4K export is not yet verified on this device. It may fail or take a long time.
+						720p and 1080p are verified.
+					</p>
+				)}
 				<div className="cc-param-row">
 					<div className="cc-param-row__head">
 						<span className="cc-param-row__label">Frame rate</span>
