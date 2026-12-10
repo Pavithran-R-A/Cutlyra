@@ -193,6 +193,22 @@ object Media3Exporter {
         val report: (Event) -> Unit = { event ->
             if (event is Event.Done || event is Event.Error) {
                 ProcessedAudioExport.releaseArtifacts(processedAudio)
+                // Same terminal point as the artifact release above: the
+                // Transformer is done starting frames, and the software/
+                // hardware retry tier reuses the Composition (not the
+                // report gate), so no later event below can be a retry
+                // that still needs these bitmaps. Full-size RGBA overlay
+                // frames are 4.6 MB (720p) to ~14 MB (1080p) EACH in the
+                // native heap and nothing in this path recycled them:
+                // on-device, a ~17 s caption-bearing export left the main
+                // process at >1 GB PSS with a 162 MB native heap after
+                // returning to the editor, and LMK killed the background
+                // process minutes later (`dumpsys activity exit-info`
+                // reason=3 LOW_MEMORY, twice). Release them deterministically
+                // here instead of relying on GC/finalization.
+                for (frame in overlayFrames) {
+                    if (!frame.bitmap.isRecycled) frame.bitmap.recycle()
+                }
             }
             onEvent(event)
         }

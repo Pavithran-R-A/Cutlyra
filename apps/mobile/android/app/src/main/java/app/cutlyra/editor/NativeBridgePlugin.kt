@@ -748,9 +748,15 @@ class NativeBridgePlugin : Plugin() {
 				if (targetWidth > 0 && targetHeight > 0 &&
 					(bitmap.width != targetWidth || bitmap.height != targetHeight)
 				) {
-					bitmap = android.graphics.Bitmap.createScaledBitmap(
+					val scaled = android.graphics.Bitmap.createScaledBitmap(
 						bitmap, targetWidth, targetHeight, /* filter= */ true,
 					)
+					// The pre-scale decode is only an intermediate: at device
+					// pixel ratio it is 2x linear (4x bytes) and up. Return its
+					// native pixels now rather than leaving them to GC for
+					// the whole export lifetime.
+					if (scaled !== bitmap) bitmap.recycle()
+					bitmap = scaled
 				}
 				val outStartTicks = placements.remapNominalTick(startTicks)
 				overlayFrames.add(

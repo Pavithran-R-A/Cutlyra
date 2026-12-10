@@ -250,6 +250,38 @@ class PrerenderedOverlayExportInstrumentedTest {
         )
     }
 
+    /**
+     * Memory regression (POCO physical QA, 2026-12-10): after a
+     * caption-bearing export finished, the main process stayed above
+     * 1 GB PSS (162 MB native heap, 609 MB SwapPss) back in the editor
+     * and the background process was LMK-killed twice (`exit-info`
+     * reason=3 LOW_MEMORY). Every full-frame overlay bitmap was being
+     * left to GC; `Media3Exporter`'s terminal `report` gate now
+     * recycles them deterministically. This test pins that contract:
+     * the export must still complete (Done, via `runExport`) AND every
+     * handed-in frame bitmap must be recycled by the terminal event.
+     */
+    @Test
+    fun overlay_frame_bitmaps_are_recycled_after_terminal_event() {
+        val frames = listOf(
+            PrerenderedOverlay.Frame(0L, 500_000L, magentaBitmap()),
+            PrerenderedOverlay.Frame(500_000L, 1_500_000L, magentaBitmap()),
+        )
+        val output = runExport(buildEdl(fps = 30L, transitionTicks = 0), frames)
+        try {
+            assertTrue("export must have produced its output file", output.exists())
+            for ((index, frame) in frames.withIndex()) {
+                assertTrue(
+                    "overlay frame $index bitmap must be recycled at the " +
+                        "terminal event, not left to GC",
+                    frame.bitmap.isRecycled,
+                )
+            }
+        } finally {
+            output.delete()
+        }
+    }
+
     @Test
     fun overlay_windows_cover_every_encoded_frame_of_the_window_at_30fps() {
         val frames = listOf(
