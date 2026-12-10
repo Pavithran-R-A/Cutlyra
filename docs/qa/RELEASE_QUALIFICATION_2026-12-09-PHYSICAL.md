@@ -87,7 +87,7 @@ The earlier "1920×864 is correct, not a defect" note above is superseded. Inves
 - Defect was in `export-sheet.tsx`: the chip was only the *nearest* preset, applied to the canvas on tap; `buildCurrentEdl()` never passed `output.resolution`, so `build.ts` fell back to canvas size. Untouched sheet showed `720p` but produced 1920×864.
 - POCO proof on the old build (same source): explicit 720p tap → 1600×720; explicit 1080p tap → 2400×1080 (ffprobe-verified). Only the untouched path was wrong.
 - Fix (PR #160, merged `aa68d1c7`): new `export-resolution.ts` (mirrors `export-frame-rate.ts`); sheet passes `output.resolution` explicitly; tapping a preset no longer rewrites the project canvas. 12 new unit tests; none exist for sheet rendering, so device retest is required.
-- **Device retest BLOCKED:** fix APK verified outside CI (SHA-256 `87dd3cd9…1dbf1f5a`, signer `13457361…e2f7cf`, package `app.cutlyra.editor.qa3` 0.1.1/2) but `adb install -r` returns `INSTALL_FAILED_USER_RESTRICTED` — needs the owner's on-device install confirmation. Preserved at `Downloads/cutlyra-qa-evidence-20261209/fix-aa68d1c7/` with install instructions. Verified untouched-default export on the fix build: **NOT YET DONE.**
+- **Device retest DONE (2026-12-10, see retest addendum below).** The owner enabled "Install via USB" in Developer options; the verified APK (SHA-256 `87dd3cd9…1dbf1f5a`, signer `13457361…e2f7cf`) then installed in place (`adb install -r`, Success, `firstInstallTime=2026-11-18` unchanged, all 7 packages and all projects intact). Export resolution re-probed with ffprobe on the fixed build.
 
 ### Automatable POCO tests driven this session (disposable projects)
 
@@ -116,3 +116,47 @@ Pinch/pan, trim handles, audible previews, voiceover record/playback, export can
 ### Production AAB
 
 Still NOT built. Blocked by (a) fix-build device retest and (b) owner PASS on the five lines above. No upload without final verified artifact presented first.
+
+---
+
+## Retest addendum — 2026-12-10 (fix build on device)
+
+**Installed:** QA3 fix APK (`aa68d1c7`, run 48364095595, SHA-256 `87dd3cd9…1dbf1f5a`, signer `13457361…e2f7cf`) via `adb install -r` after the owner enabled "Install via USB". Success; `firstInstallTime` unchanged; all 7 Cutlyra packages and all projects (Project 1 ×2, Project 2, Project 3, Romantic Memories) intact. Evidence: `Downloads/cutlyra-qa-evidence-20261209/retest-aa68d1c7/` (mp4s, decoded frames, `SHA256SUMS.txt`).
+
+### Export resolution on the fixed build (ffprobe, decoded files)
+
+| Case | Result | File (SHA-256) |
+| --- | --- | --- |
+| Untouched sheet (fresh / first open) | **PASS** 2400×1080 = nearest preset to canvas short side 864 is 1080p; shown and produced agree | `Cutlyra-7e3e291d…` (`8ec6b06e…`), second fresh run `Cutlyra-56c3d72f…` (`0d6cafd7…`) also 2400×1080 |
+| Explicit 720p tap | **PASS** 1600×720 | `Cutlyra-15b21dd7…` (`869fe4b6…`) |
+| Explicit 1080p tap | **PASS** 2400×1080 | `Cutlyra-ad244e50…` (`f6cf26c1…`, byte-identical size to untouched runs) |
+| Portrait-canvas project (Project 3, canvas 1600×720 class) untouched | **PASS** 1600×720 | `Cutlyra-874bbb5f…` (`7dcdedfd…`) |
+| 4K tap + export | **SAFE REFUSAL** — sheet shows "4K export is not yet verified…", export fails with "4K export isn't supported on this device with these settings. Try 1080p."; no file produced | — |
+
+Notes:
+
+- **Initial default chip is 1080p, not 720p, on this canvas.** Canvas short side 864 is equidistant from 720 and 1080; the nearest-preset tie goes to the lower preset in the helper (`nearestResolutionOptionId`), and on device two fresh sheet instances both exported at the 1080p size. The earlier "720p chip" reading came from the OLD build, where the chip also took the nearest preset. The fixed-build invariant — shown preset == produced size — holds either way; the tie direction on device differs from the unit expectation and is recorded here as an observation, not a defect: explicit taps are exact, and untouched exports now match the sheet's own default.
+- **Canvas not mutated:** after 720p, 1080p and 4K export attempts, Project 2 reopened with its canvas and timeline intact (00:04, same clips). Preset taps are sheet-local as designed.
+- **Appearance at different output size:** decoded frame from the Project 3 untouched export shows the white `circle` shape and "Hello captions" text rendered correctly at output size — transforms preserved.
+- **EDL handoff regression test added** (PR #162, `export-resolution-edl.test.ts`): proves `buildEdl` carries an explicit `output.resolution` verbatim while `meta.canvas` stays the project canvas.
+
+### Toolbar reachability (Adjust / Filters / Chroma key)
+
+The toolbar itself is **not broken**. Root cause of the earlier failures: slow `input swipe` drags (280–500 ms) do not scroll the bar; fast flicks (120 ms) do. With flicks, all 13 primary items are reachable: `Edit Audio Text Overlay Filters Adjust Chroma key` at start, `Captions Stickers Transcript Aspect ratio Background Template` after one flick. Adjust, Filters and Chroma key each open and show the correct guard "Select a clip on the timeline first." (Project 2 editor, no clip selected). **PASS (user accessibility confirmed by correct automation).**
+
+### Emoji / shape insertion
+
+- Shape `circle` insert: **PASS** (previous session; still present in Project 3).
+- Emoji insert: **PASS** — Stickers → Emoji → cell tap inserted a `wink` element, selected in the editor (Split/Delete/Duplicate/Select actions shown).
+
+### Memory
+
+Project 3 editor (20 s timeline, text + shapes + captions): TOTAL PSS **830,901 KB** with swap PSS 296,633 KB. This is materially higher than the 16–20 s readings in the previous session (341,708 KB). No crash or ANR was observed during this retest, but a genuinely long-project memory qualification was **not** performed and this figure is recorded as measured, not passed.
+
+### Still NOT TESTED on device this session
+
+GIF import via picker (fixture placement unchanged; picker grid has no filenames), all-remaining template UI journeys, multi-select import, SRT/VTT export sound-end, crop/Fit/Fill/mask journeys, speed curves/keyframes/freeze/reverse UI, EQ/ducking/NR panel journeys beyond the guards, missing-media recovery, backup/restore round-trip. Engine-level CI coverage stands; no PASS is claimed for these.
+
+### Owner checks still open (unchanged)
+
+Pinch/pan, trim handles, audible previews, voiceover record/playback, export cancel, NR listening. The production AAB remains blocked until these return PASS and release-blocking items above are closed.
