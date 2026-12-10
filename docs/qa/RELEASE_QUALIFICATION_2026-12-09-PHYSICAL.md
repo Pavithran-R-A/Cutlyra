@@ -127,15 +127,15 @@ Still NOT built. Blocked by (a) fix-build device retest and (b) owner PASS on th
 
 | Case | Result | File (SHA-256) |
 | --- | --- | --- |
-| Untouched sheet (fresh / first open) | **PASS** 2400×1080 = nearest preset to canvas short side 864 is 1080p; shown and produced agree | `Cutlyra-7e3e291d…` (`8ec6b06e…`), second fresh run `Cutlyra-56c3d72f…` (`0d6cafd7…`) also 2400×1080 |
+| Untouched sheet (fresh / first open) | **PASS** 2400×1080 on Project 2 (persisted canvas 2400×1080, short side 1080, so the nearest preset is 1080p); shown and produced agree. See the correction below for Project 3/Project 4 (1920×864, default 720p) | `Cutlyra-7e3e291d…` (`8ec6b06e…`), second fresh run `Cutlyra-56c3d72f…` (`0d6cafd7…`) also 2400×1080 |
 | Explicit 720p tap | **PASS** 1600×720 | `Cutlyra-15b21dd7…` (`869fe4b6…`) |
 | Explicit 1080p tap | **PASS** 2400×1080 | `Cutlyra-ad244e50…` (`f6cf26c1…`, byte-identical size to untouched runs) |
-| Portrait-canvas project (Project 3, canvas 1600×720 class) untouched | **PASS** 1600×720 | `Cutlyra-874bbb5f…` (`7dcdedfd…`) |
+| Project 3 untouched (persisted canvas 1920×864 — see correction below) | **PASS** 1600×720, the 720p preset at 20:9 aspect | `Cutlyra-874bbb5f…` (`7dcdedfd…`) |
 | 4K tap + export | **SAFE REFUSAL** — sheet shows "4K export is not yet verified…", export fails with "4K export isn't supported on this device with these settings. Try 1080p."; no file produced | — |
 
 Notes:
 
-- **Initial default chip is 1080p, not 720p, on this canvas.** Canvas short side 864 is equidistant from 720 and 1080; the nearest-preset tie goes to the lower preset in the helper (`nearestResolutionOptionId`), and on device two fresh sheet instances both exported at the 1080p size. The earlier "720p chip" reading came from the OLD build, where the chip also took the nearest preset. The fixed-build invariant — shown preset == produced size — holds either way; the tie direction on device differs from the unit expectation and is recorded here as an observation, not a defect: explicit taps are exact, and untouched exports now match the sheet's own default.
+- **Correction (2026-12-10, live IndexedDB read): the default chip is correct; the sentence above in earlier revisions was wrong.** 864 is 144 px from 720 and 216 px from 1080 — it is **not** equidistant, so there is no tie. `nearestResolutionOptionId` correctly picks 720p for short side 864, and its unit test expects exactly that. A live read of the running app's IndexedDB (`video-editor-projects`, via WebView DevTools) gives the persisted canvases: Project 1 and its restore 720×1280 (preset), Project 4 (fresh, this session) 1920×864 (preset), Romantic Memories 1080×1920 (custom), **Project 2 2400×1080 (preset)** and **Project 3 1920×864 (preset)**. So Project 2's untouched 1080p/2400×1080 exports and Project 3's untouched 720p/1600×720 exports are both the helper's correct nearest preset for their own canvas; the fresh Project 4 (1920×864 source) opened with a 720p pill, an untouched 720p sheet selection, and produced 1600×720 (`Cutlyra-a04ec07f…`, SHA-256 `188e9d01…`), with the canvas still 1920×864 afterwards. Earlier raw LevelDB `canvasSize` hits (3840×1728, 4800×2160, 3840×2160) were superseded log records and prefix-compressed fragments, not live project state. The fixed-build invariant — shown preset == produced size — holds in every case. Full reconciliation: `Downloads/cutlyra-qa-evidence-20261209/retest-aa68d1c7/fresh-canvas-resolution-2026-12-10.md`.
 - **Canvas not mutated:** after 720p, 1080p and 4K export attempts, Project 2 reopened with its canvas and timeline intact (00:04, same clips). Preset taps are sheet-local as designed.
 - **Appearance at different output size:** decoded frame from the Project 3 untouched export shows the white `circle` shape and "Hello captions" text rendered correctly at output size — transforms preserved.
 - **EDL handoff regression test added** (PR #162, `export-resolution-edl.test.ts`): proves `buildEdl` carries an explicit `output.resolution` verbatim while `meta.canvas` stays the project canvas.
@@ -153,6 +153,8 @@ The toolbar itself is **not broken**. Root cause of the earlier failures: slow `
 
 Project 3 editor (20 s timeline, text + shapes + captions): TOTAL PSS **830,901 KB** with swap PSS 296,633 KB. This is materially higher than the 16–20 s readings in the previous session (341,708 KB). No crash or ANR was observed during this retest, but a genuinely long-project memory qualification was **not** performed and this figure is recorded as measured, not passed.
 
+**Root cause found later the same day (see the `d6b48133` addendum):** `dumpsys activity exit-info` shows the two background deaths of 2026-12-10 11:52/11:54 were `reason=3 (LOW_MEMORY)` LMK kills of the cached/background process (importance 400), consistent with the post-export native-heap retention above. The ××1 GB readings in this section are a mixture of the old build's unreleased prerendered-overlay bitmaps and the WebView renderer's own total (the 830,901 KB figure is main+renderer combined in that session's accounting). PR #164 recycles those bitmaps at the export's terminal event; the fixed build was retested on device below.
+
 ### Still NOT TESTED on device this session
 
 GIF import via picker (fixture placement unchanged; picker grid has no filenames), all-remaining template UI journeys, multi-select import, SRT/VTT export sound-end, crop/Fit/Fill/mask journeys, speed curves/keyframes/freeze/reverse UI, EQ/ducking/NR panel journeys beyond the guards, missing-media recovery, backup/restore round-trip. Engine-level CI coverage stands; no PASS is claimed for these.
@@ -160,3 +162,51 @@ GIF import via picker (fixture placement unchanged; picker grid has no filenames
 ### Owner checks still open (unchanged)
 
 Pinch/pan, trim handles, audible previews, voiceover record/playback, export cancel, NR listening. The production AAB remains blocked until these return PASS and release-blocking items above are closed.
+
+---
+
+## Addendum — 2026-12-10 (memory fix `d6b48133`, GIF, multi-select, 40 s export death)
+
+**Source:** main `d6b4813391314eefc18fac08090646a7b28dc6f9` (PR #164 squash-merged; Bun CI 48557931436 SUCCESS, Mobile CI 48557931168 SUCCESS — all seven checks green on the merged main).
+**QA3:** run 48563363206 SUCCESS; APK SHA-256 `2c9b69c84c7cfdfe8977e4f9a2aa013ac2ff2f0bda93e7b8f5df3a46ac801be4`; signer verified locally with apksigner (v2, CN=Cutlyra QA3, SHA-256 `13457361…e2f7cf`, matches the pinned digest). Installed in place with `adb install -r` (Success; `firstInstallTime=2026-11-18` unchanged; `lastUpdateTime` advanced to 19:44:43). All projects intact after install.
+**Evidence:** `Downloads/cutlyra-qa-evidence-20261209/retest-d6b48133/` (APK download + `mem-retest-d6b48133.json`, `p3-preshot.png`) and `retest-aa68d1c7/` for the GIF export below.
+
+### Memory retest on the fixed build (Project 3, same 20 s project, `install -r` in place)
+
+Controlled same-project measurements (main + WebView renderer PSS, KB):
+
+| State | Old build (`aa68d1c7`) | Fixed build (`d6b48133`) |
+| --- | --- | --- |
+| Fresh launch (home) | — | sum 314,059 (main 180,713, native heap 43,514, GL 8,836; renderer 133,346) |
+| Project 3 open, idle | ~317k–350k | sum 427,233 (main 270,027, native 51,543; renderer 157,206) |
+| After export, back in editor | main PSS spiked to **1,038,197**, native heap 162,280, still 1,028,873 on return | main PSS **211,025**, native heap **10,945**, GL 4,788; sum 291,778 |
+| Home 20 s background | survived | sum 305,520 (main 209,617, native 1,109; renderer 95,903); process alive |
+| Cycle 2 (reopen + export again) | — grows with each export | open sum 338,709 → after export sum 304,815 (main 220,739, native 10,898). No growth across cycles. |
+
+Pre-install baseline on the old build (same session, just before `install -r`): main PSS 487,792 (GL 331,208) + renderer 133,811. After install and first launch the GL figure is 4,788–8,836 KB — the 331 MB GL retention did not survive the process restart, and post-export totals are lower on every measure than the old build's post-export state. No new LOW_MEMORY death was recorded during the fixed-build retest; the only new exit-info entries are the installer's own force-stop (19:44:43, `installPackageLI`) plus one renderer `ISOLATED NOT NEEDED` exit. Measurement file: `mem-retest-d6b48133.json`.
+
+### GIF import + export — PASS
+
+The Photo Picker surfaces the fixture under a distinct content description, `GIF taken on 09-Dec-2026 8:07 pm` (this is what earlier attempts missed by tapping the newest cells). Disposable Project 5 → Add clip → GIF cell → Done: clip `1000219067.gif` on the timeline at 00:02; copied media `5fd505e6…gif` (119,263 B, byte-equal to the fixture). Untouched export `Cutlyra-93b2e960-7b1c-469e-8fa7-7c1f44811be0.mp4` — ffprobe: HEVC 1600×720, 30/1 fps, duration 2.000 s, 1,570,467 B, SHA-256 `ba6f0d09084870192bcfbfb389f2796da21b4d3b3638e8514690b540c6e21214`. The sheet reported "Saved to Gallery — Movies/Cutlyra". (Export run on installed `aa68d1c7`; the code it exercises is unchanged by #164's post-export recycle.)
+
+### Multi-select import — PASS (import side)
+
+New project → Add clip → two video cells selected (picker showed count `2`) → Done: both clips on the timeline, total duration 00:40 (new Project 6). The export side of this project is **FAIL** — see the next section. No file was produced by the killed exports.
+
+### RELEASE-BLOCKING DEFECT: 40 s export kills the app (SIGKILL) on the POCO
+
+Exporting the 40 s two-clip Project 6 (untouched sheet, 1080p default) on the fixed build dies about 10–20 s in, every run: `dumpsys activity exit-info` records `reason=2 (SIGNALED) status=9` (SIGKILL) at `importance=100` (foreground — not LMK, not a background kill), `pss=0.93–0.94 GB, rss=0.91–0.92 GB`, three times in a row (19:49:48, 19:54:47, 19:59:43). The launcher returns, no output file appears, and the app must be relaunched (projects intact). Controls run the same evening to isolate it:
+
+- Back at the project list does **not** exit the app (Capacitor `App.exitApp()` backgrounds it; pid survives) — so the kill is not a back-handler exit.
+- The editor idle for 60 s with no input: survives (pid unchanged). The kill needs the export running.
+- 20 s Project 3 exports on the same build succeed twice (above), each in ~6 s. The 40 s export's sheet warns that the two 29 fps clips keep their own frame rate (variable frame rate), which Project 3's single 25 fps clip also does without dying.
+
+Not yet isolated: duration vs. two-clip composition vs. 1080p output vs. VFR angle. The app's own cache (`files/`, `cache/`) holds no Media3 buffer files (5.2 MB total, all WebView), so the ~0.94 GB is in-process — consistent with Media3's compositor/encoder holding decoded source frames for the whole composition rather than streaming them. `minifyEnabled false` in production makes this the shipped configuration. **This blocks the production AAB (Phase 7) until it is fixed and retested**; it is reproduced, not yet fixed. Do not raise the timeout or hide the failure — the fix must make a 40 s two-clip 1080p export either complete or fail with a clean on-sheet error, never a silent process kill.
+
+### Still open after this addendum
+
+Remaining Phase 4 journeys (template UI journeys beyond Romantic Memories, SRT/VTT file export end-to-end, crop/Fit/Fill/masks/chroma, speed ramps/keyframes/freeze/reverse, EQ/ducking/NR interactions, missing-media recovery, backup/restore round-trip, export-cancel with a long fixture) — the long-fixture cancel journey is blocked by the defect above. Owner checks unchanged (pinch/pan, trim handles, bundled-sound and voiceover listening, export cancel/retry, NR listening) — never measured by automation. 4K: still safe-refused on the POCO, not qualified.
+
+### Production AAB
+
+**NOT built.** Blocked by (a) the 40 s SIGKILL defect above, which must be fixed and retested on device, and (b) the six owner checks. `play-bundle.yml` is ready to dispatch from final main SHA (it gates on versionCode 2 / versionName 0.1.1, Play upload signing, 16 KB ELF alignment, model hash `921e4cf8…`, legal assets) once both clear. No upload without final owner authorization.
