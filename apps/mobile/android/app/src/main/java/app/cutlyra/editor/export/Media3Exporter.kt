@@ -358,8 +358,11 @@ object Media3Exporter {
             prepareCancelled = false
         }
         session.cleanupOnce()
-        if (session.publishOutcomeOnce()) session.onEvent(event)
+        // Before the terminal event is published: a caller that reacts to
+        // Done by inspecting the handed-in bitmaps must see them released,
+        // exactly as the pre-session code did.
         overlayCleanup?.schedule(overlayRecycleDelayMs)
+        if (session.publishOutcomeOnce()) session.onEvent(event)
     }
 
     /** Best-effort: cancels this attempt's pre-pass and `Transformer` and
