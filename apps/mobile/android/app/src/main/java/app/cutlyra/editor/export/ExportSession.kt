@@ -28,7 +28,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 internal class ExportSession(
     val outputFile: File,
-    /** Releases processed-audio pins and recycles overlay bitmaps. */
+    /** Releases the per-attempt resources that must not outlive it —
+     *  processed-audio pins, for example. Overlay bitmaps are released by
+     *  `Media3Exporter` with a short grace period, because Media3 may still be
+     *  uploading them on its own renderer thread. */
     private val onCleanup: () -> Unit,
     /** Delivers this attempt's events to its own caller only. */
     val onEvent: (Media3Exporter.Event) -> Unit = {},

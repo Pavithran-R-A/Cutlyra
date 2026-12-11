@@ -18,6 +18,7 @@ import java.io.File
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -90,6 +91,8 @@ object Media3Exporter {
     private var activeSession: ExportSession? = null
     private var activeTransformer: Transformer? = null
     private var activeMainHandler: Handler? = null
+    /** Overlay bitmaps of the most recent attempt, recycled exactly once. */
+    private var overlayCleanup: OverlayCleanup? = null
     /** Cooperative cancellation for the pre-pass (media3 has no handle yet). */
     private var prepareCancelled = false
     /** Single background thread for the denoising pre-pass; never the main one. */
@@ -101,9 +104,40 @@ object Media3Exporter {
      *  reduction still report from this offset, so the bar never jumps back. */
     private const val PREPARE_PROGRESS_SHARE = 0.25f
 
+    /** How long a cancelled attempt's overlay bitmaps are kept after the
+     *  terminal event. Media3 uploads a `BitmapOverlay` bitmap to a GL texture
+     *  on its own renderer thread, and `cancel()` only asks the player to
+     *  stop; recycling in the same main-thread turn could hand the renderer a
+     *  recycled bitmap. A second of grace is far longer than that release
+     *  takes, and the leak this fixes was unbounded, not one second long. */
+    private const val OVERLAY_RECYCLE_GRACE_MS = 1_000L
+
     private fun recycleOverlays(frames: List<PrerenderedOverlay.Frame>) {
         for (frame in frames) {
             if (!frame.bitmap.isRecycled) frame.bitmap.recycle()
+        }
+    }
+
+    /** Recycles one attempt's overlay bitmaps exactly once, after [schedule]. */
+    private class OverlayCleanup(
+        private val frames: List<PrerenderedOverlay.Frame>,
+        private val mainHandler: Handler,
+    ) {
+        private val claimed = AtomicBoolean(false)
+
+        fun schedule(delayMs: Long) {
+            if (!claimed.compareAndSet(false, true)) return
+            if (delayMs <= 0L) {
+                recycleOverlaysDirect(frames)
+            } else {
+                mainHandler.postDelayed({ recycleOverlaysDirect(frames) }, delayMs)
+            }
+        }
+
+        private fun recycleOverlaysDirect(frames: List<PrerenderedOverlay.Frame>) {
+            for (frame in frames) {
+                if (!frame.bitmap.isRecycled) frame.bitmap.recycle()
+            }
         }
     }
 
@@ -134,20 +168,19 @@ object Media3Exporter {
                 outputFile = outputFile,
                 onCleanup = {
                     ProcessedAudioExport.releaseArtifacts(artifacts.getAndSet(emptyMap()))
-                    // Full-size RGBA overlay frames are 4.6 MB (720p) to
-                    // ~14 MB (1080p) EACH in the native heap. On-device, a
-                    // ~17 s caption-bearing export left the main process at
-                    // >1 GB PSS with a 162 MB native heap after returning to
-                    // the editor, and LMK killed the background process
-                    // minutes later (`dumpsys activity exit-info` reason=3
-                    // LOW_MEMORY, twice). Release them deterministically on
-                    // EVERY terminal outcome — including cancellation, which
-                    // media3 does not report — instead of relying on
-                    // GC/finalization.
-                    recycleOverlays(overlayFrames)
                 },
                 onEvent = onEvent,
             )
+            // Full-size RGBA overlay frames are 4.6 MB (720p) to ~14 MB
+            // (1080p) EACH in the native heap. On-device, a ~17 s
+            // caption-bearing export left the main process at >1 GB PSS with a
+            // 162 MB native heap after returning to the editor, and LMK killed
+            // the background process minutes later (`dumpsys activity
+            // exit-info` reason=3 LOW_MEMORY, twice). Release them
+            // deterministically on EVERY terminal outcome — including
+            // cancellation, which media3 does not report — instead of relying
+            // on GC/finalization.
+            overlayCleanup = OverlayCleanup(overlayFrames, mainHandler)
             activeSession = session
             activeMainHandler = mainHandler
             prepareCancelled = false
@@ -309,7 +342,7 @@ object Media3Exporter {
      * was cancelled after the user already started the next export) finds
      * both gates closed and cannot touch the new attempt's state.
      */
-    private fun finish(session: ExportSession, event: Event) {
+    private fun finish(session: ExportSession, event: Event, overlayRecycleDelayMs: Long = 0L) {
         // Delete before publishing so the listener can retry immediately: a
         // cancelled or failed attempt must not leave a partial file behind.
         // A completed file is never deleted — a cancel that arrives during
@@ -326,6 +359,7 @@ object Media3Exporter {
         }
         session.cleanupOnce()
         if (session.publishOutcomeOnce()) session.onEvent(event)
+        overlayCleanup?.schedule(overlayRecycleDelayMs)
     }
 
     /** Best-effort: cancels this attempt's pre-pass and `Transformer` and
@@ -345,7 +379,11 @@ object Media3Exporter {
             // Stopping the encoder may synchronously deliver `onError`; that
             // path finds the attempt already finalising and stays silent.
             transformer?.cancel()
-            finish(session, Event.Error("export cancelled"))
+            finish(
+                session,
+                Event.Error("export cancelled"),
+                overlayRecycleDelayMs = OVERLAY_RECYCLE_GRACE_MS,
+            )
         }
     }
 
