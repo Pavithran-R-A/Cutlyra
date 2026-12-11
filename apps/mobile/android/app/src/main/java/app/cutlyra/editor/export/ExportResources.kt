@@ -8,8 +8,8 @@ import java.util.concurrent.atomic.AtomicReference
  *  released. Implemented by `PrerenderedOverlay`; a plain interface so the
  *  release rules are covered by JVM unit tests. */
 internal interface OverlayResources {
-    fun retire()
-    fun release()
+    fun retireOverlay()
+    fun releaseOverlayBitmaps()
 }
 
 /** One attempt's release obligations, as `ExportSession` sees them. No
@@ -53,14 +53,14 @@ internal class ExportResources(
     private val audioReleased = AtomicBoolean(false)
 
     override fun retireOverlay() {
-        overlay?.retire()
+        overlay?.retireOverlay()
     }
 
     /** Recycles this attempt's overlay bitmaps, at most once. */
     override fun releaseOverlay(afterMs: Long) {
         if (!overlayReleased.compareAndSet(false, true)) return
         val target = overlay ?: return
-        if (afterMs <= 0L) target.release() else postDelayed(afterMs) { target.release() }
+        if (afterMs <= 0L) target.releaseOverlayBitmaps() else postDelayed(afterMs) { target.releaseOverlayBitmaps() }
     }
 
     /** Drops this attempt's processed-audio pins, at most once. */

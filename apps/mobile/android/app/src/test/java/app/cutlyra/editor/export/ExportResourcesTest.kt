@@ -21,11 +21,11 @@ class ExportResourcesTest {
     private class FakeOverlay : OverlayResources {
         var retired = 0
         var released = 0
-        override fun retire() {
+        override fun retireOverlay() {
             retired++
         }
 
-        override fun release() {
+        override fun releaseOverlayBitmaps() {
             released++
         }
     }
