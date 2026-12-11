@@ -700,6 +700,12 @@ class NativeBridgePlugin : Plugin() {
 		val exportRoot = ExportWorkspace.root(context)
 		val extension = if (edl.output.container == "webm") "webm" else "mp4"
 		val outputFile = ExportWorkspace.createOutput(exportRoot, extension)
+		// Ownership: this file belongs to THIS attempt until the publish thread
+		// (or a terminal error) hands it back. A sweep started by a later
+		// export can therefore never delete an output that is still being
+		// encoded, verified or copied into the Gallery — which can take minutes
+		// while a new export is already allowed to start. See ExportWorkspace.
+		ExportWorkspace.claim(outputFile)
 		// Recovery after an unhandled process death (the external SIGKILL seen
 		// on a 41 s 720p export): no code ran to remove that run's partial
 		// output, so every new export first removes managed files that this
@@ -810,16 +816,22 @@ class NativeBridgePlugin : Plugin() {
 						android.util.Log.e("cutlyra-export", "failed to save encoded video to Gallery", error)
 						val message = error.message?.trim().takeUnless { it.isNullOrEmpty() }
 								?: error.javaClass.simpleName
-						notifyListeners(
+												notifyListeners(
 							"exportProgress",
 							exportEventToJson(
 								exportId,
 								Media3Exporter.Event.Error("Video encoded but Save to Gallery failed: $message"),
 							),
-							)
+						)
+					} finally {
+						// Publication is the last step that may read this file.
+						ExportWorkspace.release(event.outputFile)
 					}
 				}.start()
 			} else {
+				// A failed or cancelled attempt already deleted its temporary
+				// output; nothing else will read it.
+				if (event is Media3Exporter.Event.Error) ExportWorkspace.release(outputFile)
 				notifyListeners("exportProgress", exportEventToJson(exportId, event))
 			}
 		}
