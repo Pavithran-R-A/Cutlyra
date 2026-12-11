@@ -127,6 +127,10 @@ object EdlToComposition {
          *  reduction enabled but no entry here fails the export rather than
          *  exporting its untreated audio. */
         processedAudio: Map<String, ProcessedAudioExport.Artifact> = emptyMap(),
+        /** The attempt's own [PrerenderedOverlay], when the caller already
+         *  created one so it can retire and release that exact instance
+         *  (per-attempt overlay ownership, `ExportResources`). */
+        prerenderedOverlay: PrerenderedOverlay? = null,
     ): Composition {
         val tps = edl.meta.ticksPerSecond
         fun us(ticks: Long): Long = ticksToUs(ticks, tps)
@@ -699,9 +703,11 @@ object EdlToComposition {
         // -- text/caption overlays: one composition-level OverlayEffect -----
         // Preview-rendered frames win when supplied; the native Spannable
         // renderer below stays as the fallback for callers that send none.
+        val prerendered = prerenderedOverlay
+            ?: if (overlayFrames.isNotEmpty()) PrerenderedOverlay(overlayFrames) else null
         val textOverlays: List<androidx.media3.effect.TextureOverlay> =
-            if (overlayFrames.isNotEmpty()) {
-                listOf(PrerenderedOverlay(overlayFrames))
+            if (prerendered != null) {
+                listOf(prerendered)
             } else edl.overlays
             .filter { it.kind == EdlOverlayKind.TEXT || it.kind == EdlOverlayKind.CAPTION }
             .sortedBy { it.zIndex }

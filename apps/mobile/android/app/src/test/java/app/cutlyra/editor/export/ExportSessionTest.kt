@@ -73,4 +73,56 @@ class ExportSessionTest {
         assertTrue(second.cleanupOnce())
         assertFalse(second.publishOutcomeOnce())
     }
+
+    /** A recording owner, so a session's resources can be checked in isolation. */
+    private class FakeOwner : ExportResourceOwner {
+        var retired = 0
+        var overlayReleased = 0
+        var audioReleased = 0
+
+        override fun retireOverlay() {
+            retired++
+        }
+
+        override fun releaseOverlay(afterMs: Long) {
+            overlayReleased++
+        }
+
+        override fun releaseAudio() {
+            audioReleased++
+        }
+    }
+
+    @Test
+    fun a_session_owns_only_the_resources_it_was_given() {
+        val ownerA = FakeOwner()
+        val ownerB = FakeOwner()
+        val sessionA = ExportSession(
+            outputFile = File("build/session-test-output-a.mp4"),
+            onCleanup = { ownerA.releaseAudio() },
+            resources = ownerA,
+        )
+        val sessionB = ExportSession(
+            outputFile = File("build/session-test-output-b.mp4"),
+            onCleanup = { ownerB.releaseAudio() },
+            resources = ownerB,
+        )
+
+        // A finishes twice (cancel + a late media3 callback); B never finishes.
+        sessionA.cleanupOnce()
+        sessionA.resources?.retireOverlay()
+        sessionA.resources?.releaseOverlay(0L)
+        sessionA.cleanupOnce()
+        sessionA.resources?.retireOverlay()
+        sessionA.resources?.releaseOverlay(0L)
+
+        assertEquals(1, ownerA.audioReleased)
+        // The fake owner counts calls; `ExportResources` is what makes each
+        // release exactly once (see ExportResourcesTest).
+        assertEquals(2, ownerA.overlayReleased)
+        assertEquals("session B's resources must be untouched", 0, ownerB.audioReleased)
+        assertEquals(0, ownerB.overlayReleased)
+        assertEquals(0, ownerB.retired)
+        assertFalse("session B has not finished", sessionB.hasOutcome)
+    }
 }

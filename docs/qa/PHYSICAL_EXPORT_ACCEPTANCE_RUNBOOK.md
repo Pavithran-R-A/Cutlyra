@@ -50,9 +50,14 @@ For every run:
 5. Pull the produced file and validate it:
    `adb -s CIUWEMJBPBDUWC7D shell ls -t /sdcard/Movies/Cutlyra | head -1`
    `adb -s CIUWEMJBPBDUWC7D pull "/sdcard/Movies/Cutlyra/<file>" evidence/<run>/`
-   `python scripts/qa/validate-export.py evidence/<run>/<file> --width <w> --height <h> --duration <s> --frame-at <mid>`
+   `python scripts/qa/validate-export.py evidence/<run>/<file> --width <w> --height <h> --duration <s> --fps <fps> --expect-streams 2 --frame-at <mid>`
    A result may only be recorded PASS when this script prints PASS on the
-   actual file.
+   actual file. It prints which class passed (`basic`, `integrity`,
+   `semantic`); a non-black frame alone is not a semantic pass. For a gate
+   that requires a composited layer or an overlay, add a pixel probe:
+   `--pixel-at <time>:<x>,<y>=RRGGBB` (sample the preview's colour at that
+   point). The validator's own fixtures and negative cases are in
+   `scripts/qa/test-validate-export.py`.
 6. Record the row in the matrix below.
 
 ## 3. Gates
@@ -127,4 +132,5 @@ infer them.
   blocks the verdict.
 - 4K stays offered-but-unqualified unless produced and validated here.
 - The production AAB is dispatched only after every gate above and the owner
-  session are recorded, and the eight CI checks on the final SHA are green.
+  session are recorded, and the seven required CI checks on the final SHA are
+  green.
