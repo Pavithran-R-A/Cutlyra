@@ -40,6 +40,10 @@ import java.util.concurrent.Executors
 object Media3Exporter {
     private const val PROGRESS_POLL_INTERVAL_MS = 250L
 
+    /** Sentinel: do not call `experimentalSetMaxFramesInEncoder` at all;
+     *  media3 then renders output frames automatically. */
+    private const val UNBOUNDED_ENCODER_FRAMES = 0
+
     private fun diagnosticMessage(error: Throwable, fallback: String): String {
         var current: Throwable? = error
         while (current != null) {
@@ -240,14 +244,24 @@ object Media3Exporter {
                 // without a bound the POCO's MTK H.264 encoder accumulates
                 // hundreds of pending output buffers, GL memory climbs, and
                 // an external SIGKILL ends the export before media3 can
-                // report an error.
-                val encoderFrames = EncoderFrameBudget.framesFor(
-                    edl.output.resolutionWidth,
-                    edl.output.resolutionHeight,
-                )
+                // report an error. media3 enforces the bound by rendering
+                // each frame explicitly with its presentation time, so it is
+                // applied only where media3 does not need a VideoCompositor
+                // (see EdlToComposition.usesVideoCompositor: that rendering
+                // path loses composited transition layers on the emulator).
+                val encoderFrames = if (EdlToComposition.usesVideoCompositor(edl)) {
+                    UNBOUNDED_ENCODER_FRAMES
+                } else {
+                    EncoderFrameBudget.framesFor(
+                        edl.output.resolutionWidth,
+                        edl.output.resolutionHeight,
+                    )
+                }
                 android.util.Log.i(
                     "cutlyra-export",
-                    "encoder frame budget=$encoderFrames requested=$outputParams",
+                    "encoder frame budget=" +
+                        (if (encoderFrames > 0) "$encoderFrames" else "unbounded (video compositor)") +
+                        " requested=$outputParams",
                 )
                 runExport(
                     context = context,
@@ -350,12 +364,15 @@ object Media3Exporter {
             encoderFactoryBuilder.setVideoEncoderSelector(SoftwareOnlyEncoderSelector())
         }
 
-        val transformer = Transformer.Builder(context)
+        val transformerBuilder = Transformer.Builder(context)
             // Brickwall across the summed mix — see LimitingAudioMixer for why
             // this is the only reachable place to do it.
             .setAudioMixerFactory(LimitingAudioMixer.Factory())
             .setEncoderFactory(encoderFactoryBuilder.build())
-            .experimentalSetMaxFramesInEncoder(maxFramesInEncoder)
+        if (maxFramesInEncoder > 0) {
+            transformerBuilder.experimentalSetMaxFramesInEncoder(maxFramesInEncoder)
+        }
+        val transformer = transformerBuilder
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(finishedComposition: Composition, exportResult: ExportResult) {
                     activeTransformer = null
