@@ -1,0 +1,84 @@
+package app.cutlyra.editor.export
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/**
+ * Export staging area ownership: abandoned outputs (left by an unhandled
+ * process death) are removed on the next export, while the live export's own
+ * file, a fresh file still being written, and unrelated names survive.
+ */
+class ExportWorkspaceTest {
+
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private fun aged(root: File, name: String, ageMs: Long): File {
+        val file = File(root, name).apply { writeText("partial") }
+        assertTrue("could not age $name", file.setLastModified(System.currentTimeMillis() - ageMs))
+        return file
+    }
+
+    @Test
+    fun creates_unique_managed_outputs() {
+        val root = temp.newFolder("exports")
+        val first = ExportWorkspace.createOutput(root, "mp4")
+        val second = ExportWorkspace.createOutput(root, "mp4")
+        assertTrue(first.name.startsWith("export-"))
+        assertTrue(first.name.endsWith(".mp4"))
+        assertTrue(first != second)
+        assertTrue(ExportWorkspace.isManagedOutput(first))
+        assertTrue(ExportWorkspace.isManagedOutput(File(root, "export-x.webm")))
+        assertFalse(ExportWorkspace.isManagedOutput(File(root, "notes.txt")))
+        assertFalse(ExportWorkspace.isManagedOutput(File(root, "export-x.mov")))
+    }
+
+    @Test
+    fun removes_aged_abandoned_outputs_only() {
+        val root = temp.newFolder("exports")
+        val abandoned = aged(root, "export-abandoned.mp4", 5 * 60_000L)
+        val abandonedWebm = aged(root, "export-abandoned.webm", 5 * 60_000L)
+        val fresh = aged(root, "export-fresh.mp4", 500L)
+        val unrelated = aged(root, "thumb.png", 5 * 60_000L)
+
+        val removed = ExportWorkspace.sweepAbandoned(root, keep = null)
+
+        assertEquals(listOf(abandoned.name, abandonedWebm.name).sorted(), removed.map { it.name }.sorted())
+        assertFalse(abandoned.exists())
+        assertFalse(abandonedWebm.exists())
+        assertTrue(fresh.exists())
+        assertTrue(unrelated.exists())
+    }
+
+    @Test
+    fun never_removes_the_live_export() {
+        val root = temp.newFolder("exports")
+        val live = aged(root, "export-live.mp4", 10 * 60_000L)
+        val abandoned = aged(root, "export-old.mp4", 10 * 60_000L)
+
+        val removed = ExportWorkspace.sweepAbandoned(root, keep = live)
+
+        assertEquals(listOf(abandoned.name), removed.map { it.name })
+        assertTrue(live.exists())
+        assertFalse(abandoned.exists())
+    }
+
+    @Test
+    fun repeated_sweeps_are_idempotent() {
+        val root = temp.newFolder("exports")
+        aged(root, "export-one.mp4", 60_000L)
+        assertEquals(1, ExportWorkspace.sweepAbandoned(root, keep = null).size)
+        assertEquals(0, ExportWorkspace.sweepAbandoned(root, keep = null).size)
+    }
+
+    @Test
+    fun missing_directory_is_not_an_error() {
+        val missing = File(temp.root, "never-created")
+        assertEquals(emptyList<File>(), ExportWorkspace.sweepAbandoned(missing, keep = null))
+    }
+}

@@ -27,6 +27,7 @@ import app.cutlyra.editor.backup.ArchiveDestination
 import app.cutlyra.editor.backup.BackupArchive
 import app.cutlyra.editor.edl.EdlParseException
 import app.cutlyra.editor.edl.EdlParser
+import app.cutlyra.editor.export.ExportWorkspace
 import app.cutlyra.editor.export.GalleryExportPublisher
 import app.cutlyra.editor.export.MainTrackPlacements
 import app.cutlyra.editor.export.Media3Exporter
@@ -696,10 +697,17 @@ class NativeBridgePlugin : Plugin() {
 			return
 		}
 
-		val outputDir = File(context.noBackupFilesDir, "exports")
-		if (!outputDir.exists()) outputDir.mkdirs()
+		val exportRoot = ExportWorkspace.root(context)
 		val extension = if (edl.output.container == "webm") "webm" else "mp4"
-		val outputFile = File(outputDir, "export-${UUID.randomUUID()}.$extension")
+		val outputFile = ExportWorkspace.createOutput(exportRoot, extension)
+		// Recovery after an unhandled process death (the external SIGKILL seen
+		// on a 41 s 720p export): no code ran to remove that run's partial
+		// output, so every new export first removes managed files that this
+		// live export cannot own. See ExportWorkspace.
+		val abandoned = ExportWorkspace.sweepAbandoned(exportRoot, keep = outputFile)
+		if (abandoned.isNotEmpty()) {
+			android.util.Log.i("cutlyra-export", "removed ${abandoned.size} abandoned export file(s)")
+		}
 
 		activeExportId = exportId
 

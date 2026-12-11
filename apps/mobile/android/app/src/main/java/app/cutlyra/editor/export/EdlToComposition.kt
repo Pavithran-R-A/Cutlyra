@@ -24,6 +24,7 @@ import app.cutlyra.editor.edl.EdlAssetKind
 import app.cutlyra.editor.edl.EdlClip
 import app.cutlyra.editor.edl.EdlOverlayKind
 import app.cutlyra.editor.edl.EdlRational
+import app.cutlyra.editor.edl.EdlTrack
 import app.cutlyra.editor.edl.EdlTrackKind
 import app.cutlyra.editor.edl.EdlTrackType
 import app.cutlyra.editor.export.audio.ProcessedAudioExport
@@ -468,13 +469,7 @@ object EdlToComposition {
         }
 
         // -- next..: overlay video/graphic tracks (PiP-style layers) ---------
-        val overlayVisualTracks = edl.tracks
-            .filter {
-                it.kind == EdlTrackKind.OVERLAY &&
-                    (it.trackType == EdlTrackType.VIDEO || it.trackType == EdlTrackType.GRAPHIC)
-            }
-            // Highest z first: the first registered sequence is painted on top.
-            .sortedByDescending { it.zIndex }
+        val overlayVisualTracks = overlayVisualTracksOf(edl)
         for (track in overlayVisualTracks) {
             for (rawClip in track.clips.sortedBy { it.startTicks }) {
                 // Stickers and graphics are GENERATED content: the webview
@@ -821,6 +816,44 @@ object EdlToComposition {
      */
     internal fun isPrerenderedOverlayClip(clip: EdlClip): Boolean =
         clip.assetId == null && clip.kind in PRERENDERED_OVERLAY_KINDS
+
+    /** Overlay video/graphic tracks that become their own video input,
+     *  highest z first (the first registered sequence is painted on top). */
+    private fun overlayVisualTracksOf(edl: Edl): List<EdlTrack> = edl.tracks
+        .filter {
+            it.kind == EdlTrackKind.OVERLAY &&
+                (it.trackType == EdlTrackType.VIDEO || it.trackType == EdlTrackType.GRAPHIC)
+        }
+        .sortedByDescending { it.zIndex }
+
+    /**
+     * True when [buildComposition] will give media3 MORE THAN ONE video input
+     * — a transition head, or a PiP/overlay visual clip — so the export runs
+     * through a `VideoCompositor` instead of media3's single-input graph.
+     *
+     * `Media3Exporter` uses this to decide whether the encoder frame bound is
+     * safe. media3 1.11.0 enforces
+     * `experimentalSetMaxFramesInEncoder` by rendering every output frame
+     * explicitly with its presentation time
+     * (`VideoSampleExporter.renderFramesAutomatically = false`), and on the
+     * API 35 emulator that path composites the transition window WITHOUT the
+     * incoming head: four motion-transition pixel gates then measure the base
+     * clip alone ("incoming clip must cover ~84% of the frame, was 0%"),
+     * while the unbounded automatic path renders them correctly. The frame
+     * bound therefore applies only to single-input compositions, which is
+     * exactly the shape the POCO export death was reproduced on (plain
+     * multi-clip timeline, no transitions, no overlays).
+     */
+    fun usesVideoCompositor(edl: Edl): Boolean {
+        val mainClips = edl.mainTrack()?.clips
+            ?.filter { it.kind == "video" || it.kind == "image" }
+            ?.sortedBy { it.startTicks }
+            ?: emptyList()
+        if (MainTrackPlacements.build(mainClips, edl.transitions).windows.isNotEmpty()) return true
+        return overlayVisualTracksOf(edl).any { track: EdlTrack ->
+            track.clips.any { clip: EdlClip -> !isPrerenderedOverlayClip(clip) }
+        }
+    }
 
     private fun requireAsset(edl: Edl, clip: EdlClip): EdlAsset {
         val label = "clip \"${clip.name}\" (${clip.kind}, ${clip.clipId})"
