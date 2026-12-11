@@ -12,8 +12,10 @@ Lifecycle rules and their tests: `docs/qa/EXPORT_LIFECYCLE_QUALIFICATION.md`.
 | Requirement | Status | Evidence |
 | --- | --- | --- |
 | Feature freeze respected (no new features) | HOLDING | only export-lifecycle fixes and QA docs since `5ca8b4f2` |
-| Main CI green, seven checks | PASS at `5ca8b4f2` | Mobile CI 48712466757, Bun CI 48712466837 |
-| Export lifecycle PR green | PENDING | PR #168 |
+| Main CI green, seven checks | PASS at `2086943b` | Mobile CI 48737938583, Bun CI 48737938590 |
+| Export lifecycle PR green | PASS | PR #168 → `2086943b` (seven checks green); PR #169 → `4ca5bb2e` (seven checks green, API 35 15m18s, R8 19m5s) |
+| Session-owned overlay resources (late callback from an old attempt) | IN PR (CI pending) | PR #170: `ExportResources` + `ExportOverlaySessionIsolationInstrumentedTest` |
+| Export validator qualified | PASS (local, ffmpeg 9.1) | `scripts/qa/test-validate-export.py`: 12 cases (basic / integrity / semantic, positive and negative) |
 | No weakened tests | HOLDING | new tests added; none relaxed |
 
 ## 2. Export lifecycle (source level)
@@ -22,12 +24,13 @@ Lifecycle rules and their tests: `docs/qa/EXPORT_LIFECYCLE_QUALIFICATION.md`.
 | --- | --- | --- |
 | One terminal outcome per attempt, including cancel | PASS (JVM + review) | `ExportSessionTest` 5/5 |
 | Cleanup once: audio pins, overlay bitmaps, temp file, slots | PASS (JVM + review) | `ExportSessionTest`, `ExportWorkspaceTest` |
-| Cancel then immediate retry | PASS on CI emulator (pending run) | `ExportCancellationInstrumentedTest` |
-| Progress stops after terminal | PASS on CI emulator (pending run) | same test |
-| Stale callbacks cannot affect a newer export | PASS (JVM + review) | session identity checks; rejected-start test |
+| Cancel then immediate retry | PASS on CI emulator | `ExportCancellationInstrumentedTest` (PR #168) |
+| Progress stops after terminal | PASS on CI emulator | same test |
+| Stale callbacks cannot affect a newer export | PASS (JVM + device test in PR #170) | session identity checks; `ExportOverlaySessionIsolationInstrumentedTest` (cancel A → start B at once → A's late callback → B's pixels correct) |
 | Workspace ownership protects encoding/verifying/publishing outputs | PASS (JVM) | `ExportWorkspaceTest` 7/7 |
 | Orphan recovery after process death | PASS (JVM model); device NOT RUN | `removes_aged_abandoned_outputs_only` |
-| Long composited timeline exports without lost layers | PENDING CI | `ExportLongCompositeInstrumentedTest` |
+| Long composited timeline exports without lost layers | PASS on CI emulator (API 35 + R8) | `ExportLongCompositeInstrumentedTest` (PR #169) |
+| Overlay bitmaps recycled once per attempt, never by another attempt | IN PR (CI pending) | `ExportResourcesTest` 6/6, `ExportSessionTest` 6/6, device isolation test (PR #170) |
 
 ## 3. Export blocker (physical)
 

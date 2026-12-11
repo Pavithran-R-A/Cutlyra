@@ -23,15 +23,26 @@ import androidx.media3.effect.StaticOverlaySettings
  * `BitmapOverlay` has no "inactive" notion, so outside every frame's window
  * this returns a 1×1 fully transparent bitmap — the same time-gating trick
  * `EdlTextOverlay.getText` uses with an empty string.
+ *
+ * LIFECYCLE: one instance belongs to ONE export attempt (`ExportResources`).
+ * [retire] makes it stop serving its full-frame frames, so a renderer that
+ * still runs for an attempt that was already cancelled or superseded can
+ * never be handed a bitmap that [release] is about to recycle. [release]
+ * recycles every bitmap this instance owns, exactly once.
  */
 class PrerenderedOverlay(
     private val frames: List<Frame>,
-) : BitmapOverlay() {
+) : BitmapOverlay(), OverlayResources {
 
     data class Frame(val startUs: Long, val endUs: Long, val bitmap: Bitmap)
 
     private val blank: Bitmap =
         Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply { eraseColor(0) }
+
+    @Volatile
+    private var retired = false
+
+    private val released = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** Full-frame, 1:1: the bitmap IS the output-resolution overlay layer,
      *  so it is anchored dead centre at scale 1 with no transform of its
@@ -43,6 +54,7 @@ class PrerenderedOverlay(
             .build()
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
+        if (retired) return blank
         for (frame in frames) {
             if (presentationTimeUs >= frame.startUs && presentationTimeUs < frame.endUs) {
                 return frame.bitmap
@@ -52,4 +64,20 @@ class PrerenderedOverlay(
     }
 
     override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings = settings
+
+    /** Serves the transparent bitmap from now on. Safe to call from any
+     *  thread; never recycles a bitmap by itself. */
+    override fun retire() {
+        retired = true
+    }
+
+    /** Recycles this attempt's full-frame bitmaps. Idempotent; the 1×1
+     *  [blank] bitmap is kept so a late renderer call stays safe. */
+    override fun release() {
+        if (!released.compareAndSet(false, true)) return
+        retire()
+        for (frame in frames) {
+            if (!frame.bitmap.isRecycled) frame.bitmap.recycle()
+        }
+    }
 }

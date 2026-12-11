@@ -18,7 +18,6 @@ import java.io.File
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -91,8 +90,6 @@ object Media3Exporter {
     private var activeSession: ExportSession? = null
     private var activeTransformer: Transformer? = null
     private var activeMainHandler: Handler? = null
-    /** Overlay bitmaps of the most recent attempt, recycled exactly once. */
-    private var overlayCleanup: OverlayCleanup? = null
     /** Cooperative cancellation for the pre-pass (media3 has no handle yet). */
     private var prepareCancelled = false
     /** Single background thread for the denoising pre-pass; never the main one. */
@@ -105,39 +102,26 @@ object Media3Exporter {
     private const val PREPARE_PROGRESS_SHARE = 0.25f
 
     /** How long a cancelled attempt's overlay bitmaps are kept after the
-     *  terminal event. Media3 uploads a `BitmapOverlay` bitmap to a GL texture
-     *  on its own renderer thread, and `cancel()` only asks the player to
-     *  stop; recycling in the same main-thread turn could hand the renderer a
-     *  recycled bitmap. A second of grace is far longer than that release
-     *  takes, and the leak this fixes was unbounded, not one second long. */
+     *  terminal event.
+     *
+     *  Media3 1.11.0 (`Transformer.cancel` → `ExportOperation.cancel`) exposes
+     *  no public signal that its renderer thread has stopped, and it does not
+     *  call the listener for a cancelled export (verified against the pinned
+     *  sources: "If the export is not cancelled, either onError or onCompleted
+     *  will be called"). The release boundary is therefore two-stage and
+     *  per-attempt: [ExportResources.retireOverlay] runs immediately, so the
+     *  attempt's `PrerenderedOverlay` serves only its transparent 1×1 bitmap
+     *  from that moment, and the recycle of the full-frame bitmaps waits out
+     *  the frame that was already fetched on the GL thread. On a normal
+     *  completion or error the listener callback IS the boundary, so no
+     *  delay is applied. */
     private const val OVERLAY_RECYCLE_GRACE_MS = 1_000L
 
+    /** Releases bitmaps handed to an attempt that was rejected outright, so
+     *  no export will ever read them. */
     private fun recycleOverlays(frames: List<PrerenderedOverlay.Frame>) {
         for (frame in frames) {
             if (!frame.bitmap.isRecycled) frame.bitmap.recycle()
-        }
-    }
-
-    /** Recycles one attempt's overlay bitmaps exactly once, after [schedule]. */
-    private class OverlayCleanup(
-        private val frames: List<PrerenderedOverlay.Frame>,
-        private val mainHandler: Handler,
-    ) {
-        private val claimed = AtomicBoolean(false)
-
-        fun schedule(delayMs: Long) {
-            if (!claimed.compareAndSet(false, true)) return
-            if (delayMs <= 0L) {
-                recycleOverlaysDirect(frames)
-            } else {
-                mainHandler.postDelayed({ recycleOverlaysDirect(frames) }, delayMs)
-            }
-        }
-
-        private fun recycleOverlaysDirect(frames: List<PrerenderedOverlay.Frame>) {
-            for (frame in frames) {
-                if (!frame.bitmap.isRecycled) frame.bitmap.recycle()
-            }
         }
     }
 
@@ -164,12 +148,22 @@ object Media3Exporter {
             // session's single cleanup can release whatever exists at that
             // moment, including a pre-pass that finished after a cancel.
             val artifacts = AtomicReference<Map<String, ProcessedAudioExport.Artifact>>(emptyMap())
+            // One overlay instance and one resource owner PER ATTEMPT. A late
+            // callback, a cancel or an immediate retry from an older attempt
+            // can only retire and release the bitmaps that attempt created;
+            // it cannot touch the newer export's overlay.
+            val prerenderedOverlay =
+                if (overlayFrames.isEmpty()) null else PrerenderedOverlay(overlayFrames)
+            val resources = ExportResources(
+                overlay = prerenderedOverlay,
+                postDelayed = { delayMs, block -> mainHandler.postDelayed(block, delayMs) },
+                audioArtifacts = artifacts,
+            )
             val session = ExportSession(
                 outputFile = outputFile,
-                onCleanup = {
-                    ProcessedAudioExport.releaseArtifacts(artifacts.getAndSet(emptyMap()))
-                },
+                onCleanup = { resources.releaseAudio() },
                 onEvent = onEvent,
+                resources = resources,
             )
             // Full-size RGBA overlay frames are 4.6 MB (720p) to ~14 MB
             // (1080p) EACH in the native heap. On-device, a ~17 s
@@ -180,7 +174,6 @@ object Media3Exporter {
             // deterministically on EVERY terminal outcome — including
             // cancellation, which media3 does not report — instead of relying
             // on GC/finalization.
-            overlayCleanup = OverlayCleanup(overlayFrames, mainHandler)
             activeSession = session
             activeMainHandler = mainHandler
             prepareCancelled = false
@@ -250,6 +243,7 @@ object Media3Exporter {
                         context = context,
                         edl = edl,
                         overlayFrames = overlayFrames,
+                        prerenderedOverlay = prerenderedOverlay,
                         processedAudio = rendered,
                         mainHandler = mainHandler,
                     )
@@ -263,6 +257,7 @@ object Media3Exporter {
         context: Context,
         edl: Edl,
         overlayFrames: List<PrerenderedOverlay.Frame>,
+        prerenderedOverlay: PrerenderedOverlay?,
         processedAudio: Map<String, ProcessedAudioExport.Artifact>,
         mainHandler: Handler,
     ) {
@@ -272,6 +267,7 @@ object Media3Exporter {
                     edl,
                     overlayFrames,
                     processedAudio,
+                    prerenderedOverlay = prerenderedOverlay,
                 )
                 // GitHub #40 / PAV-104: one bounded line describing exactly
                 // WHAT was requested, so a codec failure's private log tells
@@ -336,13 +332,17 @@ object Media3Exporter {
     /**
      * THE single terminal path for one attempt.
      *
-     * Deletes an uncommitted output, frees the encoder slots, releases audio
-     * pins and overlay bitmaps (once), and publishes at most one terminal
-     * event. A late callback from a superseded attempt (a `Transformer` that
-     * was cancelled after the user already started the next export) finds
-     * both gates closed and cannot touch the new attempt's state.
+     * Deletes an uncommitted output, frees the encoder slots, releases this
+     * attempt's audio pins and overlay bitmaps (once), and publishes at most
+     * one terminal event. A late callback from a superseded attempt (a
+     * `Transformer` that was cancelled after the user already started the next
+     * export) finds both gates closed and cannot touch the new attempt's
+     * state — it releases only the resources its own session owns.
+     *
+     * `internal` so the instrumentation suite can deliver a late callback that
+     * belongs to an older attempt, exactly as a cancelled Media3 export can.
      */
-    private fun finish(session: ExportSession, event: Event, overlayRecycleDelayMs: Long = 0L) {
+    internal fun finish(session: ExportSession, event: Event, overlayRecycleDelayMs: Long = 0L) {
         // Delete before publishing so the listener can retry immediately: a
         // cancelled or failed attempt must not leave a partial file behind.
         // A completed file is never deleted — a cancel that arrives during
@@ -358,10 +358,15 @@ object Media3Exporter {
             prepareCancelled = false
         }
         session.cleanupOnce()
-        // Before the terminal event is published: a caller that reacts to
-        // Done by inspecting the handed-in bitmaps must see them released,
-        // exactly as the pre-session code did.
-        overlayCleanup?.schedule(overlayRecycleDelayMs)
+        // This attempt's OWN resources. Retire first so a renderer that outlives
+        // the cancel is handed the transparent bitmap, never one that is about
+        // to be recycled. Before the terminal event is published: a caller that
+        // reacts to Done by inspecting the handed-in bitmaps must see them
+        // released, exactly as the pre-session code did.
+        session.resources?.let { resources ->
+            resources.retireOverlay()
+            resources.releaseOverlay(overlayRecycleDelayMs)
+        }
         if (session.publishOutcomeOnce()) session.onEvent(event)
     }
 
@@ -372,6 +377,10 @@ object Media3Exporter {
     fun cancel() {
         val session = activeSession ?: return
         session.requestCancel()
+        // Stop serving this attempt's live overlay frames now: from here on a
+        // renderer that still runs gets the transparent bitmap, so the recycle
+        // in `finish` cannot race a fresh upload.
+        session.resources?.retireOverlay()
         // The pre-pass has no media3 handle yet, so it is cancelled through its
         // own flag; the transformer (if one exists) is cancelled on the main
         // thread exactly as before.
@@ -389,6 +398,11 @@ object Media3Exporter {
             )
         }
     }
+
+    /** The attempt that currently owns the exporter, if any. The
+     *  instrumentation suite uses it to deliver a late callback belonging to
+     *  an older attempt. */
+    internal fun activeSessionForTest(): ExportSession? = activeSession
 
     private fun runExport(
         session: ExportSession,

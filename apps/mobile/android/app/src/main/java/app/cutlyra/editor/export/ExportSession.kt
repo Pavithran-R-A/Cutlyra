@@ -35,6 +35,9 @@ internal class ExportSession(
     private val onCleanup: () -> Unit,
     /** Delivers this attempt's events to its own caller only. */
     val onEvent: (Media3Exporter.Event) -> Unit = {},
+    /** This attempt's own overlay/audio resources. Never shared with another
+     *  attempt, so a late callback can only release what it created. */
+    val resources: ExportResourceOwner? = null,
 ) {
     private val cleanupClaimed = AtomicBoolean(false)
     private val outcomeClaimed = AtomicBoolean(false)

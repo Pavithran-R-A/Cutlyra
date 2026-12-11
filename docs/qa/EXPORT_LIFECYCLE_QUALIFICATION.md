@@ -3,18 +3,23 @@
 Durable checklist for the export lifecycle gates opened by the final release
 closure brief. Update the **Status** and **SHA** cells only with evidence.
 
-Baseline: main `5ca8b4f2` (PRs #166, #167 merged; main CI 48712466757 and
-48712466837 SUCCESS, seven checks green).
+Baseline: main `2086943b` (PRs #168 and #169 merged; main CI Mobile
+48737938583 and Bun 48737938590 SUCCESS, seven checks green).
+
+Status values: **PASS (CI)** = the behaviour is covered by a test that ran on
+both CI variants (API 35 and R8); **IN PR** = implemented and tested in the
+open PR, CI not yet green; **NOT RUN** = no evidence.
 
 ## A. Cancellation cleanup — single, idempotent finalisation
 
 | Requirement | Status | Source | Evidence | Remaining defect | Next action |
 | --- | --- | --- | --- | --- | --- |
-| Every success, failure and cancellation publishes exactly one terminal outcome | IMPLEMENTED, CI PENDING | `ExportSession.publishOutcomeOnce`, `Media3Exporter.finish` | `ExportSessionTest.publishes_exactly_one_terminal_outcome`; `ExportCancellationInstrumentedTest` asserts one terminal event per cancelled attempt | none known | confirm instrumented run on API 35 CI |
-| Cleanup (audio pins, overlay bitmaps, temp file, encoder slots) runs once per attempt, including a cancel Media3 never reports | IMPLEMENTED, CI PENDING | `ExportSession.cleanupOnce`, `Media3Exporter.finish` | `ExportSessionTest.cleanup_runs_exactly_once_however_many_paths_reach_it`; instrumented test asserts `bitmap.isRecycled` and no partial file after cancel | none known | same |
-| Progress polling stops after the terminal outcome | IMPLEMENTED, CI PENDING | `Media3Exporter.pollProgress` session/transformer guard | instrumented test: event count is unchanged 1 s after cancellation | none known | same |
-| A stale callback from a superseded attempt cannot publish or clear the newer attempt's state | IMPLEMENTED, CI PENDING | session identity checks in `onCompleted`, `onError`, `pollProgress`, `finish` | `aSecondStartIsRejectedWithoutDisturbingTheRunningExport` (rejection path) + review of identity checks | no dedicated test for a late callback after cancel-and-restart | add one when a reliable way to force a late callback exists |
-| Cancellation during preparation (noise-reduction pre-pass) is terminal | IMPLEMENTED, CI PENDING | `prepareCancelled || session.isCancelled` cancellation hook, late-artifact release | review; late artifacts released when cleanup already ran | no instrumented test (pre-pass is fast for the test fixture) | covered by review + JVM rules; add fixture when a deterministic one exists |
+| Every success, failure and cancellation publishes exactly one terminal outcome | PASS (CI) | `ExportSession.publishOutcomeOnce`, `Media3Exporter.finish` | `ExportSessionTest.publishes_exactly_one_terminal_outcome`; `ExportCancellationInstrumentedTest` asserts one terminal event per cancelled attempt (PR #168) | none known | — |
+| Cleanup (audio pins, overlay bitmaps, temp file, encoder slots) runs once per attempt, including a cancel Media3 never reports | PASS (CI) | `ExportSession.cleanupOnce`, `Media3Exporter.finish` | `ExportSessionTest.cleanup_runs_exactly_once_however_many_paths_reach_it`; instrumented test asserts `bitmap.isRecycled` and no partial file after cancel (PR #168) | none known | — |
+| Overlay bitmaps and audio pins are owned by ONE attempt, so a late callback from an old attempt can never release a newer attempt's resources | IN PR (#170) | `ExportResources`, `PrerenderedOverlay.retire/release`, `ExportSession.resources`; no state for this is static any more | `ExportResourcesTest` (release once, delayed release once, A never touches B), `ExportSessionTest.a_session_owns_only_the_resources_it_was_given`, `ExportOverlaySessionIsolationInstrumentedTest` (cancel A → start B at once → A's late terminal callback → B's overlay still live and B's decoded pixels correct) | none known | CI: API 35 + R8 |
+| Progress polling stops after the terminal outcome | PASS (CI) | `Media3Exporter.pollProgress` session/transformer guard | instrumented test: event count is unchanged 1 s after cancellation (PR #168) | none known | — |
+| A stale callback from a superseded attempt cannot publish or clear the newer attempt's state | PASS (CI) for state; IN PR (#170) for resources | session identity checks in `onCompleted`, `onError`, `pollProgress`, `finish`, plus per-session `resources` | `aSecondStartIsRejectedWithoutDisturbingTheRunningExport`; `ExportOverlaySessionIsolationInstrumentedTest` delivers a late terminal callback belonging to A while B encodes and asserts B is unaffected | none known | CI: API 35 + R8 |
+| Cancellation during preparation (noise-reduction pre-pass) is terminal | IMPLEMENTED (review) | `prepareCancelled || session.isCancelled` cancellation hook, late-artifact release | review; late artifacts released when cleanup already ran | no instrumented test (pre-pass is fast for the test fixture) | covered by review + JVM rules; add fixture when a deterministic one exists |
 | Cancellation during the software retry tier is terminal | IMPLEMENTED | `session.isCancelled` check before retry | review | none known | — |
 | Cancellation during Gallery publication never deletes the finished file | IMPLEMENTED | `session.commitOutput()` before verification; `finish` skips deletion for committed output | `a_committed_output_is_protected_from_a_late_cancel` | publication itself is not abortable (documented: a copy cannot be interrupted; it completes, then reports Done) | record as accepted behaviour |
 | Immediate retry works | IMPLEMENTED, CI PENDING | slot release in `finish` | instrumented test exports again on the same EDL right after a cancel | none known | same |
