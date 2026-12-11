@@ -195,13 +195,26 @@ New project → Add clip → two video cells selected (picker showed count `2`) 
 
 ### RELEASE-BLOCKING DEFECT: 40 s export kills the app (SIGKILL) on the POCO
 
-Exporting the 40 s two-clip Project 6 (untouched sheet, 1080p default) on the fixed build dies about 10–20 s in, every run: `dumpsys activity exit-info` records `reason=2 (SIGNALED) status=9` (SIGKILL) at `importance=100` (foreground — not LMK, not a background kill), `pss=0.93–0.94 GB, rss=0.91–0.92 GB`, three times in a row (19:49:48, 19:54:47, 19:59:43). The launcher returns, no output file appears, and the app must be relaunched (projects intact). Controls run the same evening to isolate it:
+Exporting the 40 s two-clip Project 6 (untouched sheet: **720p selected, 30 fps selected, High quality selected** — screenshot `/tmp/p6-sheet.png`; the sheet notes that the two clips keep their own 29 fps) on the fixed build dies about 10–20 s in, every run: `dumpsys activity exit-info` records `reason=2 (SIGNALED) status=9` (SIGKILL) at `importance=100` (foreground — not LMK, not a background kill), `pss=0.93–0.94 GB, rss=0.91–0.92 GB`, three times in a row (19:49:48, 19:54:47, 19:59:43). The launcher returns, no output file appears, and the app must be relaunched (projects intact). Controls run the same evening to isolate it:
 
 - Back at the project list does **not** exit the app (Capacitor `App.exitApp()` backgrounds it; pid survives) — so the kill is not a back-handler exit.
 - The editor idle for 60 s with no input: survives (pid unchanged). The kill needs the export running.
 - 20 s Project 3 exports on the same build succeed twice (above), each in ~6 s. The 40 s export's sheet warns that the two 29 fps clips keep their own frame rate (variable frame rate), which Project 3's single 25 fps clip also does without dying.
 
-Not yet isolated: duration vs. two-clip composition vs. 1080p output vs. VFR angle. The app's own cache (`files/`, `cache/`) holds no Media3 buffer files (5.2 MB total, all WebView), so the ~0.94 GB is in-process — consistent with Media3's compositor/encoder holding decoded source frames for the whole composition rather than streaming them. `minifyEnabled false` in production makes this the shipped configuration. **This blocks the production AAB (Phase 7) until it is fixed and retested**; it is reproduced, not yet fixed. Do not raise the timeout or hide the failure — the fix must make a 40 s two-clip 1080p export either complete or fail with a clean on-sheet error, never a silent process kill.
+**Correction (2026-12-11): this section previously said "1080p default". The sheet was 720p / 30 fps / High, and the output geometry being encoded is 1600×720.**
+
+The app's own cache (`files/`, `cache/`) holds no Media3 buffer files (5.2 MB total, all WebView), so the ~0.94 GB is in-process. `minifyEnabled false` in production makes this the shipped configuration. **This blocks the production AAB (Phase 7) until it is fixed and retested**; it is reproduced, not yet fixed. Do not raise the timeout or hide the failure — the fix must make a 40 s two-clip 720p export either complete or fail with a clean on-sheet error, never a silent process kill.
+
+#### Isolation results (2026-12-10/11, disposable QA3 projects only)
+
+- **Size-dependent, not duration- or codec-dependent.** The same Project 6 timeline saved completely at **480p** (`Cutlyra-d741741c…mp4`, 5,089,073 B, GL peaked 792 MB then drained to 3.4 MB) and died at **720p/24 fps** as well as 720p/30 fps.
+- **Not the source media.** A single 20 s clip with identical bytes exports fine at 720p (`Cutlyra-70a906b6…mp4`, 592 frames to 20.429 s), and Project 3 (two different clips, ~20 s total) exports fine at 1600×720. Both projects export from the same 1200×544 proxy files that Project 6 uses; the three proxies pulled from the device are stream-identical (1200×544, 592 video frames, 961 audio packets).
+- **Stall shape.** A streamed `logcat` capture from before the Export tap shows progress frozen at fraction 0.64 (~25.6 s of 41 s) while the MTK encoder's output stash climbs to its 400-entry ceiling (`pushToStash -- pending size`), GL memory rising 276 MB → 745 MB, and native heap falling. No `lowmemorykiller` line names the app; the killer is still unidentified. The hardware→software retry never runs because the process dies before media3 raises an exception.
+- **Partial outputs.** Each killed run leaves a ~3.4–4.4 MB partial in `no_backup/exports/` (seven accumulated), because only a handled `ExportException` deletes them today.
+
+#### Fix under test
+
+PR #166 bounds the encoder in-flight frames with media3 1.11.0's `Transformer.Builder.experimentalSetMaxFramesInEncoder` (4 frames from 960 px long edge up, 16 for SD), makes cancellation terminal, and gives the export staging area explicit ownership (abandoned outputs removed when the next export starts). The physical acceptance run required by Mission 2 (720p ×3, 1080p ×3, Project 3 and single-clip controls) has **not** been performed yet; this document must not record the defect as fixed before it is.
 
 ### Still open after this addendum
 
