@@ -74,6 +74,11 @@ object Media3Exporter {
 
     private var activeTransformer: Transformer? = null
     private var activeMainHandler: Handler? = null
+    /** Set by [cancel]; stops the encoder, the software retry tier, and
+     *  removes this export's temporary output. Reset on the next start. */
+    private var cancelRequested = false
+    /** The file the live export writes, so [cancel] can remove it. */
+    private var activeOutputFile: File? = null
     /** True while the denoising pre-pass runs, before media3 sees anything. */
     private var preparing = false
     /** Cooperative cancellation for the pre-pass (media3 has no handle yet). */
@@ -104,6 +109,7 @@ object Media3Exporter {
             }
             preparing = true
             prepareCancelled = false
+            cancelRequested = false
             // Noise reduction has to be rendered BEFORE the composition is
             // built: it is a whole-clip spectral pass over decoded PCM, not a
             // streaming AudioProcessor, and each finished WAV becomes an
@@ -230,12 +236,26 @@ object Media3Exporter {
                         "@${edl.output.fps.numerator}/${edl.output.fps.denominator}fps" +
                         " br=${edl.output.bitrate} codec=${edl.output.videoCodec}" +
                         " container=${edl.output.container}"
+                // Bounded encoder in-flight frames (see EncoderFrameBudget):
+                // without a bound the POCO's MTK H.264 encoder accumulates
+                // hundreds of pending output buffers, GL memory climbs, and
+                // an external SIGKILL ends the export before media3 can
+                // report an error.
+                val encoderFrames = EncoderFrameBudget.framesFor(
+                    edl.output.resolutionWidth,
+                    edl.output.resolutionHeight,
+                )
+                android.util.Log.i(
+                    "cutlyra-export",
+                    "encoder frame budget=$encoderFrames requested=$outputParams",
+                )
                 runExport(
                     context = context,
                     composition = composition,
                     outputFile = outputFile,
                     mainHandler = mainHandler,
                     useSoftwareEncoder = false,
+                    maxFramesInEncoder = encoderFrames,
                     outputParams = outputParams,
                     progressOffset = PREPARE_PROGRESS_SHARE,
                     onEvent = report,
@@ -262,6 +282,13 @@ object Media3Exporter {
         // own flag; the transformer (if one exists) is cancelled on the main
         // thread exactly as before.
         prepareCancelled = true
+        cancelRequested = true
+        val outputFile = activeOutputFile
+        activeOutputFile = null
+        // Remove the temporary output now rather than when the listener
+        // fires: an open file keeps its bytes until the writer closes, and
+        // unlinking on Android/Linux is always allowed.
+        outputFile?.delete()
         val handler = activeMainHandler ?: return
         handler.post {
             activeTransformer?.cancel()
@@ -276,6 +303,8 @@ object Media3Exporter {
         outputFile: File,
         mainHandler: Handler,
         useSoftwareEncoder: Boolean,
+        /** In-flight encoder frame bound (see `EncoderFrameBudget`). */
+        maxFramesInEncoder: Int,
         /** Requested output geometry/quality (GitHub #40) — logged on every
          *  failure path so the private log answers "what did we ask for?"
          *  without the customer ever seeing it. */
@@ -326,10 +355,12 @@ object Media3Exporter {
             // this is the only reachable place to do it.
             .setAudioMixerFactory(LimitingAudioMixer.Factory())
             .setEncoderFactory(encoderFactoryBuilder.build())
+            .experimentalSetMaxFramesInEncoder(maxFramesInEncoder)
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(finishedComposition: Composition, exportResult: ExportResult) {
                     activeTransformer = null
                     activeMainHandler = null
+                    activeOutputFile = null
                     verifyOutputAndReport(outputFile, exportResult, onEvent)
                 }
 
@@ -340,6 +371,15 @@ object Media3Exporter {
                 ) {
                     activeTransformer = null
                     activeMainHandler = null
+                    activeOutputFile = null
+                    if (cancelRequested) {
+                        // A cancelled export is terminal: never start the
+                        // software retry tier for it, and never leave the
+                        // half-written file behind.
+                        outputFile.delete()
+                        onEvent(Event.Error("export cancelled"))
+                        return
+                    }
                     // media3's own ExportException.message is often just a
                     // category ("Asset loader error") with the real fault in
                     // the cause chain, so log both — the message alone sent us
@@ -366,6 +406,7 @@ object Media3Exporter {
                             outputFile = outputFile,
                             mainHandler = mainHandler,
                             useSoftwareEncoder = true,
+                            maxFramesInEncoder = maxFramesInEncoder,
                             outputParams = outputParams,
                             progressOffset = progressOffset,
                             onEvent = onEvent,
@@ -380,9 +421,11 @@ object Media3Exporter {
 
         activeTransformer = transformer
         activeMainHandler = mainHandler
+        activeOutputFile = outputFile
         try {
             transformer.start(composition, outputFile.absolutePath)
         } catch (e: Exception) {
+            activeOutputFile = null
             // Stage 11 physical QA (iQOO I2221): a synchronous throw out of
             // `start()` used to leave this singleton's slots assigned forever
             // — every later export then failed with "an export is already in
