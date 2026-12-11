@@ -68,6 +68,46 @@ class ExportWorkspaceTest {
         assertFalse(abandoned.exists())
     }
 
+    /**
+     * Ownership outranks age. A Gallery publication of a long export can take
+     * minutes while a new export is already allowed to start; its file may be
+     * far older than the age threshold and must still survive the sweep.
+     */
+    @Test
+    fun an_owned_output_survives_any_sweep_until_it_is_released() {
+        val root = temp.newFolder("exports")
+        val publishing = aged(root, "export-publishing.mp4", 30 * 60_000L)
+        ExportWorkspace.claim(publishing)
+        try {
+            assertTrue(ExportWorkspace.isOwned(publishing))
+            assertEquals(emptyList<File>(), ExportWorkspace.sweepAbandoned(root, keep = null))
+            assertTrue("an output still being published must never be swept", publishing.exists())
+        } finally {
+            ExportWorkspace.release(publishing)
+        }
+        assertFalse(ExportWorkspace.isOwned(publishing))
+        // Once released, the same file is ordinary abandoned output again.
+        assertEquals(listOf(publishing.name), ExportWorkspace.sweepAbandoned(root, keep = null).map { it.name })
+        assertFalse(publishing.exists())
+    }
+
+    @Test
+    fun ownership_is_per_file_not_per_directory() {
+        val root = temp.newFolder("exports")
+        val owned = aged(root, "export-owned.mp4", 5 * 60_000L)
+        val abandoned = aged(root, "export-abandoned.mp4", 5 * 60_000L)
+        ExportWorkspace.claim(owned)
+        try {
+            assertEquals(
+                listOf(abandoned.name),
+                ExportWorkspace.sweepAbandoned(root, keep = null).map { it.name },
+            )
+            assertTrue(owned.exists())
+        } finally {
+            ExportWorkspace.release(owned)
+        }
+    }
+
     @Test
     fun repeated_sweeps_are_idempotent() {
         val root = temp.newFolder("exports")

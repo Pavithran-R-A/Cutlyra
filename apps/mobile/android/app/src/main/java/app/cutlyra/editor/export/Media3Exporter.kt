@@ -18,6 +18,8 @@ import java.io.File
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * EDL -> hardware-encoded MP4 (plan M9 "Both" items 5-7): progress +
@@ -32,10 +34,18 @@ import java.util.concurrent.Executors
  *
  * Single-export-at-a-time by design (matches `packages/native-bridge/src/
  * types.ts`'s `ExportProgress`, which — unlike `ProxyProgress` — carries no
- * id to disambiguate concurrent exports): `activeTransformer`/
- * `activeMainHandler` are object-level state, not per-call. A second
- * `start()` while one is already running throws rather than silently
- * clobbering the first.
+ * id to disambiguate concurrent exports): [activeSession] is object-level
+ * state, not per-call. A second `start()` while one is already running throws
+ * rather than silently clobbering the first.
+ *
+ * LIFECYCLE: every attempt is an [ExportSession] and reaches exactly one
+ * terminal outcome through [finish] — success, failure or cancellation. That
+ * single path stops progress polling, releases processed-audio pins, recycles
+ * overlay bitmaps, deletes an incomplete temporary output and frees the
+ * encoder slots, so an immediate retry always works. Media3 does not
+ * guarantee a listener callback for a cancelled `Transformer`, so `cancel`
+ * finalises the session itself instead of waiting for one; whatever media3
+ * then delivers arrives at an already-finalised session and is ignored.
  */
 object Media3Exporter {
     private const val PROGRESS_POLL_INTERVAL_MS = 250L
@@ -76,15 +86,13 @@ object Media3Exporter {
         data class Error(val message: String) : Event
     }
 
+    /** The attempt that currently owns the encoder, pre-pass and progress
+     *  polling. Null means no attempt can be cancelled or affected. */
+    private var activeSession: ExportSession? = null
     private var activeTransformer: Transformer? = null
     private var activeMainHandler: Handler? = null
-    /** Set by [cancel]; stops the encoder, the software retry tier, and
-     *  removes this export's temporary output. Reset on the next start. */
-    private var cancelRequested = false
-    /** The file the live export writes, so [cancel] can remove it. */
-    private var activeOutputFile: File? = null
-    /** True while the denoising pre-pass runs, before media3 sees anything. */
-    private var preparing = false
+    /** Overlay bitmaps of the most recent attempt, recycled exactly once. */
+    private var overlayCleanup: OverlayCleanup? = null
     /** Cooperative cancellation for the pre-pass (media3 has no handle yet). */
     private var prepareCancelled = false
     /** Single background thread for the denoising pre-pass; never the main one. */
@@ -95,6 +103,43 @@ object Media3Exporter {
     /** Share of the progress bar the pre-pass occupies. Exports without noise
      *  reduction still report from this offset, so the bar never jumps back. */
     private const val PREPARE_PROGRESS_SHARE = 0.25f
+
+    /** How long a cancelled attempt's overlay bitmaps are kept after the
+     *  terminal event. Media3 uploads a `BitmapOverlay` bitmap to a GL texture
+     *  on its own renderer thread, and `cancel()` only asks the player to
+     *  stop; recycling in the same main-thread turn could hand the renderer a
+     *  recycled bitmap. A second of grace is far longer than that release
+     *  takes, and the leak this fixes was unbounded, not one second long. */
+    private const val OVERLAY_RECYCLE_GRACE_MS = 1_000L
+
+    private fun recycleOverlays(frames: List<PrerenderedOverlay.Frame>) {
+        for (frame in frames) {
+            if (!frame.bitmap.isRecycled) frame.bitmap.recycle()
+        }
+    }
+
+    /** Recycles one attempt's overlay bitmaps exactly once, after [schedule]. */
+    private class OverlayCleanup(
+        private val frames: List<PrerenderedOverlay.Frame>,
+        private val mainHandler: Handler,
+    ) {
+        private val claimed = AtomicBoolean(false)
+
+        fun schedule(delayMs: Long) {
+            if (!claimed.compareAndSet(false, true)) return
+            if (delayMs <= 0L) {
+                recycleOverlaysDirect(frames)
+            } else {
+                mainHandler.postDelayed({ recycleOverlaysDirect(frames) }, delayMs)
+            }
+        }
+
+        private fun recycleOverlaysDirect(frames: List<PrerenderedOverlay.Frame>) {
+            for (frame in frames) {
+                if (!frame.bitmap.isRecycled) frame.bitmap.recycle()
+            }
+        }
+    }
 
     fun start(
         context: Context,
@@ -107,30 +152,56 @@ object Media3Exporter {
     ) {
         val mainHandler = Handler(Looper.getMainLooper())
         mainHandler.post {
-            if (activeTransformer != null || preparing) {
+            if (activeSession != null) {
+                // These bitmaps were handed to this attempt and no export will
+                // ever read them — release them with the rejected attempt
+                // instead of leaving up to 14 MB each for the GC.
+                recycleOverlays(overlayFrames)
                 onEvent(Event.Error("an export is already in progress"))
                 return@post
             }
-            preparing = true
+            // Processed-audio artifacts are pinned inside this holder so the
+            // session's single cleanup can release whatever exists at that
+            // moment, including a pre-pass that finished after a cancel.
+            val artifacts = AtomicReference<Map<String, ProcessedAudioExport.Artifact>>(emptyMap())
+            val session = ExportSession(
+                outputFile = outputFile,
+                onCleanup = {
+                    ProcessedAudioExport.releaseArtifacts(artifacts.getAndSet(emptyMap()))
+                },
+                onEvent = onEvent,
+            )
+            // Full-size RGBA overlay frames are 4.6 MB (720p) to ~14 MB
+            // (1080p) EACH in the native heap. On-device, a ~17 s
+            // caption-bearing export left the main process at >1 GB PSS with a
+            // 162 MB native heap after returning to the editor, and LMK killed
+            // the background process minutes later (`dumpsys activity
+            // exit-info` reason=3 LOW_MEMORY, twice). Release them
+            // deterministically on EVERY terminal outcome — including
+            // cancellation, which media3 does not report — instead of relying
+            // on GC/finalization.
+            overlayCleanup = OverlayCleanup(overlayFrames, mainHandler)
+            activeSession = session
+            activeMainHandler = mainHandler
             prepareCancelled = false
-            cancelRequested = false
             // Noise reduction has to be rendered BEFORE the composition is
             // built: it is a whole-clip spectral pass over decoded PCM, not a
             // streaming AudioProcessor, and each finished WAV becomes an
             // audio-only item. A failure here fails the export (fail-closed)
             // rather than exporting untreated audio.
             prepareExecutor.execute {
-                val artifacts = try {
+                val rendered = try {
                     ProcessedAudioExport.renderForEdl(
                         context = context,
                         edl = edl,
                         ticksPerSecond = edl.meta.ticksPerSecond,
                         cancellation = object : DenoiseCancellation {
-                            override fun isCancelled(): Boolean = prepareCancelled
+                            override fun isCancelled(): Boolean =
+                                prepareCancelled || session.isCancelled
                         },
                         onProgress = { fraction ->
                             mainHandler.post {
-                                if (preparing) {
+                                if (activeSession === session && !session.hasOutcome) {
                                     onEvent(
                                         Event.Progress((fraction * PREPARE_PROGRESS_SHARE).toFloat()),
                                     )
@@ -139,15 +210,12 @@ object Media3Exporter {
                         },
                     )
                 } catch (cancelled: CancellationException) {
-                    mainHandler.post {
-                        preparing = false
-                        onEvent(Event.Error("export cancelled"))
-                    }
+                    mainHandler.post { finish(session, Event.Error("export cancelled")) }
                     return@execute
                 } catch (unsupported: ExportUnsupportedException) {
                     mainHandler.post {
-                        preparing = false
-                        onEvent(
+                        finish(
+                            session,
                             Event.Error(
                                 diagnosticMessage(
                                     unsupported,
@@ -160,28 +228,30 @@ object Media3Exporter {
                 } catch (error: Exception) {
                     android.util.Log.e("cutlyra-export", "processed-audio preparation failed", error)
                     mainHandler.post {
-                        preparing = false
-                        onEvent(Event.Error(diagnosticMessage(error, "noise reduction failed")))
+                        finish(session, Event.Error(diagnosticMessage(error, "noise reduction failed")))
                     }
                     return@execute
                 }
                 mainHandler.post {
-                    preparing = false
-                    if (prepareCancelled) {
-                        // Cancelled between the last artifact and the
-                        // composition: Media3 will never read them.
-                        ProcessedAudioExport.releaseArtifacts(artifacts)
-                        onEvent(Event.Error("export cancelled"))
+                    if (session.isCleanedUp) {
+                        // A cancel finalised this attempt while the pre-pass
+                        // was still running: its cleanup already ran, so these
+                        // late artifacts would never be released otherwise.
+                        ProcessedAudioExport.releaseArtifacts(rendered)
+                        return@post
+                    }
+                    artifacts.set(rendered)
+                    if (session.isCancelled || activeSession !== session) {
+                        finish(session, Event.Error("export cancelled"))
                         return@post
                     }
                     beginExport(
+                        session = session,
                         context = context,
                         edl = edl,
-                        outputFile = outputFile,
                         overlayFrames = overlayFrames,
-                        processedAudio = artifacts,
+                        processedAudio = rendered,
                         mainHandler = mainHandler,
-                        onEvent = onEvent,
                     )
                 }
             }
@@ -189,39 +259,13 @@ object Media3Exporter {
     }
 
     private fun beginExport(
+        session: ExportSession,
         context: Context,
         edl: Edl,
-        outputFile: File,
         overlayFrames: List<PrerenderedOverlay.Frame>,
         processedAudio: Map<String, ProcessedAudioExport.Artifact>,
         mainHandler: Handler,
-        onEvent: (Event) -> Unit,
     ) {
-        // The artifacts stay pinned for exactly as long as Media3 reads them:
-        // released on this export's single terminal event (done or error,
-        // through both encoder tiers), never earlier.
-        val report: (Event) -> Unit = { event ->
-            if (event is Event.Done || event is Event.Error) {
-                ProcessedAudioExport.releaseArtifacts(processedAudio)
-                // Same terminal point as the artifact release above: the
-                // Transformer is done starting frames, and the software/
-                // hardware retry tier reuses the Composition (not the
-                // report gate), so no later event below can be a retry
-                // that still needs these bitmaps. Full-size RGBA overlay
-                // frames are 4.6 MB (720p) to ~14 MB (1080p) EACH in the
-                // native heap and nothing in this path recycled them:
-                // on-device, a ~17 s caption-bearing export left the main
-                // process at >1 GB PSS with a 162 MB native heap after
-                // returning to the editor, and LMK killed the background
-                // process minutes later (`dumpsys activity exit-info`
-                // reason=3 LOW_MEMORY, twice). Release them deterministically
-                // here instead of relying on GC/finalization.
-                for (frame in overlayFrames) {
-                    if (!frame.bitmap.isRecycled) frame.bitmap.recycle()
-                }
-            }
-            onEvent(event)
-        }
         run {
             try {
                 val composition = EdlToComposition.buildComposition(
@@ -264,57 +308,92 @@ object Media3Exporter {
                         " requested=$outputParams",
                 )
                 runExport(
+                    session = session,
                     context = context,
                     composition = composition,
-                    outputFile = outputFile,
                     mainHandler = mainHandler,
                     useSoftwareEncoder = false,
                     maxFramesInEncoder = encoderFrames,
                     outputParams = outputParams,
                     progressOffset = PREPARE_PROGRESS_SHARE,
-                    onEvent = report,
                 )
             } catch (e: ExportUnsupportedException) {
-                report(Event.Error(diagnosticMessage(e, "EDL has an unsupported construct for native export")))
+                finish(
+                    session,
+                    Event.Error(diagnosticMessage(e, "EDL has an unsupported construct for native export")),
+                )
             } catch (e: Exception) {
                 // Stage 11 physical QA (iQOO I2221): media3 can throw a
                 // message-less exception synchronously out of
                 // `Transformer.start()` — surfacing only the fallback string
                 // hid the real fault. Log the full stack and name the class.
                 android.util.Log.e("cutlyra-export", "export failed to start", e)
-                report(Event.Error(diagnosticMessage(e, "export failed to start")))
+                finish(session, Event.Error(diagnosticMessage(e, "export failed to start")))
             }
         }
     }
 
-    /** Best-effort: posts to the export's own main handler if one is
-     * recorded. A no-op if nothing is running — matches
+    /**
+     * THE single terminal path for one attempt.
+     *
+     * Deletes an uncommitted output, frees the encoder slots, releases audio
+     * pins and overlay bitmaps (once), and publishes at most one terminal
+     * event. A late callback from a superseded attempt (a `Transformer` that
+     * was cancelled after the user already started the next export) finds
+     * both gates closed and cannot touch the new attempt's state.
+     */
+    private fun finish(session: ExportSession, event: Event, overlayRecycleDelayMs: Long = 0L) {
+        // Delete before publishing so the listener can retry immediately: a
+        // cancelled or failed attempt must not leave a partial file behind.
+        // A completed file is never deleted — a cancel that arrives during
+        // verification or Gallery publication must not destroy the user's
+        // finished video.
+        if (event !is Event.Done && !session.outputIsCommitted) {
+            session.outputFile.delete()
+        }
+        if (activeSession === session) {
+            activeSession = null
+            activeTransformer = null
+            activeMainHandler = null
+            prepareCancelled = false
+        }
+        session.cleanupOnce()
+        // Before the terminal event is published: a caller that reacts to
+        // Done by inspecting the handed-in bitmaps must see them released,
+        // exactly as the pre-session code did.
+        overlayCleanup?.schedule(overlayRecycleDelayMs)
+        if (session.publishOutcomeOnce()) session.onEvent(event)
+    }
+
+    /** Best-effort: cancels this attempt's pre-pass and `Transformer` and
+     * finalises it immediately. A no-op if nothing is running — matches
      * `Transformer.cancel()`'s own "safe to call even if not exporting"
      * contract. */
     fun cancel() {
+        val session = activeSession ?: return
+        session.requestCancel()
         // The pre-pass has no media3 handle yet, so it is cancelled through its
         // own flag; the transformer (if one exists) is cancelled on the main
         // thread exactly as before.
         prepareCancelled = true
-        cancelRequested = true
-        val outputFile = activeOutputFile
-        activeOutputFile = null
-        // Remove the temporary output now rather than when the listener
-        // fires: an open file keeps its bytes until the writer closes, and
-        // unlinking on Android/Linux is always allowed.
-        outputFile?.delete()
+        val transformer = activeTransformer
         val handler = activeMainHandler ?: return
         handler.post {
-            activeTransformer?.cancel()
-            activeTransformer = null
-            activeMainHandler = null
+            // Stopping the encoder may synchronously deliver `onError`; that
+            // path finds the attempt already finalising and stays silent.
+            transformer?.cancel()
+            finish(
+                session,
+                Event.Error("export cancelled"),
+                overlayRecycleDelayMs = OVERLAY_RECYCLE_GRACE_MS,
+            )
         }
     }
 
     private fun runExport(
+        session: ExportSession,
         context: Context,
         composition: Composition,
-        outputFile: File,
         mainHandler: Handler,
         useSoftwareEncoder: Boolean,
         /** In-flight encoder frame bound (see `EncoderFrameBudget`). */
@@ -325,8 +404,8 @@ object Media3Exporter {
         outputParams: String,
         /** Where media3's own 0..1 progress starts on the shared bar. */
         progressOffset: Float,
-        onEvent: (Event) -> Unit,
     ) {
+        val outputFile = session.outputFile
         val encoderFactoryBuilder = DefaultEncoderFactory.Builder(context)
             // EXACT output geometry (GitHub #19 / Linear PAV-69, Stage-4
             // D-NEW-1: "1080p export is encoded as 1920×1088").
@@ -375,10 +454,16 @@ object Media3Exporter {
         val transformer = transformerBuilder
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(finishedComposition: Composition, exportResult: ExportResult) {
-                    activeTransformer = null
-                    activeMainHandler = null
-                    activeOutputFile = null
-                    verifyOutputAndReport(outputFile, exportResult, onEvent)
+                    if (activeSession !== session) {
+                        // Superseded before the callback arrived: clean up,
+                        // never publish, never touch the newer attempt.
+                        finish(session, Event.Error("export finished after it was superseded"))
+                        return
+                    }
+                    // From here on the file is a finished video: a cancel
+                    // during verification/publication must not delete it.
+                    session.commitOutput()
+                    verifyOutputAndReport(session, exportResult)
                 }
 
                 override fun onError(
@@ -386,15 +471,20 @@ object Media3Exporter {
                     exportResult: ExportResult,
                     exportException: ExportException,
                 ) {
-                    activeTransformer = null
-                    activeMainHandler = null
-                    activeOutputFile = null
-                    if (cancelRequested) {
+                    if (activeSession !== session) {
+                        finish(
+                            session,
+                            Event.Error(
+                                diagnosticMessage(exportException, "export failed after it was superseded"),
+                            ),
+                        )
+                        return
+                    }
+                    if (session.isCancelled) {
                         // A cancelled export is terminal: never start the
                         // software retry tier for it, and never leave the
-                        // half-written file behind.
-                        outputFile.delete()
-                        onEvent(Event.Error("export cancelled"))
+                        // half-written file behind (finish deletes it).
+                        finish(session, Event.Error("export cancelled"))
                         return
                     }
                     // media3's own ExportException.message is often just a
@@ -418,41 +508,50 @@ object Media3Exporter {
                         // whatever hardware codec just failed.
                         outputFile.delete()
                         runExport(
+                            session = session,
                             context = context,
                             composition = composition,
-                            outputFile = outputFile,
                             mainHandler = mainHandler,
                             useSoftwareEncoder = true,
                             maxFramesInEncoder = maxFramesInEncoder,
                             outputParams = outputParams,
                             progressOffset = progressOffset,
-                            onEvent = onEvent,
                         )
                     } else {
-                        outputFile.delete() // no partial file left behind — plan M9 exit criteria.
-                        onEvent(Event.Error(diagnosticMessage(exportException, "export failed on both hardware and software encoders")))
+                        // No partial file left behind — plan M9 exit criteria.
+                        finish(
+                            session,
+                            Event.Error(
+                                diagnosticMessage(
+                                    exportException,
+                                    "export failed on both hardware and software encoders",
+                                ),
+                            ),
+                        )
                     }
                 }
             })
             .build()
 
+        if (activeSession !== session) {
+            // Cancelled between building the Composition and starting it.
+            finish(session, Event.Error("export cancelled"))
+            return
+        }
         activeTransformer = transformer
         activeMainHandler = mainHandler
-        activeOutputFile = outputFile
         try {
             transformer.start(composition, outputFile.absolutePath)
         } catch (e: Exception) {
-            activeOutputFile = null
             // Stage 11 physical QA (iQOO I2221): a synchronous throw out of
             // `start()` used to leave this singleton's slots assigned forever
             // — every later export then failed with "an export is already in
-            // progress" until the whole process was killed. Release them so
-            // the next attempt can actually run.
+            // progress" until the whole process was killed. finish() (called
+            // by the caller's catch) now frees them.
             activeTransformer = null
-            activeMainHandler = null
             throw e
         }
-        pollProgress(transformer, mainHandler, progressOffset, onEvent)
+        pollProgress(session, transformer, mainHandler, progressOffset)
     }
 
     /** Plan M9 item 7: "Output integrity check before declaring success...
@@ -460,9 +559,10 @@ object Media3Exporter {
      * the same defensive posture applies here." Re-probes the file Media3
      * itself just wrote, independent of `ExportResult`'s self-reported
      * numbers, using the same `MediaProbe` M4 already uses for imports. */
-    private fun verifyOutputAndReport(outputFile: File, exportResult: ExportResult, onEvent: (Event) -> Unit) {
+    private fun verifyOutputAndReport(session: ExportSession, exportResult: ExportResult) {
+        val outputFile = session.outputFile
         if (!outputFile.exists() || outputFile.length() == 0L) {
-            onEvent(Event.Error("export reported success but output file is missing or empty"))
+            finish(session, Event.Error("export reported success but output file is missing or empty"))
             return
         }
         try {
@@ -471,29 +571,40 @@ object Media3Exporter {
             MediaProbe.probe(outputFile, mimeTypeHint = null)
         } catch (e: Exception) {
             outputFile.delete()
-            onEvent(Event.Error("export produced an unreadable/corrupt file: ${diagnosticMessage(e, "probe failed")}"))
+            finish(
+                session,
+                Event.Error(
+                    "export produced an unreadable/corrupt file: ${diagnosticMessage(e, "probe failed")}",
+                ),
+            )
             return
         }
-        onEvent(Event.Done(outputFile, exportResult.approximateDurationMs, outputFile.length()))
+        finish(
+            session,
+            Event.Done(outputFile, exportResult.approximateDurationMs, outputFile.length()),
+        )
     }
 
     private fun pollProgress(
+        session: ExportSession,
         transformer: Transformer,
         mainHandler: Handler,
         progressOffset: Float,
-        onEvent: (Event) -> Unit,
     ) {
+        // Terminal already (cancel/error/Done) or this poller belongs to a
+        // Transformer a software retry replaced: stop.
+        if (activeSession !== session || activeTransformer !== transformer) return
         val holder = ProgressHolder()
         val state = transformer.getProgress(holder)
-        if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
+        if (state == Transformer.PROGRESS_STATE_AVAILABLE && !session.hasOutcome) {
             val local = holder.progress / 100f
-            onEvent(Event.Progress(progressOffset + (1f - progressOffset) * local))
+            session.onEvent(Event.Progress(progressOffset + (1f - progressOffset) * local))
         }
         if (state == Transformer.PROGRESS_STATE_NOT_STARTED) {
             return // terminal; Done/Error already fired via the Listener.
         }
         mainHandler.postDelayed(
-            { pollProgress(transformer, mainHandler, progressOffset, onEvent) },
+            { pollProgress(session, transformer, mainHandler, progressOffset) },
             PROGRESS_POLL_INTERVAL_MS,
         )
     }
