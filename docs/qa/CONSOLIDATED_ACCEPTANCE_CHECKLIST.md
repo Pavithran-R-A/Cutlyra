@@ -1,0 +1,99 @@
+# Consolidated release acceptance checklist — 2026-12-11
+
+Single list of everything that must be true before the production AAB. Update
+a row only with real evidence; "engine covered by CI" is not acceptance for a
+UI journey.
+
+Source of truth for the export gates: `docs/qa/PHYSICAL_EXPORT_ACCEPTANCE_RUNBOOK.md`.
+Lifecycle rules and their tests: `docs/qa/EXPORT_LIFECYCLE_QUALIFICATION.md`.
+
+## 1. Source and CI
+
+| Requirement | Status | Evidence |
+| --- | --- | --- |
+| Feature freeze respected (no new features) | HOLDING | only export-lifecycle fixes and QA docs since `5ca8b4f2` |
+| Main CI green, seven checks | PASS at `5ca8b4f2` | Mobile CI 48712466757, Bun CI 48712466837 |
+| Export lifecycle PR green | PENDING | PR #168 |
+| No weakened tests | HOLDING | new tests added; none relaxed |
+
+## 2. Export lifecycle (source level)
+
+| Requirement | Status | Evidence |
+| --- | --- | --- |
+| One terminal outcome per attempt, including cancel | PASS (JVM + review) | `ExportSessionTest` 5/5 |
+| Cleanup once: audio pins, overlay bitmaps, temp file, slots | PASS (JVM + review) | `ExportSessionTest`, `ExportWorkspaceTest` |
+| Cancel then immediate retry | PASS on CI emulator (pending run) | `ExportCancellationInstrumentedTest` |
+| Progress stops after terminal | PASS on CI emulator (pending run) | same test |
+| Stale callbacks cannot affect a newer export | PASS (JVM + review) | session identity checks; rejected-start test |
+| Workspace ownership protects encoding/verifying/publishing outputs | PASS (JVM) | `ExportWorkspaceTest` 7/7 |
+| Orphan recovery after process death | PASS (JVM model); device NOT RUN | `removes_aged_abandoned_outputs_only` |
+| Long composited timeline exports without lost layers | PENDING CI | `ExportLongCompositeInstrumentedTest` |
+
+## 3. Export blocker (physical)
+
+| Gate | Status |
+| --- | --- |
+| P6 720p ×3 | NOT RUN |
+| P6 1080p ×3 | NOT RUN |
+| P3 control, single-clip control | NOT RUN |
+| Repeated-source / different-source multiclips | NOT RUN |
+| VFR source, portrait project | NOT RUN |
+| Composited long timeline (device) | NOT RUN |
+| Cancel mid-export, retry, orphan cleanup (device) | NOT RUN |
+| Memory: 30 s / 1 min / 3 min / 5 min / 10 min | NOT RUN |
+| 4K | NOT QUALIFIED (safe refusal proven) |
+
+## 4. Application journeys
+
+Evidence classes: **PASS** = observed on the POCO with a result; **CI** = the
+engine/behaviour is covered by an instrumented test but the UI journey was
+not driven; **NOT RUN**.
+
+| Journey | Status | Note |
+| --- | --- | --- |
+| Open / play / split / undo / redo / save / reopen | PASS | `RELEASE_QUALIFICATION_2026-12-09-PHYSICAL.md` |
+| Media import (single), GIF import, multi-select import | PASS | same document |
+| Export (480p / 720p / 1080p presets, resolution agreement) | PASS (files ffprobe-verified) | retest addendum `aa68d1c7` |
+| Templates: Romantic Memories apply | PASS | same document |
+| Templates: the other 11 UI journeys | CI (19 template tests) | not driven on device |
+| SRT import | PASS | same document |
+| SRT/VTT export end-to-end | CI | not driven |
+| Captions panel / styles | PASS (visible + import) | style application not driven |
+| Crop / Fit-Fill | CI | UI journey not driven |
+| Masks / chroma key | CI | UI journey not driven |
+| Speed ramps / keyframes | CI | UI journey not driven |
+| Freeze frame / reverse | CI | UI journey not driven |
+| EQ / ducking | CI | UI journey not driven |
+| Noise reduction | CI | UI journey not driven; owner listening open |
+| Animated graphics / stickers / shapes / emoji | PASS (insert) | motion not verified |
+| Missing-media recovery | NOT RUN | |
+| Backup/restore round-trip | PASS (earlier evidence 30–42) | not repeated this cycle |
+| Long-media waveforms | NOT RUN | |
+| Combined multitrack editing | PASS (20 s project with text/shapes/captions) | |
+| Export cancel and retry (UI) | CI + owner | device UI flow not driven |
+
+## 5. Owner session (never automated, never inferred)
+
+| Check | Status |
+| --- | --- |
+| Timeline pinch + lift-one-finger pan | NOT RUN |
+| Both trim handles | NOT RUN |
+| Audible bundled-sound preview | NOT RUN |
+| Voiceover record + playback | NOT RUN |
+| Export cancel + retry | NOT RUN |
+| Noise-reduction original/processed listening | NOT RUN |
+
+## 6. Packaging
+
+| Requirement | Status |
+| --- | --- |
+| QA3 APK for the final SHA, signer `13457361…e2f7cf`, package `app.cutlyra.editor.qa3` | NOT BUILT for current SHA |
+| Install with device-scoped `adb install -r`, projects intact | NOT RUN |
+| Production AAB `app.cutlyra.editor` 0.1.1 / 2 via `play-bundle.yml`, verified (signature, bundletool, 16 KB ELF, model, legal) | NOT BUILT |
+| Play upload | NOT AUTHORISED |
+
+## 7. Verdict
+
+**NOT GO.** Open blockers: physical P6 validation, device cancel/retry, owner
+session, remaining device journeys, final QA3 and AAB. No claim is made that
+the 41 s SIGKILL is fixed until Gate A passes on the POCO.
