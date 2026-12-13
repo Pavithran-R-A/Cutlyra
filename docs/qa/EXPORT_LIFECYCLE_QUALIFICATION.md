@@ -3,8 +3,11 @@
 Durable checklist for the export lifecycle gates opened by the final release
 closure brief. Update the **Status** and **SHA** cells only with evidence.
 
-Baseline: main `9ac10d27` (PRs #168, #169 and #170 merged; main CI Mobile
-48801589809 and Bun 48801589626 SUCCESS, seven checks green).
+Baseline: main `ba8c6291` (PRs #168, #169, #170, #171 merged; main CI Mobile
+48811020839 and Bun 48811020833 SUCCESS, seven checks green after a single-job
+rerun of the R8 emulator crash — proof run 150129777307, 154/154 tests). QA3 run
+48830599393 (artifact 16546668426) installed on the POCO 2026-12-13 via
+`adb install -r`; projects intact. Physical Gate A PASS — see below.
 
 Status values: **PASS (CI)** = the behaviour is covered by a test that ran on
 both CI variants (API 35 and R8); **IN PR** = implemented and tested in the
@@ -38,18 +41,51 @@ open PR, CI not yet green; **NOT RUN** = no evidence.
 | Requirement | Status | Source | Evidence | Remaining defect | Next action |
 | --- | --- | --- | --- | --- | --- |
 | Transition pixel regressions preserved (frame bound stays off for compositor compositions) | UNCHANGED | `EdlToComposition.usesVideoCompositor` gate | `ExportMotionTransitionInstrumentedTest`, `ExportCrossfade*InstrumentedTest` on CI | — | keep green |
-| Longer composited timelines: graphics-memory growth | NOT MEASURED | — | — | needs a long transition/overlay fixture on a device | build the fixture (Phase 2) and measure on the POCO |
+| Longer composited timelines: graphics-memory growth | NOT MEASURED | — | — | P3 (20 s, composited) peaked at 969376 KB PSS during encode and returned to ~259 MB after (B1, 2026-12-13); long-timeline curve still owed | Gate D on the POCO |
 
-## Device gates (blocked: no phone attached)
+## Device gates (POCO `CIUWEMJBPBDUWC7D`, QA3 `ba8c6291`, 2026-12-13)
 
 | Gate | Status |
 | --- | --- |
-| 720p ×3 consecutive (Project 6) | NOT RUN |
-| 1080p ×3 consecutive (Project 6) | NOT RUN |
-| Project 3 control, single-clip control | NOT RUN |
-| Different-source / repeated-source multiclips, VFR, portrait/landscape | NOT RUN |
-| Cancel-then-retry and orphan cleanup on device | NOT RUN |
-| Long timelines (30 s / 1 / 3 / 5 / 10 min) memory qualification | NOT RUN |
+| 720p ×3 consecutive (Project 6) | PASS |
+| 1080p ×3 consecutive (Project 6) | PASS |
+| Project 3 control, single-clip control | PASS |
+| Different-source / repeated-source multiclips, VFR, portrait/landscape | IN PROGRESS (Gate B) |
+| Cancel-then-retry and orphan cleanup on device | NOT RUN (Gate C) |
+| Long timelines (30 s / 1 / 3 / 5 / 10 min) memory qualification | NOT RUN (Gate D) |
+
+### Gate A evidence and frame-rate reconciliation (12/13)
+
+Evidence folder (outside repo):
+`Downloads/cutlyra-qa-evidence-2026-12-13/export-acceptance-ba8c6291/`
+— A1–A6 MP4s, `watch/samples.csv`, `watch/logcat-export.log`, `exit-info.txt`,
+`RESULTS.txt`, `GATE-A-RECONCILIATION.txt`. No new `SIGNALED status=9`
+(old exits dated 2026-12-10). Max PSS 240900 KB (720p) / 219517 KB (1080p).
+The app sweep removed 8 abandoned files at the first export
+(`removed 8 abandoned export file(s)`).
+
+Validator, runbook form (`--fps 30 --duration 41`): FAIL [BASIC] on all six
+runs — `frame rate 28.912, expected 30.000 ±0.5`; duration 40.991 s OK,
+2 streams OK, luma/audio OK. The failure is kept on record
+(`B1-P3/validate-strict.txt`, `B2-single/validate-strict.txt`; same call on
+A1–A6 in the reconciliation file).
+
+Measured cause (ffprobe): every A export has 1184 video frames,
+`r_frame_rate=30/1`, video duration 40.9517 s, audio 40.9907 s. Frame
+intervals are 0.0667 s (15 fps) for 0.0–4.0 s and 20.4–24.5 s, 0.096 s at
+the two junctions, 0.0333 s (30 fps) elsewhere. The two Project 6 sources
+are therefore half 15 fps / half 30 fps phone VFR material; the exporter
+preserves source timestamps and promises no constant-frame-rate conversion.
+1184 frames over 40.95 s is the correct average (28.912 fps).
+
+Acceptance policy for fps, recorded here instead of a silent pass: sheet fps
+must equal container `r_frame_rate`; duration must equal measured source sum
+(±0.4 s); average fps may sit below the sheet fps only when the frame-gap
+list explains it; PTS must be strictly increasing (0 duplicates — measured);
+audio and video both start at 0 (measured) with end delta < 0.1 s (measured
+<0.05 s). Under this policy A1–A6 and B1/B2 PASS (basic+integrity+semantic).
+Semantic proof here is decode + luma + audio level only; correct overlay /
+transition content still needs pixel probes (Gate B7).
 
 ## 4K
 
