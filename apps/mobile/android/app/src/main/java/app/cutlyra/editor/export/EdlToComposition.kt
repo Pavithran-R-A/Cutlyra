@@ -194,6 +194,10 @@ object EdlToComposition {
         val headSequences = mutableListOf<TransitionHead>()
         val overlaySettingsBySequence = mutableListOf<StaticOverlaySettings?>()
         val overlayAlphaBySequence = mutableListOf<CrossfadeCompositorSettings.AnimatedOverlayAlpha?>()
+        // Output-timeline [startUs, endUs) of each overlay visual sequence's
+        // own clip span, parallel to `overlaySequences`. Feeds the span gate
+        // in `CrossfadeCompositorSettings` (see the trailing pad below).
+        val overlaySpansBySequence = mutableListOf<LongRange>()
         // A VIDEO export ends at the last VISUAL thing, not at the last audio
         // sample. Stage 14 POCO QA caught an ordinary 8 s video + 15 s MP3
         // exporting as 15 s with a 7 s black tail because meta.durationTicks
@@ -226,6 +230,7 @@ object EdlToComposition {
         val transitionWindows = mutableMapOf<Int, TransitionAlphaMath.Window>()
         val overlaySettingsByIndex = mutableMapOf<Int, StaticOverlaySettings>()
         val animatedOverlayAlphaByIndex = mutableMapOf<Int, CrossfadeCompositorSettings.AnimatedOverlayAlpha>()
+        val overlaySpansByIndex = mutableMapOf<Int, LongRange>()
 
         // -- index 0: base sequence, hard-cut, always opaque -----------------
         // DECLARED track types, not inferred. media3 1.11.0 replaced the
@@ -512,11 +517,30 @@ object EdlToComposition {
                 for (item in items) {
                     seqBuilder.addItem(item)
                 }
+                // Same primary-clock rule as the motion heads above: overlay
+                // sequences are registered BEFORE the base, so the first one
+                // is the sequence Media3 takes the export clock and output
+                // format from (`AssetLoaderInputTracker
+                // .getIndexForPrimarySequence`). Without this trailing gap the
+                // video stream ended when the first/short overlay clip ended
+                // while the audio ran to the project end — reproduced twice
+                // on the POCO (Gate B3: 592 frames / 20.46s video against a
+                // 41.01s file). The gap composites black;
+                // `CrossfadeCompositorSettings` keeps the whole input
+                // transparent outside the clip's span (see
+                // `overlaySpansBySequence`).
+                val tailTicks = projectEndTicks - (clip.startTicks + clip.durationTicks)
+                if (tailTicks > 0) {
+                    seqBuilder.addGap(us(tailTicks))
+                }
                 val seq = seqBuilder.build()
                 val overlayIndex = overlaySequences.size
                 overlaySequences.add(seq)
                 overlaySettingsBySequence.add(null)
                 overlayAlphaBySequence.add(null)
+                overlaySpansBySequence.add(
+                    us(clip.startTicks)..(us(clip.startTicks + clip.durationTicks) - 1L),
+                )
                 if (animated) {
                     // Round 47: geometry (position/scale/rotation, keyframed)
                     // is applied ONCE, by the item's animated
@@ -552,6 +576,7 @@ object EdlToComposition {
             sequences.add(seq)
             overlaySettingsBySequence[index]?.let { overlaySettingsByIndex[index] = it }
             overlayAlphaBySequence[index]?.let { animatedOverlayAlphaByIndex[index] = it }
+            overlaySpansByIndex[index] = overlaySpansBySequence[index]
         }
         sequences.add(baseSequence)
         val baseInputIndex = sequences.size - 1
@@ -781,6 +806,7 @@ object EdlToComposition {
             overlayTrackSettingsByInputIndex = overlaySettingsByIndex,
             animatedOverlayAlphaByInputIndex = animatedOverlayAlphaByIndex,
             aboveBaseWindowsByInputIndex = aboveBaseWindows,
+            overlaySpansByInputIndex = overlaySpansByIndex,
             outputSize = Size(edl.output.resolutionWidth, edl.output.resolutionHeight),
         )
 

@@ -47,6 +47,19 @@ import app.cutlyra.editor.edl.EdlClip
  *                        project end — see `aboveBaseWindowsByInputIndex`).
  *                        `usesAlpha` gates each window, so a motion window
  *                        never dips the base.
+ *   before the base    -> overlay/PiP visual clips, painted ABOVE the base.
+ *                        Their sequence can equally become the PRIMARY
+ *                        (first registered input), so each one is padded
+ *                        with a trailing gap to the project end and gated
+ *                        to its own clip span — see
+ *                        `overlaySpansByInputIndex`. Without the pad the
+ *                        export's video stream ends at the first/short
+ *                        overlay clip's end while the audio runs on (POCO
+ *                        B3: video 20.46s, audio/format 41.01s —
+ *                        `EdlToComposition` doc). Leading gaps composite
+ *                        black, so the gate is needed on BOTH sides; inside
+ *                        the span the clip keeps its static transform/
+ *                        opacity or its keyframed alpha.
  */
 class CrossfadeCompositorSettings(
     /** Final input index of the opaque main-track sequence. Overlay visuals
@@ -62,6 +75,11 @@ class CrossfadeCompositorSettings(
     /** Motion heads (slide/push) painted ABOVE the base: opaque strictly
      *  INSIDE their window and fully transparent outside it. */
     private val aboveBaseWindowsByInputIndex: Map<Int, TransitionAlphaMath.Window> = emptyMap(),
+    /** Overlay/PiP clips painted above the base: [startUs, endUs) is the
+     *  clip's own span on the output timeline. Outside it the input is
+     *  fully transparent (its padding gaps composite black); inside it the
+     *  clip's static settings / animated alpha apply unchanged. */
+    private val overlaySpansByInputIndex: Map<Int, LongRange> = emptyMap(),
     private val outputSize: Size,
 ) : VideoCompositorSettings {
 
@@ -109,6 +127,21 @@ class CrossfadeCompositorSettings(
             return StaticOverlaySettings.Builder()
                 .setAlphaScale(if (inside) 1f else 0f)
                 .build()
+        }
+        // An overlay/PiP sequence is padded with leading/trailing gaps to
+        // the project end (it can be the PRIMARY sequence, so its duration
+        // sets the export clock), and gaps composite as opaque black. It
+        // must therefore be transparent outside its own clip span — but
+        // INSIDE the span it keeps exactly its previous settings: the
+        // keyframed alpha for animated clips, the static
+        // transform/opacity otherwise. Returning 0f outside the span and
+        // falling through inside it preserves both bit-for-bit.
+        val overlayInsideSpan =
+            overlaySpansByInputIndex[inputIndex]?.let { span ->
+                presentationTimeUs >= span.first && presentationTimeUs < span.last
+            }
+        if (overlayInsideSpan == false) {
+            return StaticOverlaySettings.Builder().setAlphaScale(0f).build()
         }
         // Secondary inputs paint BENEATH the primary: transition heads must be
         // fully opaque (the primary's ramp does the blending), PiP/animated

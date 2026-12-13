@@ -1,8 +1,11 @@
 package app.cutlyra.editor.export
 
+import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.transformer.EditedMediaItemSequence
 import app.cutlyra.editor.edl.EdlParser
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -184,6 +187,63 @@ class ExportCompositorGateTest {
         )
         assertTrue(EdlToComposition.usesVideoCompositor(edl))
     }
+
+    @Test
+    fun an_overlay_sequence_is_padded_to_the_project_end_and_gated_to_its_span() {
+        // POCO Gate B3 regression: overlay sequences are registered BEFORE
+        // the base, so the first one becomes the sequence Media3 takes the
+        // export clock from. Without a trailing pad the video stream ended
+        // at the first overlay clip's end (20.46s) while audio ran to
+        // 41.01s. Pin both halves of the fix: the first sequence's total
+        // duration reaches the project end, and the compositor keeps the
+        // input transparent outside the clip span but unchanged inside it.
+        val edl = EdlParser.parse(
+            edlJson(
+                listOf(
+                    mainTrack(
+                        clip("c1", "a1", "video", 0),
+                        clip("c2", "a1", "video", clipTicks),
+                    ),
+                    overlayTrack(clip("o1", "a1", "video", 0)),
+                ),
+            ),
+        )
+        val composition = EdlToComposition.buildComposition(edl)
+        val sequences = composition.sequences
+        assertEquals(3, sequences.size)
+        // No motion heads: overlay first, base second, audio sequence last.
+        val primary = sequences[0]
+        val base = sequences[1]
+        val usPerClip = clipTicks * 1_000_000L / tps
+        assertEquals(2 * usPerClip, sequenceDurationUs(primary))
+        assertEquals(2 * usPerClip, sequenceDurationUs(base))
+
+        val settings = composition.videoCompositorSettings
+            ?: error("multi-video-input composition must carry compositor settings")
+        // Outside the 2s overlay span (in the trailing pad): transparent, so
+        // the pad's black frames cannot cover the base underneath.
+        assertEquals(
+            0f,
+            (settings.getOverlaySettings(0, 2 * usPerClip + 500_000L) as StaticOverlaySettings)
+                .alphaScale,
+            0f,
+        )
+        // Inside the span the static clip opacity (1.0) is unchanged.
+        assertEquals(
+            1f,
+            (settings.getOverlaySettings(0, 500_000L) as StaticOverlaySettings).alphaScale,
+            0f,
+        )
+    }
+
+    /** Total sequence length: every item's clipped duration, gaps included
+     *  (a gap is an item whose media is the blank GapMediaItem, so its
+     *  clipping duration is the gap length). */
+    private fun sequenceDurationUs(sequence: EditedMediaItemSequence): Long =
+        sequence.editedMediaItems.sumOf { item ->
+            val clipping = item.mediaItem.clippingConfiguration
+            clipping.endPositionUs - clipping.startPositionUs
+        }
 
     @Test
     fun a_prerendered_sticker_overlay_does_not() {
