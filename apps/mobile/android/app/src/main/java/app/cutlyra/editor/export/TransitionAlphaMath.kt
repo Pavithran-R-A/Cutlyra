@@ -40,6 +40,21 @@ package app.cutlyra.editor.export
  * hand-rolled GLSL blend pass.
  */
 object TransitionAlphaMath {
+    /**
+     * Half-open output-timeline span `[startUs, endUs)`. One type for every
+     * span gate (overlay clip spans) so no caller mixes inclusive LongRange
+     * ends with exclusive ends again.
+     */
+    data class Span(val startUs: Long, val endUs: Long) {
+        init {
+            require(endUs >= startUs) { "span must not end before it starts, got [$startUs, $endUs)" }
+        }
+
+        /** True when [presentationTimeUs] is inside `[startUs, endUs)`. */
+        fun contains(presentationTimeUs: Long): Boolean =
+            presentationTimeUs >= startUs && presentationTimeUs < endUs
+    }
+
     /** `startUs`/`endUs` are the transition window on the OUTPUT timeline (in
      * the base sequence's presentation-time space); `endUs > startUs`
      * required. `alphaAt` is undefined (and unused) outside `[startUs,

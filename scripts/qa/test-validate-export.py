@@ -167,6 +167,23 @@ def main() -> int:
             ("video ending early fails the basic class", torn_video,
              stereo,
              1, "FAIL [BASIC]: video stream duration"),
+            # The SAME torn file is a legitimate audio-longer project when
+            # the intended visual length is stated explicitly: video 1.5s
+            # judged against --video-duration 1.5, container 3s expected
+            # via --duration. This is the audio-outlasts-visual case the
+            # strict --duration-only form would wrongly fail.
+            ("audio-longer project passes with explicit visual duration",
+             torn_video,
+             ["--width", "640", "--height", "360", "--duration", "3",
+              "--video-duration", "1.5", "--fps", "30",
+              "--expect-streams", "2", "--frame-at", "1"],
+             0, "video stream duration: 1.500s OK"),
+            # ...but stating the WRONG visual length still fails.
+            ("wrong explicit visual duration fails the basic class", torn_video,
+             ["--width", "640", "--height", "360", "--duration", "3",
+              "--video-duration", "3", "--fps", "30",
+              "--expect-streams", "2", "--frame-at", "1"],
+             1, "FAIL [BASIC]: video stream duration"),
             ("missing audio stream is caught", no_audio,
              stereo,
              1, "no audio stream"),
