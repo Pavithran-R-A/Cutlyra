@@ -29,6 +29,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -224,29 +225,47 @@ class ExportOverlayPrimaryPadInstrumentedTest {
         return done.outputFile
     }
 
-    /** Last sample PTS (plus one frame) and sample count for [mimePrefix]. */
+    /**
+     * Last sample PTS and sample count for [mimePrefix].
+     *
+     * Uses the proven sample loop from `ExportFrameRateInstrumentedTest`:
+     * `readSampleData` must run BEFORE `sampleTime` is read. Reading
+     * `sampleTime` first works for the video track (selectTrack loads its
+     * first sample) but returns -1 for the audio track on this API level,
+     * which made the old loop exit at count=0 and falsely report a missing
+     * audio stream (PR #174 CI: all 5 tests failed only on this helper).
+     * The failure message now dumps the full track inventory so a genuinely
+     * audio-less export is distinguishable from a helper bug.
+     */
     private fun streamInventory(file: File, mimePrefix: String): Pair<Long, Int> {
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(file.absolutePath)
+            val tracks = mutableListOf<String>()
             for (i in 0 until extractor.trackCount) {
                 val format = extractor.getTrackFormat(i)
-                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                val mime = format.getString(MediaFormat.KEY_MIME) ?: "<no-mime>"
+                tracks.add("$i:$mime")
                 if (!mime.startsWith(mimePrefix)) continue
                 extractor.selectTrack(i)
+                val buffer = ByteBuffer.allocate(1024 * 1024)
                 var lastUs = -1L
                 var count = 0
                 while (true) {
+                    buffer.clear()
+                    if (extractor.readSampleData(buffer, 0) < 0) break
                     val t = extractor.sampleTime
-                    if (t < 0) break
-                    lastUs = t
+                    if (t >= 0) lastUs = t
                     count++
-                    if (!extractor.advance()) break
+                    extractor.advance()
                 }
-                assertTrue("expected $mimePrefix samples in $file", count > 0)
+                assertTrue(
+                    "expected $mimePrefix samples in $file; tracks=$tracks",
+                    count > 0,
+                )
                 return lastUs to count
             }
-            fail("no $mimePrefix track found in $file")
+            fail("no $mimePrefix track found in $file; tracks=$tracks")
             error("unreachable")
         } finally {
             extractor.release()
