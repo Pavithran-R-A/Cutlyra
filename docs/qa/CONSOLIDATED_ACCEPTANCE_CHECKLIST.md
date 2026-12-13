@@ -12,7 +12,7 @@ Lifecycle rules and their tests: `docs/qa/EXPORT_LIFECYCLE_QUALIFICATION.md`.
 | Requirement | Status | Evidence |
 | --- | --- | --- |
 | Feature freeze respected (no new features) | HOLDING | only export-lifecycle fixes and QA docs since `5ca8b4f2` |
-| Main CI green, seven checks | PASS at `9ac10d27` (PR #170); previous `2086943b` | Mobile CI 48801589809, Bun CI 48801589626 (was 48737938583 / 48737938590) |
+| Main CI green, seven checks | PASS at `ba8c6291` (PR #171); previous `9ac10d27` | Mobile CI 48811020839 (R8 job rerun 150129777307, 154/154 tests; native emulator codec crash at transformer release, not app code — no code change), Bun CI 48811020833 |
 | Export lifecycle PR green | PASS | PR #168 → `2086943b` (seven checks green); PR #169 → `4ca5bb2e` (seven checks green, API 35 15m18s, R8 19m5s) |
 | Session-owned overlay resources (late callback from an old attempt) | PASS (CI) | PR #170 -> `9ac10d27`: `ExportResources` + `ExportOverlaySessionIsolationInstrumentedTest`; API 35 + R8 green after the `release()`-hook fix (`71bfafca`) |
 | Export validator qualified | PASS (local, ffmpeg 9.1) | `scripts/qa/test-validate-export.py`: 12 cases (basic / integrity / semantic, positive and negative) |
@@ -36,12 +36,12 @@ Lifecycle rules and their tests: `docs/qa/EXPORT_LIFECYCLE_QUALIFICATION.md`.
 
 | Gate | Status |
 | --- | --- |
-| P6 720p ×3 | NOT RUN |
-| P6 1080p ×3 | NOT RUN |
-| P3 control, single-clip control | NOT RUN |
-| Repeated-source / different-source multiclips | NOT RUN |
-| VFR source, portrait project | NOT RUN |
-| Composited long timeline (device) | NOT RUN |
+| P6 720p ×3 | PASS (POCO, QA3 `ba8c6291`, 2026-12-13) |
+| P6 1080p ×3 | PASS (POCO, QA3 `ba8c6291`, 2026-12-13) |
+| P3 control, single-clip control | PASS (POCO, QA3 `ba8c6291`, 2026-12-13) |
+| Repeated-source / different-source multiclips | IN PROGRESS — Gate B; B3 fixture method corrected (Add clip is after the last main clip; Duplicate makes an overlay track) |
+| VFR source, portrait project | IN PROGRESS — Gate B (P6 sources measured half 15 fps / half 30 fps; portrait fixture exists on device) |
+| Composited long timeline (device) | IN PROGRESS — Gate B7 / Gate D |
 | Cancel mid-export, retry, orphan cleanup (device) | NOT RUN |
 | Memory: 30 s / 1 min / 3 min / 5 min / 10 min | NOT RUN |
 | 4K | NOT QUALIFIED (safe refusal proven) |
@@ -90,13 +90,13 @@ not driven; **NOT RUN**.
 
 | Requirement | Status |
 | --- | --- |
-| QA3 APK for the final SHA, signer `13457361…e2f7cf`, package `app.cutlyra.editor.qa3` | NOT BUILT for current SHA |
-| Install with device-scoped `adb install -r`, projects intact | NOT RUN |
+| QA3 APK for the final SHA, signer `13457361…e2f7cf`, package `app.cutlyra.editor.qa3` | PASS — run 48830599393, artifact 16546668426, SHA-256 `88a54836…ae`, cert verified |
+| Install with device-scoped `adb install -r`, projects intact | PASS — `lastUpdateTime` 2026-12-13 14:09:17, all 7 packages/projects preserved |
 | Production AAB `app.cutlyra.editor` 0.1.1 / 2 via `play-bundle.yml`, verified (signature, bundletool, 16 KB ELF, model, legal) | NOT BUILT |
 | Play upload | NOT AUTHORISED |
 
 ## 7. Verdict
 
-**NOT GO.** Open blockers: physical P6 validation, device cancel/retry, owner
-session, remaining device journeys, final QA3 and AAB. No claim is made that
-the 41 s SIGKILL is fixed until Gate A passes on the POCO.
+**NOT GO yet.** Gate A (physical P6 720p ×3 + 1080p ×3, no SIGKILL) and the
+final-SHA QA3 install now PASS. Open blockers: Gates B, C, D completion,
+remaining device journeys, owner session, production AAB.
