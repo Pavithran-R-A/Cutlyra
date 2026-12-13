@@ -192,10 +192,19 @@ class ExportCrossfadeLuminanceInstrumentedTest {
         val sequences = composition.sequences
         // overlay visual (primary, index 0) + base + audio sequence.
         assertEquals(3, sequences.size)
+        // A normal item's length is its clipping window; a GAP item is the
+        // blank GapMediaItem with an unset (TIME_UNSET) clipping window, so
+        // its length is read from `durationUs` instead. (Summing clipping
+        // windows for gaps yields TIME_UNSET garbage — CI caught exactly
+        // that in this assertion on the first run.)
         fun durationUs(seq: EditedMediaItemSequence): Long =
             seq.editedMediaItems.sumOf { item ->
                 val clipping = item.mediaItem.clippingConfiguration
-                clipping.endPositionUs - clipping.startPositionUs
+                if (clipping.endPositionUs == androidx.media3.common.C.TIME_UNSET) {
+                    item.durationUs
+                } else {
+                    clipping.endPositionUs - clipping.startPositionUs
+                }
             }
         val usPerClip = oneSecond * 1_000_000L / ticksPerSecond
         assertEquals(2 * usPerClip, durationUs(sequences[0]))
