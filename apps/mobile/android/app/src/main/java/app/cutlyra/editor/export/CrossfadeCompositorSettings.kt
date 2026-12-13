@@ -75,11 +75,11 @@ class CrossfadeCompositorSettings(
     /** Motion heads (slide/push) painted ABOVE the base: opaque strictly
      *  INSIDE their window and fully transparent outside it. */
     private val aboveBaseWindowsByInputIndex: Map<Int, TransitionAlphaMath.Window> = emptyMap(),
-    /** Overlay/PiP clips painted above the base: [startUs, endUs) is the
+    /** Overlay/PiP clips painted above the base: `[startUs, endUs)` is the
      *  clip's own span on the output timeline. Outside it the input is
      *  fully transparent (its padding gaps composite black); inside it the
      *  clip's static settings / animated alpha apply unchanged. */
-    private val overlaySpansByInputIndex: Map<Int, LongRange> = emptyMap(),
+    private val overlaySpansByInputIndex: Map<Int, TransitionAlphaMath.Span> = emptyMap(),
     private val outputSize: Size,
 ) : VideoCompositorSettings {
 
@@ -138,7 +138,7 @@ class CrossfadeCompositorSettings(
         // falling through inside it preserves both bit-for-bit.
         val overlayInsideSpan =
             overlaySpansByInputIndex[inputIndex]?.let { span ->
-                presentationTimeUs >= span.first && presentationTimeUs < span.last
+                span.contains(presentationTimeUs)
             }
         if (overlayInsideSpan == false) {
             return StaticOverlaySettings.Builder().setAlphaScale(0f).build()

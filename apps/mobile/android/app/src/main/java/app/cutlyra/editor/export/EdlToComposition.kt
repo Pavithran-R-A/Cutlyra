@@ -197,7 +197,7 @@ object EdlToComposition {
         // Output-timeline [startUs, endUs) of each overlay visual sequence's
         // own clip span, parallel to `overlaySequences`. Feeds the span gate
         // in `CrossfadeCompositorSettings` (see the trailing pad below).
-        val overlaySpansBySequence = mutableListOf<LongRange>()
+        val overlaySpansBySequence = mutableListOf<TransitionAlphaMath.Span>()
         // A VIDEO export ends at the last VISUAL thing, not at the last audio
         // sample. Stage 14 POCO QA caught an ordinary 8 s video + 15 s MP3
         // exporting as 15 s with a 7 s black tail because meta.durationTicks
@@ -230,7 +230,7 @@ object EdlToComposition {
         val transitionWindows = mutableMapOf<Int, TransitionAlphaMath.Window>()
         val overlaySettingsByIndex = mutableMapOf<Int, StaticOverlaySettings>()
         val animatedOverlayAlphaByIndex = mutableMapOf<Int, CrossfadeCompositorSettings.AnimatedOverlayAlpha>()
-        val overlaySpansByIndex = mutableMapOf<Int, LongRange>()
+        val overlaySpansByIndex = mutableMapOf<Int, TransitionAlphaMath.Span>()
 
         // -- index 0: base sequence, hard-cut, always opaque -----------------
         // DECLARED track types, not inferred. media3 1.11.0 replaced the
@@ -539,7 +539,10 @@ object EdlToComposition {
                 overlaySettingsBySequence.add(null)
                 overlayAlphaBySequence.add(null)
                 overlaySpansBySequence.add(
-                    us(clip.startTicks)..(us(clip.startTicks + clip.durationTicks) - 1L),
+                    TransitionAlphaMath.Span(
+                        startUs = us(clip.startTicks),
+                        endUs = us(clip.startTicks + clip.durationTicks),
+                    ),
                 )
                 if (animated) {
                     // Round 47: geometry (position/scale/rotation, keyframed)

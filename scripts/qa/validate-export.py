@@ -14,7 +14,12 @@ what it actually proves into three classes, and says which class failed:
       so a file whose video ends halfway (audio running on underneath)
       used to PASS here. When a video duration is requested it is also
       checked against the container duration itself, so the two streams
-      cannot drift apart undetected.
+      cannot drift apart undetected. `--video-duration` states the
+      intended VISUAL length explicitly, so a project where audio
+      legitimately extends beyond the last visual element (a muted or
+      removed visual tail, an audio-only outro) is judged on its video
+      stream, not forced to match the longer container. Without it,
+      `--duration` keeps its strict both-streams meaning.
 
   INTEGRITY
     * the whole file decodes without an error (`ffmpeg -xerror`), which a
@@ -197,6 +202,10 @@ def main() -> int:
     parser.add_argument("--expect-streams", type=int,
                         help="expected total stream count")
     parser.add_argument("--duration", type=float, help="expected duration in seconds")
+    parser.add_argument("--video-duration", type=float,
+                        help="expected VIDEO stream duration in seconds; "
+                             "overrides the video-vs-container equality check "
+                             "so audio may legitimately run longer")
     parser.add_argument("--tolerance", type=float, default=0.4,
                         help="allowed duration difference in seconds (default 0.4)")
     parser.add_argument("--no-decode", action="store_true",
@@ -279,25 +288,59 @@ def main() -> int:
         # check above passes a file whose video track ends halfway while
         # audio keeps playing (POCO Gate B3 defect: video 20.46s, audio
         # and format 41.01s — this validator wrongly PASSed it). Require
-        # the video stream itself to reach the requested duration, and to
-        # end together with the container.
+        # the video stream itself to reach the requested duration.
+        #
+        # --video-duration states the INTENDED visual length explicitly.
+        # When it is given, the video stream is judged against IT rather
+        # than against --duration/container: audio may then legitimately
+        # run longer than the last visual element (e.g. an audio-only
+        # outro, or speech whose visual tail was trimmed). Without it,
+        # --duration keeps its strict meaning and the video stream must
+        # also end together with the container.
+        expected_video = args.video_duration
+        if expected_video is None:
+            expected_video = args.duration
         if videos:
             video_duration_raw = videos[0].get("duration")
             if video_duration_raw is None:
                 basic.append("video stream duration not readable")
             else:
                 video_duration = float(video_duration_raw)
-                if abs(video_duration - args.duration) > args.tolerance:
+                if abs(video_duration - expected_video) > args.tolerance:
                     basic.append(
                         f"video stream duration {video_duration:.3f}s, "
-                        f"expected {args.duration:.3f}s "
+                        f"expected {expected_video:.3f}s "
                         f"+-{args.tolerance}s (container duration is "
                         f"{actual:.3f}s)")
-                elif abs(video_duration - actual) > args.tolerance:
+                elif args.video_duration is None and abs(video_duration - actual) > args.tolerance:
                     basic.append(
                         f"video stream ends at {video_duration:.3f}s but the "
                         f"container ends at {actual:.3f}s "
                         f"(difference beyond {args.tolerance}s)")
+                else:
+                    print(f"video stream duration: {video_duration:.3f}s OK")
+
+    elif args.video_duration is not None:
+        # Visual length stated on its own (no --duration): judge the
+        # video stream against it, and require only that the container
+        # is at least that long — audio may legitimately run on.
+        if videos:
+            video_duration_raw = videos[0].get("duration")
+            if video_duration_raw is None:
+                basic.append("video stream duration not readable")
+            else:
+                video_duration = float(video_duration_raw)
+                actual = float(info["format"].get("duration", 0.0))
+                if abs(video_duration - args.video_duration) > args.tolerance:
+                    basic.append(
+                        f"video stream duration {video_duration:.3f}s, "
+                        f"expected {args.video_duration:.3f}s "
+                        f"+-{args.tolerance}s (container duration is "
+                        f"{actual:.3f}s)")
+                elif actual < video_duration - args.tolerance:
+                    basic.append(
+                        f"container ends at {actual:.3f}s before the video "
+                        f"stream ends at {video_duration:.3f}s")
                 else:
                     print(f"video stream duration: {video_duration:.3f}s OK")
 

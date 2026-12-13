@@ -110,6 +110,24 @@ class TransitionAlphaMathTest {
     }
 
     @Test
+    fun `span is half-open - end excluded, last microsecond included`() {
+        val span = TransitionAlphaMath.Span(startUs = 1_000_000, endUs = 2_000_000)
+        assertFalse(span.contains(999_999))
+        assertTrue(span.contains(1_000_000))
+        assertTrue(span.contains(1_999_999))
+        assertFalse(span.contains(2_000_000))
+        assertFalse(span.contains(2_000_001))
+    }
+
+    @Test
+    fun `span rejects an end before its start but allows an empty span`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            TransitionAlphaMath.Span(startUs = 2_000, endUs = 1_999)
+        }
+        assertFalse(TransitionAlphaMath.Span(startUs = 1_000, endUs = 1_000).contains(1_000))
+    }
+
+    @Test
     fun `window requires endUs greater than startUs`() {
         assertThrows(IllegalArgumentException::class.java) {
             TransitionAlphaMath.Window(startUs = 1_000, endUs = 1_000)
