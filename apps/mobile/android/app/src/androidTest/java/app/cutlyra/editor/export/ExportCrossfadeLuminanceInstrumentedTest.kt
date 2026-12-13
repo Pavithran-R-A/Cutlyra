@@ -9,6 +9,8 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
+import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -29,6 +31,7 @@ import app.cutlyra.editor.edl.EdlTransition
 import android.content.Context
 import android.graphics.Bitmap
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -119,6 +122,112 @@ class ExportCrossfadeLuminanceInstrumentedTest {
         // Video-only assets -> no audio lane (same rule as the golden-frame
         // video-only regression).
         assertTrue("expected 2 sequences, got ${composition.sequences.size}", composition.sequences.size == 2)
+    }
+
+    /**
+     * POCO Gate B3 regression (structural half): overlay sequences are
+     * registered BEFORE the base, so the first one is the sequence Media3
+     * takes the export clock from. Without a trailing pad the video stream
+     * ended at the first/short overlay clip's end (20.46s) while audio ran
+     * to 41.01s. Pin both halves: the primary overlay sequence's total
+     * duration reaches the project end, and the compositor keeps the input
+     * transparent outside its clip span but unchanged inside it. (The
+     * end-to-end half is the physical B3 retest: video ~41s, decodable
+     * frames in clip 2.)
+     */
+    @Test
+    fun overlay_sequence_is_padded_to_project_end_and_gated_to_its_span() {
+        val oneSecond = ticksPerSecond
+        fun asset(id: String) = EdlAsset(
+            assetId = id, kind = EdlAssetKind.VIDEO, name = "$id.mp4",
+            sourceUri = clipAFile.toURI().toString(), codec = null,
+            width = 320, height = 240, durationTicks = oneSecond,
+            rotationDegrees = 0, hasAudio = true,
+        )
+        val assetA = asset("asset-a")
+        fun clip(id: String, assetId: String, start: Long) = EdlClip(
+            clipId = id, kind = "video", assetId = assetId, name = id,
+            startTicks = start, durationTicks = oneSecond,
+            sourceStartTicks = 0, sourceEndTicks = oneSecond,
+            speed = EdlRational(1, 1), maintainPitch = false, volumeDb = 0.0,
+            muted = false, hidden = false,
+            transform = EdlTransform(0.0, 0.0, 1.0, 1.0, 0.0), opacity = 1.0,
+            effects = emptyList(), hasMasks = false, animations = emptyList(),
+            params = emptyMap(),
+        )
+        val edl = Edl(
+            meta = EdlMeta(
+                edlVersion = 1, generator = "cutlyra-b3-pad-test",
+                ticksPerSecond = ticksPerSecond, frameRate = EdlRational(30, 1),
+                canvasWidth = 320, canvasHeight = 240,
+                projectId = "proj-b3", projectName = "B3 Pad Fixture",
+                sceneId = "scene-1", sceneName = "Scene 1",
+                durationTicks = 2 * oneSecond,
+            ),
+            assets = listOf(assetA),
+            tracks = listOf(
+                EdlTrack(
+                    trackId = "track-main", kind = EdlTrackKind.MAIN,
+                    trackType = EdlTrackType.VIDEO, name = "Main", zIndex = 0,
+                    muted = false, hidden = false,
+                    clips = listOf(clip("c1", "asset-a", 0), clip("c2", "asset-a", oneSecond)),
+                ),
+                EdlTrack(
+                    trackId = "track-overlay", kind = EdlTrackKind.OVERLAY,
+                    trackType = EdlTrackType.VIDEO, name = "Overlay", zIndex = 1,
+                    muted = false, hidden = false,
+                    clips = listOf(clip("o1", "asset-a", 0)),
+                ),
+            ),
+            transitions = emptyList(),
+            overlays = emptyList(),
+            output = EdlOutput(
+                container = "mp4", videoCodec = "avc1", audioCodec = "mp4a",
+                bitrate = 4_000_000, fps = EdlRational(30, 1),
+                resolutionWidth = 320, resolutionHeight = 240,
+                includeAudio = true,
+            ),
+        )
+        val composition = EdlToComposition.buildComposition(edl)
+        val sequences = composition.sequences
+        // overlay visual (primary, index 0) + base + audio sequence.
+        assertEquals(3, sequences.size)
+        // Media3's own presentation-duration rule (EditedMediaItem
+        // .getPresentationDurationUs): a set durationUs wins; otherwise the
+        // clipping window applies (an unset end means "to the source end",
+        // which for a gap item has no source duration, so its durationUs
+        // is what the sequence builder set via addGap).
+        fun itemDurationUs(item: androidx.media3.transformer.EditedMediaItem): Long =
+            if (item.durationUs != androidx.media3.common.C.TIME_UNSET) {
+                item.durationUs
+            } else {
+                val clipping = item.mediaItem.clippingConfiguration
+                check(clipping.endPositionUs != androidx.media3.common.C.TIME_UNSET) {
+                    "item with neither durationUs nor clipping end: $item"
+                }
+                clipping.endPositionUs - clipping.startPositionUs
+            }
+        fun durationUs(seq: EditedMediaItemSequence): Long =
+            seq.editedMediaItems.sumOf { itemDurationUs(it) }
+        val usPerClip = oneSecond * 1_000_000L / ticksPerSecond
+        assertEquals(2 * usPerClip, durationUs(sequences[0]))
+        assertEquals(2 * usPerClip, durationUs(sequences[1]))
+
+        val settings = composition.videoCompositorSettings
+            ?: error("multi-video-input composition must carry compositor settings")
+        // In the trailing pad (after the 1s overlay span): transparent, so
+        // the pad's black frames cannot cover the base underneath.
+        assertEquals(
+            0f,
+            (settings.getOverlaySettings(0, usPerClip + 500_000L) as StaticOverlaySettings).alphaScale,
+            0f,
+        )
+        // Inside the span the static clip opacity (1.0) is unchanged.
+        assertEquals(
+            1f,
+            (settings.getOverlaySettings(0, 500_000L) as StaticOverlaySettings).alphaScale,
+            0f,
+        )
     }
 
     /**

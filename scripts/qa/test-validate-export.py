@@ -108,6 +108,24 @@ def main() -> int:
         build(ffmpeg, clipped, duration=3.0, width=640, height=360,
               audio_gain=10.0)
 
+        # Video ends halfway while audio runs on: the container duration
+        # is the audio's, so a format-only check passes this file. This is
+        # the POCO Gate B3 defect shape (video 20.46s / format 41.01s).
+        torn_video = os.path.join(work, "torn_video.mp4")
+        torn_args = [ffmpeg, "-hide_banner", "-v", "error", "-y",
+                     "-f", "lavfi", "-i",
+                     "testsrc2=size=640x360:rate=30:duration=1.5",
+                     "-f", "lavfi", "-i",
+                     "sine=frequency=440:sample_rate=48000:duration=3.0",
+                     "-vf", "scale=640:360", "-c:v", "libx264",
+                     "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                     "-r", "30", "-c:a", "aac", "-b:a", "128k",
+                     "-t", "3.0", torn_video]
+        torn_result = subprocess.run(torn_args, capture_output=True, text=True)
+        if torn_result.returncode != 0:
+            raise SystemExit(
+                f"fixture build failed for {torn_video}:\n{torn_result.stderr}")
+
         no_audio = os.path.join(work, "no_audio.mp4")
         build(ffmpeg, no_audio, duration=3.0, width=640, height=360, audio="none")
 
@@ -146,6 +164,9 @@ def main() -> int:
             ("clipped mix fails the semantic class", clipped,
              stereo,
              1, "clipped"),
+            ("video ending early fails the basic class", torn_video,
+             stereo,
+             1, "FAIL [BASIC]: video stream duration"),
             ("missing audio stream is caught", no_audio,
              stereo,
              1, "no audio stream"),

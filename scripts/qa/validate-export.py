@@ -8,7 +8,13 @@ what it actually proves into three classes, and says which class failed:
     * stream count and stream kinds;
     * coded geometry exactly as requested (the 720p/1080p defect);
     * frame rate as requested;
-    * container duration within tolerance.
+    * container duration within tolerance;
+    * the VIDEO STREAM's own duration within tolerance of the requested
+      duration — the container duration alone is the max over streams,
+      so a file whose video ends halfway (audio running on underneath)
+      used to PASS here. When a video duration is requested it is also
+      checked against the container duration itself, so the two streams
+      cannot drift apart undetected.
 
   INTEGRITY
     * the whole file decodes without an error (`ffmpeg -xerror`), which a
@@ -269,6 +275,31 @@ def main() -> int:
                 f"+-{args.tolerance}s")
         else:
             print(f"duration: {actual:.3f}s OK")
+        # The container duration is the LONGEST stream's duration, so the
+        # check above passes a file whose video track ends halfway while
+        # audio keeps playing (POCO Gate B3 defect: video 20.46s, audio
+        # and format 41.01s — this validator wrongly PASSed it). Require
+        # the video stream itself to reach the requested duration, and to
+        # end together with the container.
+        if videos:
+            video_duration_raw = videos[0].get("duration")
+            if video_duration_raw is None:
+                basic.append("video stream duration not readable")
+            else:
+                video_duration = float(video_duration_raw)
+                if abs(video_duration - args.duration) > args.tolerance:
+                    basic.append(
+                        f"video stream duration {video_duration:.3f}s, "
+                        f"expected {args.duration:.3f}s "
+                        f"+-{args.tolerance}s (container duration is "
+                        f"{actual:.3f}s)")
+                elif abs(video_duration - actual) > args.tolerance:
+                    basic.append(
+                        f"video stream ends at {video_duration:.3f}s but the "
+                        f"container ends at {actual:.3f}s "
+                        f"(difference beyond {args.tolerance}s)")
+                else:
+                    print(f"video stream duration: {video_duration:.3f}s OK")
 
     # ---- INTEGRITY: full decode
     if not args.no_decode:
