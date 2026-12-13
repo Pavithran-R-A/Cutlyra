@@ -192,20 +192,23 @@ class ExportCrossfadeLuminanceInstrumentedTest {
         val sequences = composition.sequences
         // overlay visual (primary, index 0) + base + audio sequence.
         assertEquals(3, sequences.size)
-        // A normal item's length is its clipping window; a GAP item is the
-        // blank GapMediaItem with an unset (TIME_UNSET) clipping window, so
-        // its length is read from `durationUs` instead. (Summing clipping
-        // windows for gaps yields TIME_UNSET garbage — CI caught exactly
-        // that in this assertion on the first run.)
-        fun durationUs(seq: EditedMediaItemSequence): Long =
-            seq.editedMediaItems.sumOf { item ->
+        // Media3's own presentation-duration rule (EditedMediaItem
+        // .getPresentationDurationUs): a set durationUs wins; otherwise the
+        // clipping window applies (an unset end means "to the source end",
+        // which for a gap item has no source duration, so its durationUs
+        // is what the sequence builder set via addGap).
+        fun itemDurationUs(item: androidx.media3.transformer.EditedMediaItem): Long =
+            if (item.durationUs != androidx.media3.common.C.TIME_UNSET) {
+                item.durationUs
+            } else {
                 val clipping = item.mediaItem.clippingConfiguration
-                if (clipping.endPositionUs == androidx.media3.common.C.TIME_UNSET) {
-                    item.durationUs
-                } else {
-                    clipping.endPositionUs - clipping.startPositionUs
+                check(clipping.endPositionUs != androidx.media3.common.C.TIME_UNSET) {
+                    "item with neither durationUs nor clipping end: $item"
                 }
+                clipping.endPositionUs - clipping.startPositionUs
             }
+        fun durationUs(seq: EditedMediaItemSequence): Long =
+            seq.editedMediaItems.sumOf { itemDurationUs(it) }
         val usPerClip = oneSecond * 1_000_000L / ticksPerSecond
         assertEquals(2 * usPerClip, durationUs(sequences[0]))
         assertEquals(2 * usPerClip, durationUs(sequences[1]))
