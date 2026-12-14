@@ -153,6 +153,36 @@ import { getSourceSpanAtClipTime } from "@cutlyra/editor-core/retime";
 import { getMainTrackAppendTime } from "./main-track-append";
 
 /**
+ * Raw absolute sandbox path of a clip's source media for native consumers
+ * (Freeze capture, Reverse generation): the ORIGINAL custody file first,
+ * then the preview proxy — the same preference as the EDL resolver. The
+ * persisted identities are custody-RELATIVE, so they must be anchored to
+ * the registered custody root; passing the relative path verbatim makes
+ * native `fileFromNativeUri` reject it ("Source media is not a local
+ * file: proxies/…"), which broke Freeze/Reverse on device while export
+ * and captions worked. Returns null when no custody path is known or no
+ * resolver is registered (web / pre-root), so callers refuse honestly
+ * instead of handing native an unresolvable path.
+ */
+export function resolveNativeSourceRawPath({
+	asset,
+}: {
+	asset: Pick<MediaAsset, "sourceNativeRelativePath" | "nativeRelativePath">;
+}): string | null {
+	if (asset.sourceNativeRelativePath) {
+		return asset.sourceNativeRelativePath.startsWith("/")
+			? asset.sourceNativeRelativePath
+			: resolveNativeMediaRawPath(asset.sourceNativeRelativePath);
+	}
+	if (asset.nativeRelativePath) {
+		return asset.nativeRelativePath.startsWith("/")
+			? asset.nativeRelativePath
+			: resolveNativeMediaRawPath(asset.nativeRelativePath);
+	}
+	return null;
+}
+
+/**
  * The EDL asset resolver for native exports (2026-08-20, fixes the on-device
  * "asset could not be resolved to a readable URL" failure): maps each
  * asset's persisted custody-relative paths back to RAW absolute sandbox
@@ -2512,9 +2542,10 @@ export async function freezeFrameAtPlayhead({
 	}
 	// Full-resolution ORIGINAL first: the frozen still is exported at source
 	// quality, so it must not come from the 540p preview proxy when the
-	// original custody path is known.
-	const sourcePath =
-		sourceAsset.sourceNativeRelativePath ?? sourceAsset.nativeRelativePath;
+	// original custody path is known. The persisted identity is custody-
+	// RELATIVE; native capture needs the raw absolute path, so anchor it to
+	// the registered custody root (same rule as the EDL resolver above).
+	const sourcePath = resolveNativeSourceRawPath({ asset: sourceAsset });
 	if (!sourcePath) {
 		return freezeRefused(
 			"no-source-path",
@@ -2803,8 +2834,9 @@ export async function reverseClip({
 		return reverseRefused("no-media", "This clip's media is missing from the project.");
 	}
 	// Full-resolution ORIGINAL first: the reversed file is what gets exported.
-	const sourcePath =
-		sourceAsset.sourceNativeRelativePath ?? sourceAsset.nativeRelativePath;
+	// Anchor the custody-relative identity to the registered root — native
+	// generation needs a raw absolute path (see freezeFrameAtPlayhead).
+	const sourcePath = resolveNativeSourceRawPath({ asset: sourceAsset });
 	if (!sourcePath) {
 		return reverseRefused(
 			"no-source-path",
