@@ -1,6 +1,6 @@
 # Cutlyra capability matrix — what ships, what is partial, what is absent (#58)
 
-**Method:** every row is classified from the current source on `main@bd53cd2f` plus
+**Method:** every row is classified from the current source on `main@d47b1643` plus
 the executed suites (unit suites via `scripts/invariants.sh`, and the instrumented
 suite on the API-35 emulator in both the normal and R8 test variants — 38 test
 classes / 145 test methods as of `1fa19d15`). A row is `SHIP` only when the code
@@ -27,9 +27,9 @@ This is a checklist, not a promise list. No unchecked item is production-ready.
 
 | Capability | State | Evidence / what is missing |
 | --- | --- | --- |
-| Filmstrip with real frames | **PARTIAL** | Placeholder tiles on `main`; real source-offset frames are the subject of #54 (PR #60, contact-sheet artifact). Until that merges, this row is the P0. |
-| Filmstrip cache / retry / portrait | **PARTIAL** | `ThumbnailStripGenerator` writes JPEGs per asset; retry + source-offset correctness for split/retime land with #54 |
-| Waveform for imported audio | **PARTIAL** | Decoding exists in `packages/editor-core/src/media`; visual + zoom rendering not exercised on a device this pass |
+| Filmstrip with real frames | **SHIP (code+CI); physical proof NOT RUN** | GitHub #54 has landed on main: native `ThumbnailStripGenerator` (Android, MediaMetadataRetriever frames → JPEGs in custody) + TS store (`thumbnail-strip.ts`: bounded cache/concurrency/retry) + `FilmstripThumbnail` real `<img>` slots with placeholder fallback on error. CI: `thumbnails.test.ts`, `thumbnail-strip.test.ts`. The old PARTIAL row is stale documentation, not a missing feature. Remaining gap is evidence only: no saved on-device screenshot proving real frames vs placeholders in this cycle — do not claim physical PASS from code alone |
+| Filmstrip cache / retry / portrait | **SHIP (code+CI)** | Bounded FIFO cache (48 strips), max 3 concurrent, 3 attempts + 10 s cooldown (`thumbnail-strip.ts`); source-time mapping `mapSourceStripToClip` (trim/speed aware, `thumbnails.ts` + tests); proxy sampled so portrait frames are baked upright |
+| Waveform for imported audio | **PARTIAL** (unchanged) | Decoding exists; visual + zoom rendering still not exercised on a device this cycle. Physical journey NOT RUN — see checklist |
 | Waveform matches export levels | **PARTIAL** | Same; no test compares drawn waveform against exported PCM |
 | Append vs overlay placement | **SHIP** | `insert-element-canvas-adoption.test.ts`, `asset-reference-integrity.test.ts` (main track holds 3 clips after 3 appends) |
 | Drag reorder / long-press move | **PARTIAL** | `MoveElementCommand` + `snap.test.ts` cover the model; gesture feel unverified |
@@ -109,12 +109,13 @@ This is a checklist, not a promise list. No unchecked item is production-ready.
 | 4K | **PARTIAL** | `export-sheet.tsx` offers 4K; no test proves a 4K encode, and device support is unknown |
 | 24/25/30/60 fps | **SHIP** | FPS selection with honest downgrade warnings (`export-frame-rate.ts` + tests) |
 | Bitrate selection | **PARTIAL** | Quality control exists; exact bitrate mapping unverified |
-| Progress / cancel | **PARTIAL** | Native progress stream exists; cancel unverified on device |
+| Progress / cancel | **SHIP (device)** | Gate C on POCO `a76dae0c`: cancel during encode → sheet returns, no file, temp removed; immediate retry completes + validates. C1 latency unmeasured (no cancel timestamp saved); C3 recorded case was retry after finalization, strict during-finalization unexercised. Cancel button has no accessibility label in the WebView tree (automation taps by position) — see accessibility note below |
 | Video-only input export | **SHIP** | `exports_a_video_only_mp4_without_creating_an_impossible_audio_item` |
 | Save to gallery | **SHIP** | `completed_video_can_be_published_and_read_from_gallery` |
-| GIF / HEVC / HDR / transparent export | **GAP** | None of these codecs/containers are wired |
+| GIF export | **GAP** | No GIF encoder wired; GIF *import* decode is SHIP (see §2 row). Do not confuse the two |
+| HEVC / HDR / transparent export | **PARTIAL (device encoder-dependent)** | No HEVC/HDR/transparency export path is authored in source. Note: some POCO exports in evidence contain HEVC streams (e.g. Birthday Wish template export) — that is Media3 encoder selection on device, not a qualified HEVC export feature. Recorded as observed device behaviour, not a capability claim |
 | Custom cover/thumbnail | **GAP** | Not found |
-| Project list with real thumbnails | **PARTIAL** | List renders; thumbnail generation for projects not verified |
+| Project list with real thumbnails | **PARTIAL** (unchanged) | List renders; thumbnail generation for projects not verified on device |
 | Project duplicate/delete | **SHIP** | `project-lifecycle.test.ts` (PR #157): real `ProjectManager` over stubbed storage — fresh-id `(n) Name` copy with media under the new id, numbering past existing copies, missing-id fail-closed writes nothing, empty-list no-op, delete removes project+media and clears active state only when the active project is deleted. Matrix row corrected 2026-12-09; see `RELEASE_QUALIFICATION_2026-12-09.md` §3. |
 | Archive export/import | **SHIP** | `backup-service.test.ts`, `backup-cleanup.test.ts` |
 | Missing-source repair / relink UI | **SHIP** (relink) | Edit panel relabels to "Relink media" when a clip's media is missing and `ReplaceClipMediaCommand` re-points it; EDL goes unresolved→clean. |
@@ -134,14 +135,15 @@ This is a checklist, not a promise list. No unchecked item is production-ready.
 | No telemetry / ads / payments | **SHIP** | Offline-audit gate green; no such dependency in `app/build.gradle` |
 | No outbound network use | **SHIP** | Offline-audit gate green (source + built bundle) |
 | Manifest vs Data Safety wording | **PARTIAL** | `INTERNET` and `CAMERA` are declared; CAMERA is documented as unreachable, INTERNET is unused — align the Console wording |
-| Accessibility (TalkBack, targets) | **BLOCKED** | Needs a device and a screen reader |
+| Accessibility (TalkBack, targets) | **BLOCKED + automation-read limit** | TalkBack audit NOT RUN. Many WebView nodes report `[0,0][0,0]` bounds or permanent `checked=false` in UiAutomator (segmented radios, template cards, some buttons) while remaining tappable by a finger at their visual position — proven repeatedly this cycle (template cards, chips, toggles). State must be proved by exported pixels, not tree attributes. This is an automation limitation, **not** by itself a user-facing touch defect. Genuine item: export Cancel button has no text/content-desc in the tree — record as an accessibility-label gap to fix only if confirmed harmful; no code change made under freeze |
+| Caption-layer clip selection | **PARTIAL (automation)** | On caption-heavy Project 18, taps at the clip band were intercepted by caption elements; on clean Project 17 the same taps select correctly. Code: clip selection is `onPointerDown` on `.cc-timeline__clip` (`timeline-clip.tsx`); labels use `pointer-events: none`. No code defect confirmed — the strip band is shared by stacked tracks, so a tap hits the topmost track. Treat as test-fixture guidance (use clean projects), not a shipped defect |
 | Support contact / policy pages | **PARTIAL** | Present in `docs/`; the Play listing values were not re-checked here |
 
 ---
 
 ## What would move the most rows fastest
 
-1. **#54 filmstrip** — turns the first row from PARTIAL to SHIP for every user, every session.
+1. **#54 filmstrip** — landed (see §1 rows); remaining work is physical screenshot proof only.
 2. **#55 media-reference pre-flight** — closes the only known way a project becomes unexportable.
 3. **~~Sound-library export~~** — done: #63's materialization fix and its export test closed this row.
 4. **Undo/redo and project duplicate/delete tests** — cheap rows that are currently PARTIAL only for lack of an assertion.
