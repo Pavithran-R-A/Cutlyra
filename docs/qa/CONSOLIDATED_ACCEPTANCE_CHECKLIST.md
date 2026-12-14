@@ -1,4 +1,11 @@
-# Consolidated release acceptance checklist — 2026-12-11
+# Consolidated release acceptance checklist — 2026-12-14 (reconciled)
+
+Reconciled 2026-12-14 against saved device evidence. Source `d47b1643`
+(PR #175 merged; Mobile CI 49253309872 and Bun CI 49253309897 SUCCESS).
+QA3 run 49303794121 built from `d47b1643` (APK SHA-256
+`c5cd18ba…1fa1`, cert `13457361…f7cf`, verified locally with apksigner);
+install is pending owner unlock of the POCO lock screen. Physical rows
+below are QA3 `a76dae0c` unless marked `d47b1643`.
 
 Single list of everything that must be true before the production AAB. Update
 a row only with real evidence; "engine covered by CI" is not acceptance for a
@@ -12,10 +19,10 @@ Lifecycle rules and their tests: `docs/qa/EXPORT_LIFECYCLE_QUALIFICATION.md`.
 | Requirement | Status | Evidence |
 | --- | --- | --- |
 | Feature freeze respected (no new features) | HOLDING | only export-lifecycle fixes and QA docs since `5ca8b4f2` |
-| Main CI green, seven checks | PASS at `ba8c6291` (PR #171); previous `9ac10d27` | Mobile CI 48811020839 (R8 job rerun 150129777307, 154/154 tests; native emulator codec crash at transformer release, not app code — no code change), Bun CI 48811020833 |
+| Main CI green, seven checks | PASS at `d47b1643` (PR #175) | Mobile CI 49253309872 SUCCESS, Bun CI 49253309897 SUCCESS (2026-12-14). Earlier: `ba8c6291`, `9ac10d27` (see lifecycle doc) |
 | Export lifecycle PR green | PASS | PR #168 → `2086943b` (seven checks green); PR #169 → `4ca5bb2e` (seven checks green, API 35 15m18s, R8 19m5s) |
 | Session-owned overlay resources (late callback from an old attempt) | PASS (CI) | PR #170 -> `9ac10d27`: `ExportResources` + `ExportOverlaySessionIsolationInstrumentedTest`; API 35 + R8 green after the `release()`-hook fix (`71bfafca`) |
-| Export validator qualified | PASS (local, ffmpeg 9.1) | `scripts/qa/test-validate-export.py`: 12 cases (basic / integrity / semantic, positive and negative) |
+| Export validator qualified | PASS (local, ffmpeg 9.1) | `scripts/qa/test-validate-export.py`: 15 cases incl. `--video-duration` split (PR #174); old defective B3 files FAIL it as expected |
 | No weakened tests | HOLDING | new tests added; none relaxed |
 
 ## 2. Export lifecycle (source level)
@@ -28,7 +35,7 @@ Lifecycle rules and their tests: `docs/qa/EXPORT_LIFECYCLE_QUALIFICATION.md`.
 | Progress stops after terminal | PASS on CI emulator | same test |
 | Stale callbacks cannot affect a newer export | PASS (JVM + CI, PR #170) | session identity checks; `ExportOverlaySessionIsolationInstrumentedTest` (cancel A → start B at once → A's late callback → B's pixels correct) |
 | Workspace ownership protects encoding/verifying/publishing outputs | PASS (JVM) | `ExportWorkspaceTest` 7/7 |
-| Orphan recovery after process death | PASS (JVM model); device NOT RUN | `removes_aged_abandoned_outputs_only` |
+| Orphan recovery after process death | PASS (JVM + device) | `removes_aged_abandoned_outputs_only`; Gate C4 on POCO `a76dae0c` (force-stop orphan swept at next export start) |
 | Long composited timeline exports without lost layers | PASS on CI emulator (API 35 + R8) | `ExportLongCompositeInstrumentedTest` (PR #169) |
 | Overlay bitmaps recycled once per attempt, never by another attempt | PASS (JVM + CI) | `ExportResourcesTest` 6/6, `ExportSessionTest` 6/6, `ExportOverlaySessionIsolationInstrumentedTest` (PR #170) green on API 35 + R8 |
 
@@ -39,11 +46,11 @@ Lifecycle rules and their tests: `docs/qa/EXPORT_LIFECYCLE_QUALIFICATION.md`.
 | P6 720p ×3 | PASS (POCO, QA3 `ba8c6291`, 2026-12-13) |
 | P6 1080p ×3 | PASS (POCO, QA3 `ba8c6291`, 2026-12-13) |
 | P3 control, single-clip control | PASS (POCO, QA3 `ba8c6291`, 2026-12-13) |
-| Repeated-source / different-source multiclips | IN PROGRESS — Gate B; B3 fixture method corrected (Add clip is after the last main clip; Duplicate makes an overlay track) |
-| VFR source, portrait project | IN PROGRESS — Gate B (P6 sources measured half 15 fps / half 30 fps; portrait fixture exists on device) |
-| Composited long timeline (device) | IN PROGRESS — Gate B7 / Gate D |
-| Cancel mid-export, retry, orphan cleanup (device) | NOT RUN |
-| Memory: 30 s / 1 min / 3 min / 5 min / 10 min | NOT RUN |
+| Repeated-source (B3) / different-source (B4) multiclips | PASS `a76dae0c` — B3 `Cutlyra-9116b069…` nb=1207, validator PASS; B4 `Cutlyra-38e012ba…` 130 s validator PASS. Defect files (B3 run 1/2) kept on record |
+| VFR source (B6), portrait project (B5) | PASS `a76dae0c` — B6 `Cutlyra-fe3da137…` validator PASS; B5 PASS-WITH-NOTE (stored 1920x1080 rot -90, autorotated 1080x1920, centre YAVG 127.315 vs 127.312) |
+| Composited long timeline (B7) | PASS `a76dae0c` — plain + PiP overlay validator PASS `--duration 130`; crossfade PASS (`Cutlyra-9db53bde…`, frame YAVG steps) after Play-to-boundary method. ~1 GB compositor peak observed (Gate D2) — see runbook |
+| Cancel mid-export, retry, orphan cleanup (Gate C) | PASS `a76dae0c` — C1 cancel→no file/temp removed; C2 immediate retry `Cutlyra-c1c9ea51…` validator PASS; C4 force-stop orphan swept at next export. C1 latency NOT measured (no cancel timestamp saved) — do not claim ~1 s. C3 = ordinary retry after finalization, NOT retry during finalization (`Cutlyra-387acd98…` validator PASS) |
+| Memory: D1(40s)/D2(130s)/D3(195s)/D4(325s)/D5/D6 | PASS `a76dae0c` — D1 pre 225001→post 235706 KB; D2 peak ~916142 KB end 201602 KB (compositor peak ~712 MB GL); D3/D4 within ±80 MB; D5 10 cycles drift +8332 KB, pid stable. D6 NOT RUN (storage rule: ~6.9 GB free, 87% used) |
 | 4K | NOT QUALIFIED (safe refusal proven) |
 
 ## 4. Application journeys
@@ -58,16 +65,20 @@ not driven; **NOT RUN**.
 | Media import (single), GIF import, multi-select import | PASS | same document |
 | Export (480p / 720p / 1080p presets, resolution agreement) | PASS (files ffprobe-verified) | retest addendum `aa68d1c7` |
 | Templates: Romantic Memories apply | PASS | same document |
-| Templates: the other 11 UI journeys | CI (19 template tests) | not driven on device |
+| Templates: Reel Pop, Short Hook, Birthday Wish, Travel Montage, Cinematic Intro | PASS `a76dae0c` (exported MP4 probed + validated; see RESULTS.txt). Birthday Wish PASS-WITH-NOTE: video-only by definition (2 image slots + text + graphic, no audio element), validator `--expect-streams 1` |
 | SRT import | PASS | same document |
-| SRT/VTT export end-to-end | CI | not driven |
-| Captions panel / styles | PASS (visible + import) | style application not driven |
-| Crop / Fit-Fill | CI | UI journey not driven |
-| Masks / chroma key | CI | UI journey not driven |
-| Speed ramps / keyframes | CI | UI journey not driven |
-| Freeze frame / reverse | CI | UI journey not driven |
-| EQ / ducking | CI | UI journey not driven |
-| Noise reduction | CI | UI journey not driven; owner listening open |
+| SRT/VTT export end-to-end | PASS `a76dae0c` — SRT export byte-identical, VTT export correct (SAF appended `.txt`); burn-in export lower-band pixel delta inside cues, 0.00 outside |
+| Captions panel / styles | PASS `a76dae0c` — SRT import (3 cues), Bold Highlight chip, SRT/VTT export, burn-in pixels (see above) |
+| Crop / Fit-Fill | PASS (export pixels) `a76dae0c` — portrait source in 16:9 canvas: FIT pillarbox corners 0.0, FILL corners content. %-crop export NOT separately probed |
+| Masks / chroma key | Chroma PASS (export effect) `a76dae0c` (TL 97.3→73.77). Masks: no panel in current tab set — NOT RUN |
+| Speed ramps / keyframes | CI only — physical journey NOT RUN this cycle (see §4 note) |
+| Freeze frame / reverse | DEFECT found + FIXED (PR #175, `bcde7074` → main `d47b1643`): custody-relative paths refused by native. CI green; physical retest on new QA3 pending owner unlock |
+| EQ / ducking / noise reduction | CI only — physical interaction+export NOT RUN this cycle; NR listening is owner-session item |
+| Animated graphics motion | NOT RUN (insert PASS; motion unverified) | |
+| Missing-media recovery | NOT RUN | |
+| Long-media waveforms | NOT RUN (visual on device unexercised) | |
+| Timeline responsiveness / accessibility | PARTIAL — single-pointer automation only; TalkBack audit NOT RUN. Zero-bounds WebView nodes are an automation-read limitation (see matrix correction) | |
+| Filmstrip thumbnails (real frames) | IMPLEMENTED (GitHub #54); physical screenshot proof NOT RUN — see matrix | |
 | Animated graphics / stickers / shapes / emoji | PASS (insert) | motion not verified |
 | Missing-media recovery | NOT RUN | |
 | Backup/restore round-trip | PASS (earlier evidence 30–42) | not repeated this cycle |
@@ -90,13 +101,18 @@ not driven; **NOT RUN**.
 
 | Requirement | Status |
 | --- | --- |
-| QA3 APK for the final SHA, signer `13457361…e2f7cf`, package `app.cutlyra.editor.qa3` | PASS — run 48830599393, artifact 16546668426, SHA-256 `88a54836…ae`, cert verified |
-| Install with device-scoped `adb install -r`, projects intact | PASS — `lastUpdateTime` 2026-12-13 14:09:17, all 7 packages/projects preserved |
+| QA3 APK for the final SHA, signer `13457361…e2f7cf`, package `app.cutlyra.editor.qa3` | BUILT — run 49303794121 from `d47b1643`, SHA-256 `c5cd18ba…1fa1`, cert verified locally (apksigner v2). Previous: run 49138743890 from `a76dae0c` |
+| Install with device-scoped `adb install -r`, projects intact | PASS for `a76dae0c` (2026-12-14 10:52:17, firstInstallTime 2026-11-18 preserved, 7 packages). `d47b1643` install PENDING owner unlock (lock screen pattern) |
 | Production AAB `app.cutlyra.editor` 0.1.1 / 2 via `play-bundle.yml`, verified (signature, bundletool, 16 KB ELF, model, legal) | NOT BUILT |
 | Play upload | NOT AUTHORISED |
 
 ## 7. Verdict
 
-**NOT GO yet.** Gate A (physical P6 720p ×3 + 1080p ×3, no SIGKILL) and the
-final-SHA QA3 install now PASS. Open blockers: Gates B, C, D completion,
-remaining device journeys, owner session, production AAB.
+**NOT GO yet.** Gates A, B, C, D1–D5 PASS on `a76dae0c` (D6 NOT RUN, storage
+rule). Blockers: (1) install QA3 `d47b1643` + Freeze/Reverse physical retest
+(needs owner unlock); (2) 6 remaining template exports (Minimal Slideshow
+re-export, Product Ad, Poetry Quote, Before & After, Daily Vlog,
+Celebration Montage); (3) speed/keyframes, EQ/ducking/NR, graphics motion,
+missing-media, long waveforms, masks, accessibility journeys; (4) one owner
+session; (5) filmstrip physical proof; (6) production AAB (needs explicit
+owner authorisation). No Play upload authorised.

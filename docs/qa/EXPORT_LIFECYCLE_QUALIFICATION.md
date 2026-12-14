@@ -3,11 +3,11 @@
 Durable checklist for the export lifecycle gates opened by the final release
 closure brief. Update the **Status** and **SHA** cells only with evidence.
 
-Baseline: main `ba8c6291` (PRs #168, #169, #170, #171 merged; main CI Mobile
-48811020839 and Bun 48811020833 SUCCESS, seven checks green after a single-job
-rerun of the R8 emulator crash — proof run 150129777307, 154/154 tests). QA3 run
-48830599393 (artifact 16546668426) installed on the POCO 2026-12-13 via
-`adb install -r`; projects intact. Physical Gate A PASS — see below.
+Baseline: main `d47b1643` (PRs #168–#175 merged; Mobile CI 49253309872 and
+Bun CI 49253309897 SUCCESS, seven checks green). QA3 run 49303794121 built
+from `d47b1643` (SHA-256 `c5cd18ba…1fa1`); install pending owner unlock.
+Earlier baseline `ba8c6291`: Mobile CI 48811020839 (R8 rerun 150129777307,
+154/154). Physical Gates A–D1–D5 PASS on QA3 `a76dae0c` — see below.
 
 Status values: **PASS (CI)** = the behaviour is covered by a test that ran on
 both CI variants (API 35 and R8); **IN PR** = implemented and tested in the
@@ -41,7 +41,7 @@ open PR, CI not yet green; **NOT RUN** = no evidence.
 | Requirement | Status | Source | Evidence | Remaining defect | Next action |
 | --- | --- | --- | --- | --- | --- |
 | Transition pixel regressions preserved (frame bound stays off for compositor compositions) | UNCHANGED | `EdlToComposition.usesVideoCompositor` gate | `ExportMotionTransitionInstrumentedTest`, `ExportCrossfade*InstrumentedTest` on CI | — | keep green |
-| Longer composited timelines: graphics-memory growth | NOT MEASURED | — | — | P3 (20 s, composited) peaked at 969376 KB PSS during encode and returned to ~259 MB after (B1, 2026-12-13); long-timeline curve still owed | Gate D on the POCO |
+| Longer composited timelines: graphics-memory growth | MEASURED (device) | Gate D samples, `a76dae0c` | D2 130 s overlay/compositor: peak ~916142 KB PSS (GL mtrack ~712824 KB), end 201602 KB. B7 PiP export ~1 GB peak cited in brief. Successful export ≠ acceptable low-memory behaviour; no code change made (feature freeze) — record honestly | Lower-memory device behaviour remains unproven; consider a bounded compositor frame budget only if a defect is confirmed |
 
 ## Device gates (POCO `CIUWEMJBPBDUWC7D`, QA3 `ba8c6291`, 2026-12-13)
 
@@ -50,9 +50,11 @@ open PR, CI not yet green; **NOT RUN** = no evidence.
 | 720p ×3 consecutive (Project 6) | PASS |
 | 1080p ×3 consecutive (Project 6) | PASS |
 | Project 3 control, single-clip control | PASS |
-| Different-source / repeated-source multiclips, VFR, portrait/landscape | IN PROGRESS (Gate B) |
-| Cancel-then-retry and orphan cleanup on device | NOT RUN (Gate C) |
-| Long timelines (30 s / 1 / 3 / 5 / 10 min) memory qualification | NOT RUN (Gate D) |
+| Different-source (B4) / repeated-source (B3) multiclips, VFR (B6), portrait (B5) | PASS `a76dae0c` (see checklist §3) |
+| Composited long timeline incl. crossfade (B7) | PASS `a76dae0c` — `Cutlyra-9db53bde…` validator PASS, decoded YAVG steps |
+| Cancel-then-retry and orphan cleanup on device (Gate C) | PASS `a76dae0c` — C1 latency unmeasured; C3 ordinary retry (strict condition not exercised) |
+| Long timelines memory (Gate D) | PASS D1(40s)/D2/D3/D4/D5 `a76dae0c`; D6 NOT RUN (storage rule) |
+| Freeze/Reverse physical (PR #175 fix) | PENDING install of QA3 `d47b1643` + UI retest with decoded-frame proof |
 
 ### Gate A evidence and frame-rate reconciliation (12/13)
 

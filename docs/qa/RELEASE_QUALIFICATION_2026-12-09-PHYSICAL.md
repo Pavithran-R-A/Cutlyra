@@ -223,3 +223,56 @@ Remaining Phase 4 journeys (template UI journeys beyond Romantic Memories, SRT/V
 ### Production AAB
 
 **NOT built.** Blocked by (a) the 40 s SIGKILL defect above, which must be fixed and retested on device, and (b) the six owner checks. `play-bundle.yml` is ready to dispatch from final main SHA (it gates on versionCode 2 / versionName 0.1.1, Play upload signing, 16 KB ELF alignment, model hash `921e4cf8…`, legal assets) once both clear. No upload without final owner authorization.
+
+
+---
+
+## Addendum — 2026-12-14 (final-SHA reconciliation, QA3 `a76dae0c` / `d47b1643`)
+
+**Source:** main `d47b1643e519afe563c1ed1ef0279783a08107fa` (PR #175 squash-merged;
+Mobile CI 49253309872 SUCCESS, Bun CI 49253309897 SUCCESS — seven checks green).
+PR #175 fixes Freeze/Reverse refusing custody-relative source paths on device
+(`Source media is not a local file: proxies/…`); new `resolveNativeSourceRawPath`
++ 5 unit tests. Physical retest pending install (below).
+
+**QA3:** run 49303794121 from `d47b1643` SUCCESS; APK SHA-256
+`c5cd18ba98a5f3918fd632cadfd2a4667539831c88dc6d186d04c6dbfe32c1fa`; package
+`app.cutlyra.editor.qa3` 0.1.1/code 2; signer CN=Cutlyra QA3 SHA-256
+`13457361f9f405147c8ada63de9c4ee876816383f403ffab9afd29324ce2f7cf` (apksigner
+v2 verified on downloaded bytes); libs: only `libcutlyra_whisper.so`; caption
+model `assets/models/ggml-tiny.en.bin` 77,704,715 B. **Install NOT done:** the
+POCO lock screen (pattern) blocked automation 2026-12-14 evening; device-scoped
+`adb install -r` must be run/herded after owner unlock. Installed build remains
+`a76dae0c` (run 49138743890, SHA-256 `f50d5431…3283`, lastUpdateTime
+2026-12-14 10:52:17, firstInstallTime 2026-11-18 preserved, 7 packages).
+
+**Physical results on `a76dae0c`** (saved evidence outside repo:
+`Downloads/cutlyra-qa-evidence-2026-12-13/export-acceptance-ba8c6291/RESULTS.txt`):
+
+- Gates A–D1–D5 PASS (see consolidated checklist §3; D6 NOT RUN, storage rule).
+- B7 crossfade PASS (`Cutlyra-9db53bde…`, decoded centre YAVG 126.984@64s →
+  104.282@65s vs hard cut 124.578@64.5s → 104.287@65s). Method: Play to the
+  boundary (playback-follow scrolls the strip) then tap the selection square.
+- Framing Fit/Fill PASS (export pixels), Chroma key PASS (effect pixels),
+  Captions PASS (SRT import; Bold Highlight chip; SRT/VTT export verified;
+  burn-in pixel delta), Templates Reel Pop / Short Hook / Birthday Wish
+  (PASS-WITH-NOTE, video-only by definition) / Travel Montage / Cinematic
+  Intro PASS with probed MP4s.
+- Minimal Slideshow: applied via UI (5 clips, timeline 00:14) but the export
+  produced no new gallery file in the saved log (`tpl-minimal.log`:
+  before == after) — re-export required; not recorded PASS.
+- Freeze/Reverse on `a76dae0c`: DEFECT (custody-relative path refusal) — fixed
+  by PR #175; retest on `d47b1643` pending.
+
+**Still NOT RUN / owner-only:** 6 template exports (Minimal re-export,
+Product Ad, Poetry Quote, Before & After, Daily Vlog, Celebration Montage);
+speed ramps/keyframes; EQ/ducking/NR physical journeys; masks (no panel in
+current tab set); animated-graphics motion; missing-media recovery;
+long-media waveforms; accessibility (TalkBack) audit; %-crop export probe;
+filmstrip physical screenshot proof. Owner session (pinch+lift-pan, both trim
+handles, bundled-sound listening, voiceover record/playback, cancel+retry by
+hand, NR A/B listening) NOT RUN.
+
+**Production AAB:** NOT built. Blocked until the above are dispositioned, the
+owner session is closed or deferred with evidence, and explicit owner
+authorisation is given. No Play upload.

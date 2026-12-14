@@ -1,5 +1,13 @@
 # Physical export acceptance runbook (POCO M4 Pro 5G)
 
+Status 2026-12-14 (reconciled): Gates A, B, C, D1–D5 PASS on QA3
+`a76dae0c` with saved evidence. D6 NOT RUN (storage rule). C1 latency
+unmeasured; C3 is an ordinary retry after finalization — the strict
+"retry during finalization" condition was not exercised. B7 crossfade
+PASS (Play-to-boundary method). ~1 GB compositor peak recorded under
+Gate D2 — a successful export alone does not prove acceptable memory
+behaviour on lower-memory devices; keep the peak figure visible.
+
 Use this runbook once the phone is connected. It closes the export half of
 the release gates: the 41 s 720p SIGKILL, composited export, cancellation and
 workspace recovery. It is deliberately mechanical, because every previous
@@ -94,9 +102,9 @@ failing export without changing the experiment.
 
 | # | Case | Pass condition |
 | --- | --- | --- |
-| C1 | Start P6 export, cancel mid-encoding | returns to the sheet within ~1 s; no crash; no partial in `no_backup/exports` |
+| C1 | Start P6 export, cancel mid-encoding | returns to the sheet within ~1 s; no crash; no partial in `no_backup/exports`. **Recorded:** sheet returned, no file, temp removed. Latency NOT measured — no cancel timestamp was saved. Do not claim ~1 s |
 | C2 | Export again immediately | completes and validates (no "an export is already in progress") |
-| C3 | Cancel, then start a second export while the first is still finalising | second export completes; no state corruption |
+| C3 | Cancel, then start a second export while the first is still finalising | second export completes; no state corruption. **Recorded case was an ordinary retry after finalization** (temp gone 12:05:34, second file 12:09:05, validator PASS) — the strict during-finalization condition remains NOT EXERCISED |
 | C4 | Kill the app during an export (`adb shell am force-stop`), relaunch, export a short project | the orphan from the killed run is gone after the new export starts; the kill is recorded in `exit-info.txt` |
 
 ### Gate D — memory and long projects
@@ -108,7 +116,12 @@ failing export without changing the experiment.
 | D3 | 3 min project, export | same |
 | D4 | 5 min project, export | same, or an honest resource refusal before the kill |
 | D5 | 10 × short export cycles | PSS does not grow monotonically by more than 100 MB total |
-| D6 | 10 min project | only if D4 passed and free storage allows; otherwise record NOT RUN |
+| D6 | 10 min project | only if D4 passed and free storage allows; otherwise record NOT RUN. **Status: NOT RUN** — 6,991,180 KB free / 49,813,472 (86–87% used) after D5. Do not delete owner files to force it |
+
+Recorded Gate D figures (`a76dae0c`): D1(40s) 225001→235706 KB; D2(130s)
+peak ~916142 KB, end 201602 KB, file `Cutlyra-214d8491…`; D3(195s) end
+415204 KB; D4(325s) peak 507511 KB, end 444298 KB; D5 10 cycles, pid
+stable, drift +8332 KB, post-GL 2736 KB each cycle.
 
 Never deliberately exhaust the owner's phone: stop a gate on the first
 thermal or storage warning.
