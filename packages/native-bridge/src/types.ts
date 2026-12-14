@@ -661,7 +661,10 @@ export interface NativeBridge {
 	 */
 	captureFreezeFrame?(params: {
 		sourceElementId: string;
-		/** Custody-relative path of the clip's source media. */
+		/** RAW absolute sandbox path of the clip's source media (anchored to
+		 *  the custody root by the caller). Android's `fileFromNativeUri`
+		 *  accepts an absolute path or a `file://` URI only — a custody-
+		 *  relative path is rejected as "not a local file". */
 		sourceMediaPath: string;
 		timestampMicros: number;
 		referencedFreezePaths?: string[];
@@ -682,6 +685,8 @@ export interface NativeBridge {
 	reverseVideo?(
 		params: {
 			assetId: string;
+			/** RAW absolute sandbox path of the clip's source media (anchored
+			 *  to the custody root by the caller; see captureFreezeFrame). */
 			sourceMediaPath: string;
 			startMs: number;
 			endMs: number;
