@@ -3,6 +3,7 @@ package app.cutlyra.editor.export
 import android.graphics.Bitmap
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
@@ -33,6 +34,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 /**
  * POCO physical-qualification regression (Product Ad template, 2026-12-14):
@@ -52,6 +54,18 @@ import java.util.concurrent.TimeUnit
  * [2.0s, 3.6s). Correct output: ~3.6 s, dark at 1.0 s, light at 3.0 s.
  * The defect produced a file ending at the window start (1.6 s here)
  * showing only clip A.
+ *
+ * Strengthened proof (2026-12-15): `OPTION_CLOSEST` returns a nearby frame
+ * even past the true end, so luma alone cannot prove truncation. This test
+ * asserts the real video sample times and the stream duration, the still
+ * content before the window, the blend inside it, the video content after
+ * it, and the absence of black frames — in that order — so a RED run names
+ * the exact failure (short file vs wrong pixels) instead of a luma guess.
+ * RED evidence preserved in `audit/pr177-red/` (run 49470556590 logcat:
+ * `stillfirst: lumaA@189.0 lumaB@189.0`, `MPEG4Writer: 0-duration samples
+ * found: 1` for the 1-frame fixture — the 189/189 pair was the old
+ * 2-timestamp luma check reading the same nearest frame twice, which is
+ * why the sample-time assertions below come FIRST).
  */
 @RunWith(AndroidJUnit4::class)
 class ExportStillFirstCrossfadeInstrumentedTest {
@@ -95,16 +109,62 @@ class ExportStillFirstCrossfadeInstrumentedTest {
         assertTrue("expected export to succeed, got: $terminal", terminal is Media3Exporter.Event.Done)
         val done = terminal as Media3Exporter.Event.Done
 
-        // Inside clip A (before the window at 1.6 s): the still.
+        // 1) True timeline end FIRST (OPTION_CLOSEST would hide truncation).
+        //    Expected compressed end 3.6 s; the defect ends at the window
+        //    start, 1.6 s. Last video sample must sit near 3.6 s.
+        val times = videoSampleTimesUs(done.outputFile)
+        val expectedEndUs = 3_600_000L
+        println("stillfirst: samples=${times.size} first=${times.firstOrNull()} last=${times.lastOrNull()}")
+        assertTrue(
+            "exported no video frames",
+            times.size >= 2,
+        )
+        for (i in 1 until times.size) {
+            assertTrue(
+                "video sample times must strictly increase: ${times[i - 1]} -> ${times[i]}",
+                times[i] > times[i - 1],
+            )
+        }
+        val lastUs = times.last().toDouble()
+        assertTrue(
+            "timeline truncated: last video sample at ${times.last()}us, expected near ${expectedEndUs}us " +
+                "(defect ends at the 1.6s window start); durationUs=${durationUs(done.outputFile)}",
+            abs(lastUs - expectedEndUs) <= 120_000.0,
+        )
+        val durUs = durationUs(done.outputFile)
+        assertTrue(
+            "stream duration ${durUs}us should cover the 3.6s compressed timeline",
+            durUs in 3_400_000L..3_900_000L,
+        )
+
+        // 2) Content: still before, blend inside, video after. Baselines are
+        // sampled from THIS file outside the window, so colour conversion
+        // constants cancel (same method as the luminance harness).
         val lumaA = meanLuma(done.outputFile, atUs = 1_000_000L)
-        // Inside clip B's body (after the seam at 2.0 s): the video. On the
-        // defect this frame does not exist — the file ends at 1.6 s.
         val lumaB = meanLuma(done.outputFile, atUs = 3_000_000L)
-        println("stillfirst: lumaA@$lumaA lumaB@$lumaB")
+        val lumaMid = meanLuma(done.outputFile, atUs = 1_800_000L) // window centre, a=0.5
+        println("stillfirst: lumaA=$lumaA lumaB=$lumaB lumaMid=$lumaMid")
         assertTrue(
             "fixture sanity: the two solid levels must be far apart, got A=$lumaA B=$lumaB",
             lumaB - lumaA > 80.0,
         )
+        assertTrue(
+            "still content before the transition must stay dark, got $lumaA (light=$lumaB)",
+            lumaA < lumaB - 80.0,
+        )
+        val expectedMid = 0.5 * (lumaA + lumaB)
+        assertTrue(
+            "blend at window centre ${lumaMid} should be near ${expectedMid} (A=$lumaA B=$lumaB)",
+            abs(lumaMid - expectedMid) <= 35.0,
+        )
+        assertTrue(
+            "video content after the transition must stay light, got $lumaB (dark=$lumaA)",
+            lumaB > lumaA + 80.0,
+        )
+        // 3) No unexpected black frames at the probe points.
+        for ((label, luma) in listOf("A" to lumaA, "mid" to lumaMid, "B" to lumaB)) {
+            assertTrue("unexpected black frame at $label: luma=$luma", luma > 20.0)
+        }
     }
 
     // -- EDL fixture ----------------------------------------------------------
@@ -211,6 +271,46 @@ class ExportStillFirstCrossfadeInstrumentedTest {
     }
 
     // -- measurement ----------------------------------------------------------
+
+    /** Real video sample timestamps from the muxed file (never null-guessed). */
+    private fun videoSampleTimesUs(file: File): List<Long> {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.absolutePath)
+            var track = -1
+            for (index in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(index)
+                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("video/")) {
+                    track = index
+                    break
+                }
+            }
+            assertTrue("export has no video track: ${file.name}", track >= 0)
+            extractor.selectTrack(track)
+            val times = mutableListOf<Long>()
+            while (true) {
+                val time = extractor.sampleTime
+                if (time < 0) break
+                times.add(time)
+                if (!extractor.advance()) break
+            }
+            return times
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun durationUs(file: File): Long {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(file.absolutePath)
+            val raw = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            return raw?.toLongOrNull() ?: -1L
+        } finally {
+            retriever.release()
+        }
+    }
 
     private fun meanLuma(file: File, atUs: Long): Double {
         val retriever = MediaMetadataRetriever()
