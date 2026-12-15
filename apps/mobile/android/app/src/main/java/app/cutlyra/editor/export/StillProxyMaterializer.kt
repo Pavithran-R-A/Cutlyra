@@ -120,8 +120,12 @@ object StillProxyMaterializer {
                 val asset = byAssetId[assetId] ?: continue
                 if (!EdlToComposition.isStillImageClipCandidate(clip, asset)) continue
                 if (asset.kind == EdlAssetKind.IMAGE) continue
-                val uri = Uri.parse(asset.sourceUri ?: continue).path ?: continue
-                if (TransformerImageUtil.hasImageExtension(uri)) continue
+                // The URI extension must NOT decide here: a one-frame MP4
+                // proxy stored under a `.png` name (the Product Ad shape)
+                // has an image extension but video content. Only the
+                // container probe below may classify it; a genuine image
+                // file probes as NOT_AV_CONTAINER and is skipped there.
+                asset.sourceUri ?: continue
                 targets[assetId] = asset
                 val previous = startByAsset[assetId]
                 if (previous == null || clip.sourceStartTicks < previous) {

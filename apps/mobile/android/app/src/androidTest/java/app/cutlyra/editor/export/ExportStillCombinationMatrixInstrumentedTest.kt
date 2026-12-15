@@ -404,7 +404,10 @@ class ExportStillCombinationMatrixInstrumentedTest {
 
         assertTimelineEnd(out, expectedEndUs = 3_600_000L, label = "freeze-adjacent")
         assertLumaNear(out, atUs = 1_000_000L, expected = 40.0, label = "freeze A(dark)")
-        assertLumaNear(out, atUs = 3_000_000L, expected = 166.0, label = "freeze B(light)", tolerance = 55.0)
+        // The 3.0 s probe is past the compressed fade (1.6-2.0 s), so it
+        // reads pure B (solid 210 gray), not a blend: expect 210, measured
+        // 222.0 on CI run 49551523781 for the legacy shape.
+        assertLumaNear(out, atUs = 3_000_000L, expected = 210.0, label = "freeze B(light)", tolerance = 35.0)
     }
 
     /** Case 9d: the malformed LEGACY freeze shape that exists in saved
@@ -449,7 +452,10 @@ class ExportStillCombinationMatrixInstrumentedTest {
 
         assertTimelineEnd(out, expectedEndUs = 3_600_000L, label = "freeze-legacy")
         assertLumaNear(out, atUs = 1_000_000L, expected = 40.0, label = "freeze-legacy A(dark)")
-        assertLumaNear(out, atUs = 3_000_000L, expected = 166.0, label = "freeze-legacy B(light)", tolerance = 55.0)
+        // The 3.0 s probe is past the compressed fade (1.6-2.0 s), so it
+        // reads pure B (solid 210 gray), not a blend: expect 210, measured
+        // 222.0 on CI run 49551523781.
+        assertLumaNear(out, atUs = 3_000_000L, expected = 210.0, label = "freeze-legacy B(light)", tolerance = 35.0)
     }
 
     /** Case 10: a genuine one-frame VIDEO (element kind `video`, asset
@@ -834,6 +840,7 @@ class ExportStillCombinationMatrixInstrumentedTest {
      */
     private fun assertAudioRmsNear(file: File, fromUs: Long, toUs: Long, label: String) {
         val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
         try {
             extractor.setDataSource(file.absolutePath)
             var track = -1
@@ -847,51 +854,66 @@ class ExportStillCombinationMatrixInstrumentedTest {
                 }
             }
             assertTrue("$label: export has no audio track to decode", track >= 0)
-            val codec = MediaCodec.createDecoderByType(format!!.getString(MediaFormat.KEY_MIME)!!)
-            codec.configure(format, null, null, 0)
-            codec.start()
+            val decoder = MediaCodec.createDecoderByType(format!!.getString(MediaFormat.KEY_MIME)!!)
+            codec = decoder
+            decoder.configure(format, null, null, 0)
+            decoder.start()
             extractor.selectTrack(track)
             var sumSq = 0.0
             var count = 0L
             var sawEos = false
             val info = MediaCodec.BufferInfo()
+            // Mirror decodeAudio in ExportLibraryAudioInstrumentedTest:
+            // copy out of the codec-owned buffer into a little-endian
+            // scratch buffer instead of mutating the codec buffer's
+            // order/position/limit.
+            val copyBuffer = ByteBuffer.allocate(32_768 * 4).order(ByteOrder.LITTLE_ENDIAN)
             val deadlineMs = System.currentTimeMillis() + 30_000L
             while (System.currentTimeMillis() < deadlineMs) {
                 if (!sawEos) {
-                    val inIndex = codec.dequeueInputBuffer(1_000)
+                    val inIndex = decoder.dequeueInputBuffer(1_000)
                     if (inIndex >= 0) {
-                        val size = extractor.readSampleData(codec.getInputBuffer(inIndex)!!, 0)
-                        if (size < 0) {
-                            codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            sawEos = true
+                        val inputBuffer = decoder.getInputBuffer(inIndex)
+                        if (inputBuffer == null) {
+                            decoder.queueInputBuffer(inIndex, 0, 0, 0, 0)
                         } else {
-                            codec.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, extractor.sampleFlags)
-                            extractor.advance()
+                            val size = extractor.readSampleData(inputBuffer, 0)
+                            if (size < 0) {
+                                decoder.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                sawEos = true
+                            } else {
+                                decoder.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, extractor.sampleFlags)
+                                extractor.advance()
+                            }
                         }
                     }
                 }
-                when (val outIndex = codec.dequeueOutputBuffer(info, 1_000)) {
+                when (val outIndex = decoder.dequeueOutputBuffer(info, 1_000)) {
+                    // Negative results are codec status, not buffer indices:
+                    // feeding one to getOutputBuffer/releaseOutputBuffer is
+                    // what threw "index out of range (index=16)" (the
+                    // FORMAT_CHANGED constant) on CI run 49551523781.
+                    MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> Unit
                     MediaCodec.INFO_TRY_AGAIN_LATER -> if (sawEos) break
                     else -> {
                         if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                             sawEos = true
                         }
-                        if (info.presentationTimeUs in fromUs until toUs) {
-                            val buffer = codec.getOutputBuffer(outIndex)!!.order(ByteOrder.LITTLE_ENDIAN)
-                            buffer.position(info.offset)
-                            buffer.limit(info.offset + info.size)
-                            while (buffer.remaining() >= 2) {
-                                val sample = buffer.short.toDouble()
+                        val source = decoder.getOutputBuffer(outIndex)
+                        if (source != null && info.presentationTimeUs in fromUs until toUs) {
+                            copyBuffer.clear()
+                            copyBuffer.put(source)
+                            copyBuffer.flip()
+                            while (copyBuffer.remaining() >= 2) {
+                                val sample = copyBuffer.short.toDouble()
                                 sumSq += sample * sample
                                 count++
                             }
                         }
-                        codec.releaseOutputBuffer(outIndex, false)
+                        decoder.releaseOutputBuffer(outIndex, false)
                     }
                 }
             }
-            codec.stop()
-            codec.release()
             assertTrue("$label: no decoded audio samples inside the window", count > 0)
             val rms = kotlin.math.sqrt(sumSq / count)
             // The fixture bed is a full-scale-ish 300 Hz tone; decoded RMS
@@ -901,10 +923,13 @@ class ExportStillCombinationMatrixInstrumentedTest {
                 rms > 1_000.0,
             )
         } finally {
+            codec?.let { active ->
+                runCatching { active.stop() }
+                runCatching { active.release() }
+            }
             extractor.release()
         }
     }
-
     private fun meanLuma(file: File, atUs: Long): Double {
         val retriever = MediaMetadataRetriever()
         var frame: Bitmap? = null
