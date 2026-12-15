@@ -59,6 +59,7 @@ describe("templateAssignmentForAsset", () => {
 			},
 			slot,
 		});
+		if (!assignment) throw new Error("a video in a video slot must be accepted");
 		expect(assignment.mediaId).toBe("asset-1");
 		expect(assignment.name).toBe("clip.mp4");
 		expect(assignment.type).toBe(slot.kind);
@@ -67,24 +68,23 @@ describe("templateAssignmentForAsset", () => {
 
 	test("a probe mismatch cannot retype the slot, and a still duration of 0 is omitted", () => {
 		const template = multiSlotTemplate();
-		const slot = template.mediaSlots[0];
-		if (!slot) throw new Error("template has no first slot");
-		const assignment = templateAssignmentForAsset({
-			asset: { id: "asset-2", name: "photo.jpg", type: "image", duration: 0 },
-			slot,
-		});
 		// A still in an IMAGE slot is the normal case. (A still in a VIDEO
-		// slot is refused — see the Product Ad test below.)
-		const expectedSlot = slot.kind === "video" ? template.mediaSlots.find((s) => s.kind === "image") ?? slot : slot;
-		const a = templateAssignmentForAsset({
+		// slot is refused — see the Product Ad test below.) A template with
+		// no image slot falls back to the benign video-in-image direction:
+		// a video asset keeps the slot's kind.
+		const imageSlot = template.mediaSlots.find((s) => s.kind === "image");
+		const stillAssignment = templateAssignmentForAsset({
 			asset: { id: "asset-2", name: "photo.jpg", type: "image", duration: 0 },
-			slot: expectedSlot,
+			slot: imageSlot ?? template.mediaSlots[0],
 		});
-		expect(a).not.toBeNull();
-		if (!a) throw new Error("a still in an image slot must be accepted");
-		expect(a.type).toBe(expectedSlot.kind);
-		expect(a.sourceDuration).toBeUndefined();
-		void assignment;
+		const videoAssignment = templateAssignmentForAsset({
+			asset: { id: "asset-3", name: "clip.mp4", type: "video", duration: 0 },
+			slot: template.mediaSlots[0],
+		});
+		const accepted = imageSlot ? stillAssignment : videoAssignment;
+		if (!accepted) throw new Error("expected a non-null assignment");
+		expect(accepted.type).toBe((imageSlot ?? template.mediaSlots[0]).kind);
+		expect(accepted.sourceDuration).toBeUndefined();
 	});
 
 	test("a still filled into a video slot is refused, never stored as video (Product Ad custody defect)", () => {

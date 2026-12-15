@@ -318,8 +318,8 @@ class ExportStillCombinationMatrixInstrumentedTest {
             extrapolationBefore = "hold",
             extrapolationAfter = "hold",
             keyframes = listOf(
-                EdlKeyframe("k1", 0L, 0.5),
-                EdlKeyframe("k2", sec(2.0), 0.5),
+                EdlKeyframe("k1", 0L, 0.5, "hold", null, null),
+                EdlKeyframe("k2", sec(2.0), 0.5, "hold", null, null),
             ),
         )
         val clip = clip(
