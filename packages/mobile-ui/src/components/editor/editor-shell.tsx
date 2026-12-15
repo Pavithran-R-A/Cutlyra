@@ -1312,10 +1312,11 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 								},
 							});
 							const empty = summary.unfilledSlots.length;
+							const reasons = summary.warnings.length > 0 ? ` ${summary.warnings.join(" ")}` : "";
 							setChromeNotice(
 								empty === 0
-									? `${template.name}: ${summary.insertedElements} clips added.`
-									: `${template.name}: ${summary.insertedElements} clips added, ${empty} media slot${empty === 1 ? "" : "s"} left empty (${summary.unfilledSlots.map((slot) => slot.label).join(", ")}).`,
+									? `${template.name}: ${summary.insertedElements} clips added.${reasons}`
+									: `${template.name}: ${summary.insertedElements} clips added, ${empty} media slot${empty === 1 ? "" : "s"} left empty (${summary.unfilledSlots.map((slot) => slot.label).join(", ")}).${reasons}`,
 							);
 							closeSheet();
 							seekToStart({ editor });

@@ -1567,14 +1567,24 @@ export function unfilledTemplateSlots({
 
 /** The assignment one picked asset becomes for one slot. The SLOT'S kind is
  *  authoritative: the picker is already filtered to that kind, and a template
- *  must never silently retype a video slot because a probe disagreed. */
+ *  must never silently retype a video slot because a probe disagreed.
+ *
+ *  The one mismatch that must NOT be papered over: a STILL asset assigned to
+ *  a VIDEO slot. That is the Product Ad custody shape (2026-12-14) — a still
+ *  stored as `type:"video"` whose one-frame proxy then truncated the native
+ *  export at the fade window. Refusing the assignment here (the slot stays
+ *  unfilled and the summary reports it) keeps a still out of a video slot at
+ *  the source instead of relying on the exporter's repair pass. A VIDEO
+ *  asset in an IMAGE slot is the benign direction — a one-frame-safe video
+ *  plays as a still in the preview — and keeps the slot's image type. */
 export function templateAssignmentForAsset({
 	asset,
 	slot,
 }: {
 	asset: Pick<MediaAsset, "id" | "name" | "type" | "duration">;
 	slot: Template["mediaSlots"][number];
-}): TemplateMediaAssignments[string] {
+}): TemplateMediaAssignments[string] | null {
+	if (slot.kind === "video" && asset.type === "image") return null;
 	return {
 		mediaId: asset.id,
 		name: asset.name,
@@ -1617,6 +1627,7 @@ export async function applyTemplateFromDevice({
 	onProgress?: NativeImportProgressHandler;
 }): Promise<TemplateApplySummary> {
 	const bridge = source ?? (await getNativeBridge());
+	const refusedPicks: string[] = [];
 	const { summary } = await applyTemplateToNewProject({
 		editor,
 		template,
@@ -1638,11 +1649,32 @@ export async function applyTemplateFromDevice({
 				});
 				const asset = imported[0];
 				if (!asset) continue;
-				assignments[slot.id] = templateAssignmentForAsset({ asset, slot });
+				// A still picked for a video slot is refused (see
+				// templateAssignmentForAsset): the slot stays unfilled and
+				// the summary reports it, instead of the still being stored
+				// as type:"video" and truncating the export. The refusal
+				// REASON is collected here and appended to the summary
+				// warnings below so the panel notice can say WHY the slot
+				// stayed empty (and that a video pick fills it) instead of
+				// leaving a bare gap. Previous selections are untouched:
+				// re-applying with a video pick fills only the empty slot.
+				const assignment = templateAssignmentForAsset({ asset, slot });
+				if (assignment) {
+					assignments[slot.id] = assignment;
+				} else if (slot.kind === "video" && asset.type === "image") {
+					refusedPicks.push(
+						`"${slot.label}" needs a video clip — the picked photo "${asset.name}" was not used. Pick a video for that slot.`,
+					);
+				}
 			}
 			return assignments;
 		},
 	});
+	// Refusal reasons ride the summary's warnings channel — the panel
+	// notice renders them next to the unfilled-slot list.
+	if (refusedPicks.length > 0) {
+		summary.warnings.push(...refusedPicks);
+	}
 	return summary;
 }
 

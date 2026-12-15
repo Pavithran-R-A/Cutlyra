@@ -38,6 +38,7 @@ object ExportWorkspace {
     const val ABANDONED_MIN_AGE_MS = 10_000L
 
     private const val PREFIX = "export-"
+    private const val STILL_DIR_PREFIX = "still-"
     private val EXTENSIONS = listOf(".mp4", ".webm")
 
     /** Paths of outputs a live attempt still owns (this process only). */
@@ -56,6 +57,56 @@ object ExportWorkspace {
     /** True only for names this workspace itself creates. */
     fun isManagedOutput(file: File): Boolean =
         EXTENSIONS.any { file.name.startsWith(PREFIX) && file.name.endsWith(it) }
+
+    /**
+     * A fresh, uniquely named attempt directory for preparation artifacts
+     * (materialized stills) under [root]. Unlike the process-shared cache
+     * the previous still preparation used, this directory belongs to ONE
+     * export attempt: its name carries a random UUID, so a later retry can
+     * never read, overwrite or delete files an earlier attempt created, and
+     * the attempt's cleanup deletes the whole directory.
+     */
+    fun createAttemptDir(root: File): File {
+        if (!root.exists()) root.mkdirs()
+        return File(root, "$STILL_DIR_PREFIX${UUID.randomUUID()}").apply { mkdirs() }
+    }
+
+    /** True for attempt directories [createAttemptDir] created. */
+    fun isManagedAttemptDir(file: File): Boolean =
+        file.isDirectory && file.name.startsWith(STILL_DIR_PREFIX)
+
+    /** Deletes an attempt directory and everything inside it. */
+    fun deleteAttemptDir(directory: File) {
+        if (!directory.exists()) return
+        directory.walkBottomUp().forEach { runCatching { it.delete() } }
+    }
+
+    /**
+     * Deletes attempt directories left behind by a process that died before
+     * its cleanup could run. [sweepAbandoned] only removes managed OUTPUT
+     * files, so without this an interrupted preparation would leak its
+     * stills forever.A directory is removed only when it is (a) an attempt
+     * directory, (b) not owned by a live attempt, and (c) older than
+     * [minAgeMs] — the same ownership-plus-age rule as outputs.
+     *
+     * Returns the directories actually removed.
+     */
+    fun sweepAttemptDirs(
+        root: File,
+        nowMs: Long = System.currentTimeMillis(),
+        minAgeMs: Long = ABANDONED_MIN_AGE_MS,
+    ): List<File> {
+        val entries = root.listFiles() ?: return emptyList()
+        val removed = mutableListOf<File>()
+        for (entry in entries) {
+            if (!isManagedAttemptDir(entry)) continue
+            if (isOwned(entry)) continue
+            if (nowMs - entry.lastModified() < minAgeMs) continue
+            deleteAttemptDir(entry)
+            if (!entry.exists()) removed.add(entry)
+        }
+        return removed
+    }
 
     /** Marks [file] as owned by a live attempt until [release]. */
     fun claim(file: File) {

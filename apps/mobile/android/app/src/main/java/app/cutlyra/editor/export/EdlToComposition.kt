@@ -1025,22 +1025,40 @@ object EdlToComposition {
      * the image pipeline synthesises frames for the clip's full duration at
      * the export frame rate — same bitmap, zero unbounded frame buffers.
      *
-     * A genuine short video keeps kind VIDEO and a video-file name
-     * (`.mp4`/`.mov`/...), so it is never reclassified: its real samples
-     * still decode. The name test is the only evidence available here —
-     * probing the container for a 1-frame video asset would need a decode
-     * pass the exporter deliberately avoids — and it is exact here because
-     * custody names the downloaded file by its original name, extension
-     * included.
+     * NAME-ONLY EVIDENCE IS A CANDIDATE, NOT A VERDICT (hardened
+     * 2026-12-15). A file name is user data, not proof of content: a real
+     * video renamed `clip.png` must never be flattened to a PNG, and an
+     * animated GIF/WebP must never lose its frames. So the name test alone
+     * only makes an asset a CANDIDATE for `StillProxyMaterializer`, which
+     * then reads the container itself (`StillSourceProbe`) and materializes
+     * ONLY a genuine one-frame, ~zero-duration still proxy. This
+     * composition-side predicate stays the AUTHORITATIVE one: it routes a
+     * clip to the image pipeline when the clip or asset kind says image —
+     * which, after materialization rewrites the asset to kind IMAGE with a
+     * real PNG uri, is exactly the assets this path produced. An asset the
+     * materializer deliberately left as a genuine video (kind VIDEO, a
+     * `.mp4` uri) is NOT a still here even if its name ends in `.png`, so
+     * its real samples still decode as video. `isStillImageClipCandidate`
+     * is the wider, name-inclusive test used ONLY to select candidates for
+     * the container probe.
      */
     internal fun isStillImageClip(
         clip: EdlClip,
         asset: EdlAsset,
+    ): Boolean =
+        clip.kind == "image" || asset.kind == EdlAssetKind.IMAGE
+
+    /**
+     * Wider still CANDIDATE test (see [isStillImageClip]): authoritative
+     * kinds, plus a still-image file name. Used by `StillProxyMaterializer`
+     * to select assets worth probing; the container probe there decides.
+     */
+    internal fun isStillImageClipCandidate(
+        clip: EdlClip,
+        asset: EdlAsset,
     ): Boolean {
-        if (clip.kind == "image" || asset.kind == EdlAssetKind.IMAGE) return true
-        val name = asset.name.lowercase()
-        val extension = name.substringAfterLast('.', "")
-        return extension in STILL_IMAGE_EXTENSIONS
+        if (isStillImageClip(clip, asset)) return true
+        return TransformerImageUtil.nameExtension(asset.name) in STILL_IMAGE_EXTENSIONS
     }
 
     /**

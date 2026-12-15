@@ -714,6 +714,13 @@ class NativeBridgePlugin : Plugin() {
 		if (abandoned.isNotEmpty()) {
 			android.util.Log.i("cutlyra-export", "removed ${abandoned.size} abandoned export file(s)")
 		}
+		// Attempt-owned still-preparation directories from a dead process
+		// (Phase 1B): an owned live directory is claimed and survives; an
+		// aged unowned one is removed here, where no live export can own it.
+		val abandonedAttempts = ExportWorkspace.sweepAttemptDirs(exportRoot)
+		if (abandonedAttempts.isNotEmpty()) {
+			android.util.Log.i("cutlyra-export", "removed ${abandonedAttempts.size} abandoned still attempt dir(s)")
+		}
 
 		activeExportId = exportId
 
