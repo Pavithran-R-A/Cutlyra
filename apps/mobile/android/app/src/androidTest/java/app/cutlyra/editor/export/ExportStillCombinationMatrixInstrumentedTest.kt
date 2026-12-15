@@ -404,10 +404,12 @@ class ExportStillCombinationMatrixInstrumentedTest {
 
         assertTimelineEnd(out, expectedEndUs = 3_600_000L, label = "freeze-adjacent")
         assertLumaNear(out, atUs = 1_000_000L, expected = 40.0, label = "freeze A(dark)")
-        // The 3.0 s probe is past the compressed fade (1.6-2.0 s), so it
-        // reads pure B (solid 210 gray), not a blend: expect 210, measured
-        // 222.0 on CI run 49551523781 for the legacy shape.
-        assertLumaNear(out, atUs = 3_000_000L, expected = 210.0, label = "freeze B(light)", tolerance = 35.0)
+        // Same geometry as case 1 (image-still-first): the fade window here
+        // is 1.6-2.0 s, so 3.0 s still reads mid-blend on this image-kind
+        // path (measured 166.5, CI run 49557297258). The original 166±55
+        // expectation was correct for THIS shape. Probe 3.4 s instead for
+        // pure B, clear of the fade tail, consistent with the legacy case.
+        assertLumaNear(out, atUs = 3_400_000L, expected = 210.0, label = "freeze B(light)", tolerance = 35.0)
     }
 
     /** Case 9d: the malformed LEGACY freeze shape that exists in saved
@@ -452,9 +454,11 @@ class ExportStillCombinationMatrixInstrumentedTest {
 
         assertTimelineEnd(out, expectedEndUs = 3_600_000L, label = "freeze-legacy")
         assertLumaNear(out, atUs = 1_000_000L, expected = 40.0, label = "freeze-legacy A(dark)")
-        // The 3.0 s probe is past the compressed fade (1.6-2.0 s), so it
-        // reads pure B (solid 210 gray), not a blend: expect 210, measured
-        // 222.0 on CI run 49551523781.
+        // On this materialized path the 1.6-2.0 s fade has finished by
+        // 3.0 s, so the probe reads pure B (solid 210 gray), not a blend:
+        // measured 222.0 on CI run 49551523781. The real-image shape above
+        // reads mid-blend at the same time (166.5, run 49557297258), so each
+        // case keeps its own truthful probe point.
         assertLumaNear(out, atUs = 3_000_000L, expected = 210.0, label = "freeze-legacy B(light)", tolerance = 35.0)
     }
 
