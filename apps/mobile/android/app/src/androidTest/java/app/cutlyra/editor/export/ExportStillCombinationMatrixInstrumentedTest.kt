@@ -385,7 +385,19 @@ class ExportStillCombinationMatrixInstrumentedTest {
             File(workDir, "after-freeze.mp4"),
             background = Triple(210, 210, 210),
             block = Triple(210, 210, 210),
+            width = 320,
+            height = 240,
             durationUs = 2_500_000L,
+        )
+        // The generated file itself must match the asset metadata below
+        // (320x240). A metadata-only fix left the factory's 320x320
+        // default in place, so B was FIT-letterboxed and the whole-frame
+        // mean read 166.5 (runs 49557297258, 49569777148).
+
+        val sourceSize = videoTrackSize(video)
+        assertTrue(
+            "generated after-freeze source is ${sourceSize.first}x${sourceSize.second}, expected 320x240 to match its EDL asset metadata",
+            sourceSize.first == 320 && sourceSize.second == 240,
         )
 
         val out = export(
@@ -404,18 +416,56 @@ class ExportStillCombinationMatrixInstrumentedTest {
 
         assertTimelineEnd(out, expectedEndUs = 3_600_000L, label = "freeze-adjacent")
         assertLumaNear(out, atUs = 1_000_000L, expected = 40.0, label = "freeze A(dark)")
+        // Mid-fade (compressed window 1.6-2.0 s): both segments blend.
+        assertLumaNear(out, atUs = 1_800_000L, expected = 125.0, label = "freeze mid-fade", tolerance = 60.0)
         // The 3.0 s probe is past the compressed fade (1.6-2.0 s), so it
         // reads pure B (solid 210 gray), not a blend: measured 222.0 for
-        // the legacy shape (CI run 49551523781) and 166.5 for this
-        // image-kind shape at BOTH 3.0 s and 3.4 s (runs 49557297258,
-        // 49563911634). The identical value at two probe times cannot be
-        // a fade tail; it is the square B video FIT-fitted into the
-        // 320x240 canvas, so the whole-frame mean mixes the 210 content
-        // with black letterbox bars (210 x 240/320 = 157.5, plus codec
-        // ringing = 166.5). Truthful geometry instead: same 320x240
-        // canvas as case 1, so B fills the frame and pure 210 is the
-        // expectation.
+        // the legacy shape (CI run 49551523781). With the source now
+        // actually 320x240 (probed above), B fills the 320x240 canvas
+        // and pure 210 is the truthful expectation — no letterbox bars
+        // in the whole-frame mean. Square-source FIT behaviour is
+        // covered separately by square_source_fit_in_landscape_canvas.
         assertLumaNear(out, atUs = 3_000_000L, expected = 210.0, label = "freeze B(light)", tolerance = 35.0)
+    }
+
+    /** Square source FIT-fitted into a landscape canvas: the content
+     *  must stay centred with black pillarbox bars at the sides. The
+     *  centre and the edge bars are judged in their own regions — a
+     *  whole-frame mean would mix content and bars into one number
+     *  (the 166.5 trap) and prove neither. */
+    @Test
+    fun square_source_fit_in_landscape_canvas() {
+        val video = ColorBlockVideoFactory.create(
+            File(workDir, "square.mp4"),
+            background = Triple(210, 210, 210),
+            block = Triple(210, 210, 210),
+            width = 320,
+            height = 320,
+            durationUs = 2_500_000L,
+        )
+        val sourceSize = videoTrackSize(video)
+        assertTrue(
+            "generated square source is ${sourceSize.first}x${sourceSize.second}, expected 320x320",
+            sourceSize.first == 320 && sourceSize.second == 320,
+        )
+
+        val out = export(
+            buildEdl(
+                clips = listOf(
+                    clip("only", "asset-square", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(2.0)),
+                ),
+                assets = listOf(
+                    asset("asset-square", EdlAssetKind.VIDEO, video, durationTicks = sec(2.5), w = 320, h = 320, hasAudio = false),
+                ),
+            ),
+        )
+
+        assertTimelineEnd(out, expectedEndUs = 2_000_000L, label = "square-fit")
+        // Centre region (well inside the fitted square): pure content.
+        assertRegionLumaNear(out, atUs = 1_000_000L, x0 = 0.35, x1 = 0.65, y0 = 0.35, y1 = 0.65, expected = 210.0, label = "square-fit centre")
+        // Left and right bars: black pillarbox from FIT fitting.
+        assertRegionLumaNear(out, atUs = 1_000_000L, x0 = 0.0, x1 = 0.08, y0 = 0.35, y1 = 0.65, expected = 0.0, label = "square-fit left bar", tolerance = 35.0)
+        assertRegionLumaNear(out, atUs = 1_000_000L, x0 = 0.92, x1 = 1.0, y0 = 0.35, y1 = 0.65, expected = 0.0, label = "square-fit right bar", tolerance = 35.0)
     }
 
     /** Case 9d: the malformed LEGACY freeze shape that exists in saved
@@ -961,6 +1011,69 @@ class ExportStillCombinationMatrixInstrumentedTest {
                 "unexpected black frame at ${atUs}us: luma=${sum / pixels.size}",
                 sum / pixels.size > 5.0,
             )
+            return sum / pixels.size
+        } finally {
+            frame?.recycle()
+            retriever.release()
+        }
+    }
+
+    private fun videoTrackSize(file: File): Pair<Int, Int> {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.absolutePath)
+            for (index in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(index)
+                if (format.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true) {
+                    return format.getInteger(MediaFormat.KEY_WIDTH) to format.getInteger(MediaFormat.KEY_HEIGHT)
+                }
+            }
+            throw AssertionError("no video track in ${file.name}")
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun assertRegionLumaNear(
+        out: File,
+        atUs: Long,
+        x0: Double,
+        x1: Double,
+        y0: Double,
+        y1: Double,
+        expected: Double,
+        label: String,
+        tolerance: Double = 35.0,
+    ) {
+        val actual = regionLuma(out, atUs, x0, x1, y0, y1)
+        assertTrue(
+            "$label: region luma at ${atUs}us was $actual, expected near $expected",
+            abs(actual - expected) <= tolerance,
+        )
+    }
+
+    private fun regionLuma(file: File, atUs: Long, x0: Double, x1: Double, y0: Double, y1: Double): Double {
+        val retriever = MediaMetadataRetriever()
+        var frame: Bitmap? = null
+        try {
+            retriever.setDataSource(file.absolutePath)
+            frame = retriever.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST)
+            assertNotNull("expected a decodable frame at ${atUs}us in ${file.name}", frame)
+            val bitmap = frame!!
+            val left = (x0 * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+            val right = (x1 * bitmap.width).toInt().coerceIn(left + 1, bitmap.width)
+            val top = (y0 * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+            val bottom = (y1 * bitmap.height).toInt().coerceIn(top + 1, bitmap.height)
+            val w = right - left
+            val pixels = IntArray(w * (bottom - top))
+            bitmap.getPixels(pixels, 0, w, left, top, w, bottom - top)
+            var sum = 0.0
+            for (pixel in pixels) {
+                val r = (pixel shr 16) and 0xFF
+                val g = (pixel shr 8) and 0xFF
+                val b = pixel and 0xFF
+                sum += 0.2126 * r + 0.7152 * g + 0.0722 * b
+            }
             return sum / pixels.size
         } finally {
             frame?.recycle()
