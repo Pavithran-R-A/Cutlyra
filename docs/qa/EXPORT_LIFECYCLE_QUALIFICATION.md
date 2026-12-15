@@ -3,9 +3,13 @@
 Durable checklist for the export lifecycle gates opened by the final release
 closure brief. Update the **Status** and **SHA** cells only with evidence.
 
-Baseline: main `d47b1643` (PRs #168–#175 merged; Mobile CI 49253309872 and
-Bun CI 49253309897 SUCCESS, seven checks green). QA3 run 49303794121 built
-from `d47b1643` (SHA-256 `c5cd18ba…1fa1`); install pending owner unlock.
+Baseline: main `db60b278` (PR #178 merged 2026-12-15; PR head `6f40765a`,
+Mobile CI 49578942721 and Bun CI 49578942797 SUCCESS, seven checks green).
+PR #177 merged as `292b96dc` (Mobile CI 49499306699, Bun CI 49499306559
+SUCCESS). Earlier baseline: main `d47b1643` (PRs #168–#175 merged; Mobile
+CI 49253309872 and Bun CI 49253309897 SUCCESS, seven checks green). QA3
+run 49303794121 built from `d47b1643` (SHA-256 `c5cd18ba…1fa1`); install
+pending owner unlock.
 Earlier baseline `ba8c6291`: Mobile CI 48811020839 (R8 rerun 150129777307,
 154/154). Physical Gates A–D1–D5 PASS on QA3 `a76dae0c` — see below.
 
@@ -26,6 +30,9 @@ open PR, CI not yet green; **NOT RUN** = no evidence.
 | Cancellation during the software retry tier is terminal | IMPLEMENTED | `session.isCancelled` check before retry | review | none known | — |
 | Cancellation during Gallery publication never deletes the finished file | IMPLEMENTED | `session.commitOutput()` before verification; `finish` skips deletion for committed output | `a_committed_output_is_protected_from_a_late_cancel` | publication itself is not abortable (documented: a copy cannot be interrupted; it completes, then reports Done) | record as accepted behaviour |
 | Immediate retry works | IMPLEMENTED, CI PENDING | slot release in `finish` | instrumented test exports again on the same EDL right after a cancel | none known | same |
+| Still preparation off the main thread, transactional, attempt-owned | PASS (CI) | `StillProxyMaterializer.rewrite` on `prepareExecutor`; `ExportWorkspace` attempt dirs claimed/released per attempt | `ExportStillCombinationMatrixInstrumentedTest.cancelled_preparation_leaves_no_attempt_files`; matrix asserts no attempt dirs after every export (PR #178) | none known | — |
+| Container classification, not file name | PASS (CI) | `StillSourceProbe`: ≥1 sample for STILL_PROXY (stops at 2), image magic bytes for NOT_AV_CONTAINER, corrupt separated as UNREADABLE; extractor released on all paths | genuine moving video named `.png` keeps motion; genuine GIF/WebP preserved (PR #178) | none known | — |
+| Semantic pre-publication verification | PASS (CI) | `ExportOutputVerifier.expectedFor` from `MainTrackPlacements`; `verifyOutputAndReport` on `prepareExecutor`; rejected file deleted, exactly one terminal via `finish()`; bridge publishes only on `Event.Done` | `verifier_rejects_a_truncated_playable_mp4` (incl. 600 s bounded-allowance control); matrix timeline-end asserts (PR #178) | no interior-gap check (magnetic main track has none by construction) | — |
 
 ## B. Export workspace ownership
 
