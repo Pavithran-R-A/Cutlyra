@@ -212,7 +212,7 @@ object ExportOutputVerifier {
         projectEndTicks: Long,
     ): Boolean {
         fun audible(clip: app.cutlyra.editor.edl.EdlClip, placedStartTicks: Long): Boolean {
-            if (clip.muted || clip.assetId == null || placedStartTicks >= projectEndTicks) return false
+            if (clip.muted || clip.kind == "image" || clip.assetId == null || placedStartTicks >= projectEndTicks) return false
             val asset = edl.assetById(clip.assetId) ?: return false
             return asset.kind != app.cutlyra.editor.edl.EdlAssetKind.IMAGE && asset.hasAudio
         }
