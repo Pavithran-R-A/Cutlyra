@@ -152,6 +152,7 @@ object Media3Exporter {
             // `StillProxyMaterializer`): deleted by this attempt's own
             // cleanup, never shared with a newer attempt.
             val stillFiles = AtomicReference<List<File>>(emptyList())
+            val stillDir = AtomicReference<File?>(null)
             // One overlay instance and one resource owner PER ATTEMPT. A late
             // callback, a cancel or an immediate retry from an older attempt
             // can only retire and release the bitmaps that attempt created;
@@ -167,7 +168,16 @@ object Media3Exporter {
                 outputFile = outputFile,
                 onCleanup = {
                     resources.releaseAudio()
-                    StillProxyMaterializer.release(stillFiles.getAndSet(emptyList()))
+                    stillFiles.getAndSet(emptyList()).let { files ->
+                        // Attempt-owned stills live in exactly one directory
+                        // per attempt; deleting the files leaves the (now
+                        // empty) directory for the workspace sweep.
+                        StillProxyMaterializer.release(files)
+                    }
+                    stillDir.getAndSet(null)?.let { dir ->
+                        ExportWorkspace.release(dir)
+                        ExportWorkspace.deleteAttemptDir(dir)
+                    }
                 },
                 onEvent = onEvent,
                 resources = resources,
@@ -189,16 +199,17 @@ object Media3Exporter {
             // streaming AudioProcessor, and each finished WAV becomes an
             // audio-only item. A failure here fails the export (fail-closed)
             // rather than exporting untreated audio.
+            val cancellation = object : DenoiseCancellation {
+                override fun isCancelled(): Boolean =
+                    prepareCancelled || session.isCancelled
+            }
             prepareExecutor.execute {
                 val rendered = try {
                     ProcessedAudioExport.renderForEdl(
                         context = context,
                         edl = edl,
                         ticksPerSecond = edl.meta.ticksPerSecond,
-                        cancellation = object : DenoiseCancellation {
-                            override fun isCancelled(): Boolean =
-                                prepareCancelled || session.isCancelled
-                        },
+                        cancellation = cancellation,
                         onProgress = { fraction ->
                             mainHandler.post {
                                 if (activeSession === session && !session.hasOutcome) {
@@ -232,12 +243,63 @@ object Media3Exporter {
                     }
                     return@execute
                 }
+                // Still-proxy materialization runs HERE, on the background
+                // prepare thread, never on the main handler: frame
+                // extraction and PNG compression over many high-resolution
+                // stills blocked the UI on the POCO. It is transactional
+                // (a failure deletes this attempt's partial files) and
+                // cooperative (cancellation is checked between assets).
+                // It must finish BEFORE the composition is built, because
+                // it rewrites asset URIs; the main-thread block below only
+                // stores the result and starts the export.
+                val materialized = try {
+                    val attemptDir = ExportWorkspace.createAttemptDir(
+                        ExportWorkspace.root(context),
+                    )
+                    ExportWorkspace.claim(attemptDir)
+                    stillDir.set(attemptDir)
+                    val startedNs = System.nanoTime()
+                    val result = StillProxyMaterializer.rewrite(
+                        context = context,
+                        edl = edl,
+                        attemptDir = attemptDir,
+                        cancellation = cancellation,
+                    )
+                    android.util.Log.i(
+                        "cutlyra-export",
+                        "still preparation: ${result.files.size} still(s) in " +
+                            "${(System.nanoTime() - startedNs) / 1_000_000}ms",
+                    )
+                    result
+                } catch (cancelled: CancellationException) {
+                    mainHandler.post { finish(session, Event.Error("export cancelled")) }
+                    return@execute
+                } catch (unsupported: ExportUnsupportedException) {
+                    mainHandler.post {
+                        finish(
+                            session,
+                            Event.Error(
+                                diagnosticMessage(
+                                    unsupported,
+                                    "still proxy could not be prepared",
+                                ),
+                            ),
+                        )
+                    }
+                    return@execute
+                } catch (error: Exception) {
+                    android.util.Log.e("cutlyra-export", "still preparation failed", error)
+                    mainHandler.post {
+                        finish(session, Event.Error(diagnosticMessage(error, "still proxy could not be prepared")))
+                    }
+                    return@execute
+                }
                 mainHandler.post {
                     if (session.isCleanedUp) {
-                        // A cancel finalised this attempt while the pre-pass
-                        // was still running: its cleanup already ran, so these
-                        // late artifacts would never be released otherwise.
-                        ProcessedAudioExport.releaseArtifacts(rendered)
+                        // A cancel finalised this attempt while preparation
+                        // was still running: its cleanup already ran, so
+                        // release these late still files ourselves.
+                        StillProxyMaterializer.release(materialized.directory, materialized.files)
                         return@post
                     }
                     artifacts.set(rendered)
@@ -245,27 +307,11 @@ object Media3Exporter {
                         finish(session, Event.Error("export cancelled"))
                         return@post
                     }
-                    // Still-proxy materialization must happen BEFORE the
-                    // composition is built (it rewrites asset URIs), but
-                    // AFTER the cancel check above so a cancelled attempt
-                    // never writes files. Runs on the main handler like
-                    // `beginExport`; one frame per affected still, bounded.
-                    val effectiveEdl = try {
-                        val materialized = StillProxyMaterializer.rewrite(context, edl)
-                        stillFiles.set(materialized.files)
-                        materialized.edl
-                    } catch (unsupported: ExportUnsupportedException) {
-                        finish(session, Event.Error(diagnosticMessage(unsupported, "still proxy could not be prepared")))
-                        return@post
-                    }
-                    if (session.isCancelled || activeSession !== session) {
-                        finish(session, Event.Error("export cancelled"))
-                        return@post
-                    }
+                    stillFiles.set(materialized.files)
                     beginExport(
                         session = session,
                         context = context,
-                        edl = effectiveEdl,
+                        edl = materialized.edl,
                         overlayFrames = overlayFrames,
                         prerenderedOverlay = prerenderedOverlay,
                         processedAudio = rendered,
@@ -287,6 +333,11 @@ object Media3Exporter {
     ) {
         run {
             try {
+                // Semantic expectation, derived from the canonical plan
+                // BEFORE encoding: the same compressed timeline the
+                // composition will play. Verification compares the encoded
+                // file against this, never against Media3's self-report.
+                val expected = ExportOutputVerifier.expectedFor(edl)
                 val composition = EdlToComposition.buildComposition(
                     edl,
                     overlayFrames,
@@ -331,6 +382,7 @@ object Media3Exporter {
                     session = session,
                     context = context,
                     composition = composition,
+                    expected = expected,
                     mainHandler = mainHandler,
                     useSoftwareEncoder = false,
                     maxFramesInEncoder = encoderFrames,
@@ -432,6 +484,7 @@ object Media3Exporter {
         session: ExportSession,
         context: Context,
         composition: Composition,
+        expected: ExportOutputVerifier.ExpectedOutput,
         mainHandler: Handler,
         useSoftwareEncoder: Boolean,
         /** In-flight encoder frame bound (see `EncoderFrameBudget`). */
@@ -500,8 +553,13 @@ object Media3Exporter {
                     }
                     // From here on the file is a finished video: a cancel
                     // during verification/publication must not delete it.
+                    // NOTE: commit happens BEFORE semantic verification, so
+                    // a verification failure must delete the rejected file
+                    // itself and must never publish it (see
+                    // verifyOutputAndReport) — a committed-but-rejected
+                    // file is removed there explicitly.
                     session.commitOutput()
-                    verifyOutputAndReport(session, exportResult)
+                    verifyOutputAndReport(session, exportResult, expected)
                 }
 
                 override fun onError(
@@ -549,6 +607,7 @@ object Media3Exporter {
                             session = session,
                             context = context,
                             composition = composition,
+                            expected = expected,
                             mainHandler = mainHandler,
                             useSoftwareEncoder = true,
                             maxFramesInEncoder = maxFramesInEncoder,
@@ -597,9 +656,14 @@ object Media3Exporter {
      * the same defensive posture applies here." Re-probes the file Media3
      * itself just wrote, independent of `ExportResult`'s self-reported
      * numbers, using the same `MediaProbe` M4 already uses for imports. */
-    private fun verifyOutputAndReport(session: ExportSession, exportResult: ExportResult) {
+    private fun verifyOutputAndReport(
+        session: ExportSession,
+        exportResult: ExportResult,
+        expected: ExportOutputVerifier.ExpectedOutput,
+    ) {
         val outputFile = session.outputFile
         if (!outputFile.exists() || outputFile.length() == 0L) {
+            outputFile.delete()
             finish(session, Event.Error("export reported success but output file is missing or empty"))
             return
         }
@@ -616,6 +680,23 @@ object Media3Exporter {
                 ),
             )
             return
+        }
+        // Semantic verification BEFORE success is reported or the file is
+        // published: a readable, non-empty but TRUNCATED file (the Product
+        // Ad defect shape) must fail here, be deleted, and never reach the
+        // Gallery. The check is a bounded timestamp pass over the tracks
+        // (see ExportOutputVerifier), never a second decode.
+        when (val verdict = ExportOutputVerifier.verify(outputFile, expected)) {
+            is ExportOutputVerifier.Verdict.Pass -> Unit
+            is ExportOutputVerifier.Verdict.Fail -> {
+                android.util.Log.e(
+                    "cutlyra-export",
+                    "semantic verification failed for ${outputFile.name}: ${verdict.reason}",
+                )
+                outputFile.delete()
+                finish(session, Event.Error(verdict.reason))
+                return
+            }
         }
         finish(
             session,

@@ -73,7 +73,44 @@ describe("templateAssignmentForAsset", () => {
 			asset: { id: "asset-2", name: "photo.jpg", type: "image", duration: 0 },
 			slot,
 		});
-		expect(assignment.type).toBe(slot.kind);
-		expect(assignment.sourceDuration).toBeUndefined();
+		// A still in an IMAGE slot is the normal case. (A still in a VIDEO
+		// slot is refused — see the Product Ad test below.)
+		const expectedSlot = slot.kind === "video" ? template.mediaSlots.find((s) => s.kind === "image") ?? slot : slot;
+		const a = templateAssignmentForAsset({
+			asset: { id: "asset-2", name: "photo.jpg", type: "image", duration: 0 },
+			slot: expectedSlot,
+		});
+		expect(a).not.toBeNull();
+		if (!a) throw new Error("a still in an image slot must be accepted");
+		expect(a.type).toBe(expectedSlot.kind);
+		expect(a.sourceDuration).toBeUndefined();
+		void assignment;
+	});
+
+	test("a still filled into a video slot is refused, never stored as video (Product Ad custody defect)", () => {
+		// The 2026-12-14 POCO shape: a still assigned to the Product Ad
+		// `detail` VIDEO slot was stored as type:"video" with kind-VIDEO
+		// custody, and its one-frame proxy truncated the export at the
+		// fade window. The assignment must be refused at the source.
+		const template = TEMPLATES.find((candidate) => candidate.id === "product-ad");
+		if (!template) throw new Error("Product Ad template not found");
+		const videoSlot = template.mediaSlots.find((slot) => slot.kind === "video");
+		if (!videoSlot) throw new Error("Product Ad has no video slot");
+		const refused = templateAssignmentForAsset({
+			asset: { id: "still-1", name: "1000219261.png", type: "image", duration: 0 },
+			slot: videoSlot,
+		});
+		expect(refused).toBeNull();
+		// The benign direction stays allowed: a video in an image slot
+		// keeps the slot's image type (it plays one frame as a still).
+		const imageSlot = template.mediaSlots.find((slot) => slot.kind === "image");
+		if (!imageSlot) throw new Error("Product Ad has no image slot");
+		const accepted = templateAssignmentForAsset({
+			asset: { id: "video-1", name: "clip.mp4", type: "video", duration: 6 },
+			slot: imageSlot,
+		});
+		expect(accepted).not.toBeNull();
+		if (!accepted) throw new Error("a video in an image slot must be accepted");
+		expect(accepted.type).toBe(imageSlot.kind);
 	});
 });

@@ -1,0 +1,891 @@
+package app.cutlyra.editor.export
+
+import android.graphics.Bitmap
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.cutlyra.editor.edl.Edl
+import app.cutlyra.editor.edl.EdlAnimationChannel
+import app.cutlyra.editor.edl.EdlAsset
+import app.cutlyra.editor.edl.EdlAssetKind
+import app.cutlyra.editor.edl.EdlClip
+import app.cutlyra.editor.edl.EdlCrop
+import app.cutlyra.editor.edl.EdlKeyframe
+import app.cutlyra.editor.edl.EdlMask
+import app.cutlyra.editor.edl.EdlMeta
+import app.cutlyra.editor.edl.EdlOutput
+import app.cutlyra.editor.edl.EdlRational
+import app.cutlyra.editor.edl.EdlTrack
+import app.cutlyra.editor.edl.EdlTrackKind
+import app.cutlyra.editor.edl.EdlTrackType
+import app.cutlyra.editor.edl.EdlTransform
+import app.cutlyra.editor.edl.EdlTransition
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+
+/**
+ * Phase-3 regression matrix for still-proxy materialization
+ * (2026-12-15). PR #177 proved only case 1 (still → video across a fade).
+ * These cover every combination the Phase-1 audit identified as a
+ * different code path in [EdlToComposition]:
+ *
+ * the materializer must classify by CONTAINER (never filename alone), a
+ * genuine multi-frame video named `.png` must not be flattened to a PNG,
+ * an IMAGE-kind still must route through the image pipeline, motion and
+ * crop masks on a materialized still must take the prerender path with
+ * the still's full duration, and audio laid across stills must survive.
+ *
+ * Each export asserts all three evidence layers in order:
+ * 1. video sample times reach the compressed timeline end (catches
+ *    truncation that `OPTION_CLOSEST` luma cannot see),
+ * 2. decoded luma/colour content at probe points inside each segment
+ *    (never claims "no black frames anywhere" — selected points only),
+ * 3. deterministic cleanup state (attempt directory removed).
+ */
+@RunWith(AndroidJUnit4::class)
+class ExportStillCombinationMatrixInstrumentedTest {
+
+    private lateinit var context: android.content.Context
+    private lateinit var workDir: File
+
+    private val tps = 120_000L
+
+    private fun sec(value: Double): Long = (value * tps).toLong()
+    private fun ms(value: Long): Long = value * tps / 1000L
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        workDir = File(context.cacheDir, "still-matrix-${System.nanoTime()}").apply { mkdirs() }
+    }
+
+    // ------------------------------------------------------------------tests
+
+    /** Case 2: video → still with crossfade (the mirror of PR #177). */
+    @Test
+    fun video_first_then_still_across_fade_exports_the_full_timeline() {
+        val video = ColorBlockVideoFactory.create(
+            File(workDir, "v.mp4"),
+            background = Triple(200, 200, 200),
+            block = Triple(200, 200, 200),
+            durationUs = 2_500_000L,
+        )
+        // Misnamed ON PURPOSE: a `.png` name must not make the materializer
+        // flatten this genuine multi-frame video (Phase 1D) — it would
+        // freeze at its first frame and case 4's content check would fail.
+        val stillProxy = File(workDir, "1000219261.png").apply {
+            File(workDir, "still-v.mp4").copyTo(this)
+        }
+        val stillName = stillProxy.name
+
+        val out = export(
+            buildEdl(
+                clips = listOf(
+                    clip("clip-a", "asset-video", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(2.0)),
+                    clip("clip-b", "asset-still", startTicks = sec(2.0), durationTicks = sec(2.0), sourceEndTicks = sec(2.0)),
+                ),
+                assets = listOf(
+                    asset("asset-video", EdlAssetKind.VIDEO, video, durationTicks = sec(2.5), w = 320, h = 320, hasAudio = false),
+                    asset("asset-still", EdlAssetKind.VIDEO, stillProxy, durationTicks = sec(2.0), w = 320, h = 320, hasAudio = false),
+                ),
+                transitions = listOf(EdlTransition("t1", "clip-a", "crossfade", ms(400))),
+                canvasWidth = 320,
+                canvasHeight = 320,
+                outWidth = 320,
+                outHeight = 320,
+            ),
+        )
+
+        assertTimelineEnd(out, expectedEndUs = 3_600_000L, label = "video-first")
+        assertLumaNear(out, atUs = 1_000_000L, expected = 200.0, label = "video-first A(light)")
+        assertLumaNear(out, atUs = 3_000_000L, expected = 200.0, label = "video-first B(light)")
+    }
+
+    /** Case 1 (finalised geometry): IMAGE-kind still → video fade, both
+     *  segments dark/light distinguishable, changed-colour video proves the
+     *  still was not flattened from the video file. */
+    @Test
+    fun image_kind_still_then_video_across_fade() {
+        val stillFile = writePng(workDir, "hero.png", gray = 40)
+        val video = ColorBlockVideoFactory.create(
+            File(workDir, "look.mp4"),
+            background = Triple(210, 210, 210),
+            block = Triple(210, 210, 210),
+            durationUs = 2_500_000L,
+        )
+
+        val out = export(
+            buildEdl(
+                clips = listOf(
+                    clip("clip-a", "asset-still", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(2.0), kind = "image"),
+                    clip("clip-b", "asset-video", startTicks = sec(2.0), durationTicks = sec(2.0), sourceEndTicks = sec(2.0)),
+                ),
+                assets = listOf(
+                    asset("asset-still", EdlAssetKind.IMAGE, stillFile, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                    asset("asset-video", EdlAssetKind.VIDEO, video, durationTicks = sec(2.5), w = 320, h = 240, hasAudio = false),
+                ),
+                transitions = listOf(EdlTransition("t1", "clip-a", "crossfade", ms(400))),
+            ),
+        )
+
+        assertTimelineEnd(out, expectedEndUs = 3_600_000L, label = "image-still-first")
+        assertLumaNear(out, atUs = 1_000_000L, expected = 40.0, label = "image-still-first A(dark)")
+        assertLumaNear(out, atUs = 3_000_000L, expected = 210.0, label = "image-still-first B(light)")
+    }
+
+    /** Case 3: still → still across a fade — two materialized PNGs. */
+    @Test
+    fun still_to_still_across_fade() {
+        val stillA = writePng(workDir, "a-still.png", gray = 40)
+        val stillB = writePng(workDir, "b-still.png", gray = 200)
+
+        val out = export(
+            buildEdl(
+                clips = listOf(
+                    clip("clip-a", "asset-still-a", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(0.0), kind = "image"),
+                    clip("clip-b", "asset-still-b", startTicks = sec(2.0), durationTicks = sec(2.0), sourceEndTicks = sec(0.0), kind = "image"),
+                ),
+                assets = listOf(
+                    asset("asset-still-a", EdlAssetKind.IMAGE, stillA, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                    asset("asset-still-b", EdlAssetKind.IMAGE, stillB, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                ),
+                transitions = listOf(EdlTransition("t1", "clip-a", "crossfade", ms(400))),
+            ),
+        )
+
+        assertTimelineEnd(out, expectedEndUs = 3_600_000L, label = "still-still")
+        assertLumaNear(out, atUs = 1_000_000L, expected = 40.0, label = "still-still A")
+        assertLumaNear(out, atUs = 3_000_000L, expected = 200.0, label = "still-still B")
+    }
+
+    /** Case 4: still → video WITHOUT a transition (hard cut). */
+    @Test
+    fun still_then_video_hard_cut() {
+        val stillFile = writePng(workDir, "cut.png", gray = 40)
+        val video = ColorBlockVideoFactory.create(
+            File(workDir, "cut-v.mp4"),
+            background = Triple(210, 210, 210),
+            block = Triple(210, 210, 210),
+            durationUs = 2_000_000L,
+        )
+
+        val out = export(
+            buildEdl(
+                clips = listOf(
+                    clip("clip-a", "asset-still", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(0.0), kind = "image"),
+                    clip("clip-b", "asset-video", startTicks = sec(2.0), durationTicks = sec(2.0), sourceEndTicks = sec(2.0)),
+                ),
+                assets = listOf(
+                    asset("asset-still", EdlAssetKind.IMAGE, stillFile, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                    asset("asset-video", EdlAssetKind.VIDEO, video, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                ),
+            ),
+        )
+
+        assertTimelineEnd(out, expectedEndUs = 4_000_000L, label = "hard-cut")
+        assertLumaNear(out, atUs = 1_000_000L, expected = 40.0, label = "hard-cut A")
+        assertLumaNear(out, atUs = 3_000_000L, expected = 210.0, label = "hard-cut B")
+    }
+
+    /** Case 5: alternating still / video / still, two fades. */
+    @Test
+    fun alternating_still_video_still() {
+        val stillA = writePng(workDir, "alt-a.png", gray = 40)
+        val video = ColorBlockVideoFactory.create(
+            File(workDir, "alt-v.mp4"),
+            background = Triple(210, 210, 210),
+            block = Triple(210, 210, 210),
+            durationUs = 2_000_000L,
+        )
+        val stillC = writePng(workDir, "alt-c.png", gray = 40)
+
+        val out = export(
+            buildEdl(
+                clips = listOf(
+                    clip("clip-a", "asset-still-a", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(0.0), kind = "image"),
+                    clip("clip-b", "asset-video", startTicks = sec(2.0), durationTicks = sec(2.0), sourceEndTicks = sec(2.0)),
+                    clip("clip-c", "asset-still-c", startTicks = sec(4.0), durationTicks = sec(2.0), sourceEndTicks = sec(0.0), kind = "image"),
+                ),
+                assets = listOf(
+                    asset("asset-still-a", EdlAssetKind.IMAGE, stillA, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                    asset("asset-video", EdlAssetKind.VIDEO, video, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                    asset("asset-still-c", EdlAssetKind.IMAGE, stillC, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                ),
+                transitions = listOf(
+                    EdlTransition("t1", "clip-a", "crossfade", ms(400)),
+                    EdlTransition("t2", "clip-b", "crossfade", ms(400)),
+                ),
+            ),
+        )
+
+        // Compressed: 2 + (2-0.4) + (2-0.4) = 5.2 s.
+        assertTimelineEnd(out, expectedEndUs = 5_200_000L, label = "alternating")
+        assertLumaNear(out, atUs = 1_000_000L, expected = 40.0, label = "alternating A(dark)")
+        assertLumaNear(out, atUs = 2_800_000L, expected = 210.0, label = "alternating B(light)")
+        assertLumaNear(out, atUs = 4_800_000L, expected = 40.0, label = "alternating C(dark)")
+    }
+
+    /** Case 6: single still at an adjustable (non-default) duration. */
+    @Test
+    fun single_still_adjustable_duration() {
+        val stillFile = writePng(workDir, "single.png", gray = 120)
+
+        val out = export(
+            buildEdl(
+                clips = listOf(
+                    clip("only", "asset-still", startTicks = 0, durationTicks = sec(5.0), sourceEndTicks = sec(0.0), kind = "image"),
+                ),
+                assets = listOf(
+                    asset("asset-still", EdlAssetKind.IMAGE, stillFile, durationTicks = sec(5.0), w = 320, h = 240, hasAudio = false),
+                ),
+            ),
+        )
+
+        assertTimelineEnd(out, expectedEndUs = 5_000_000L, label = "single-still")
+        assertLumaNear(out, atUs = 2_500_000L, expected = 120.0, label = "single-still mid")
+    }
+
+    /** Case 7a: portrait still. */
+    @Test
+    fun portrait_still_geometry() {
+        val stillFile = writePng(workDir, "portrait.png", gray = 100, width = 240, height = 320)
+
+        val out = export(
+            buildEdl(
+                clips = listOf(
+                    clip("only", "asset-still", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(0.0), kind = "image"),
+                ),
+                assets = listOf(
+                    asset("asset-still", EdlAssetKind.IMAGE, stillFile, durationTicks = sec(2.0), w = 240, h = 320, hasAudio = false),
+                ),
+                canvasWidth = 240,
+                canvasHeight = 320,
+                outWidth = 240,
+                outHeight = 320,
+            ),
+        )
+
+        assertTimelineEnd(out, expectedEndUs = 2_000_000L, label = "portrait")
+        assertLumaNear(out, atUs = 1_000_000L, expected = 100.0, label = "portrait mid")
+    }
+
+    /** Case 7b: landscape still at 720p output. */
+    @Test
+    fun landscape_still_720p_geometry() {
+        val stillFile = writePng(workDir, "landscape.png", gray = 80, width = 640, height = 360)
+
+        val out = export(
+            buildEdl(
+                clips = listOf(
+                    clip("only", "asset-still", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(0.0), kind = "image"),
+                ),
+                assets = listOf(
+                    asset("asset-still", EdlAssetKind.IMAGE, stillFile, durationTicks = sec(2.0), w = 640, h = 360, hasAudio = false),
+                ),
+                canvasWidth = 1280,
+                canvasHeight = 720,
+                outWidth = 1280,
+                outHeight = 720,
+            ),
+        )
+
+        assertTimelineEnd(out, expectedEndUs = 2_000_000L, label = "landscape")
+        assertLumaNear(out, atUs = 1_000_000L, expected = 80.0, label = "landscape mid")
+    }
+
+    /** Case 8: crop + box mask + opacity-keyframed animated still. */
+    @Test
+    fun still_with_crop_mask_and_keyframes() {
+        val stillFile = writePng(workDir, "keyed.png", gray = 150)
+
+        val opacityRamp = EdlAnimationChannel(
+            propertyPath = "opacity",
+            componentKey = null,
+            extrapolationBefore = "hold",
+            extrapolationAfter = "hold",
+            keyframes = listOf(
+                EdlKeyframe("k1", 0L, 0.5),
+                EdlKeyframe("k2", sec(2.0), 0.5),
+            ),
+        )
+        val clip = clip(
+            clipId = "only",
+            assetId = "asset-still",
+            startTicks = 0,
+            durationTicks = sec(2.0),
+            sourceEndTicks = sec(0.0),
+            kind = "image",
+            crop = EdlCrop(0.0, 0.0, 0.5, 1.0),
+            animations = listOf(opacityRamp),
+            hasMasks = true,
+            masks = listOf(
+                EdlMask(
+                    "mask-1",
+                    "box",
+                    mapOf<String, Any?>(
+                        "centerX" to 0.0,
+                        "centerY" to 0.0,
+                        "width" to 0.5,
+                        "height" to 0.5,
+                        "rotation" to 0.0,
+                    ),
+                ),
+            ),
+        )
+
+        val out = export(
+            buildEdl(
+                clips = listOf(clip),
+                assets = listOf(
+                    asset("asset-still", EdlAssetKind.IMAGE, stillFile, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                ),
+            ),
+        )
+
+        assertTimelineEnd(out, expectedEndUs = 2_000_000L, label = "still-fx")
+        // Probe points away from the mask feather and the crop edge: the
+        // surviving content must be the still, dimmed by the opacity ramp.
+        assertLumaNear(out, atUs = 1_000_000L, expected = 150.0 * 0.5, label = "still-fx mid", tolerance = 45.0)
+    }
+
+    /** Case 9: Freeze Frame asset adjacent to a transition. A freeze is a
+     *  one-frame video proxy — the same container shape as a still proxy. */
+    @Test
+    fun freeze_asset_adjacent_to_transition() {
+        // A one-frame proxy named like a freeze export, holding a dark
+        // frame (the ColorBlockFactory writes a solid background when
+        // block == background).
+        val freeze = ColorBlockVideoFactory.create(
+            File(workDir, "freeze-1f.mp4"),
+            background = Triple(40, 40, 40),
+            block = Triple(40, 40, 40),
+            durationUs = 33_333L,
+            fps = 30,
+        )
+        val video = ColorBlockVideoFactory.create(
+            File(workDir, "after-freeze.mp4"),
+            background = Triple(210, 210, 210),
+            block = Triple(210, 210, 210),
+            durationUs = 2_500_000L,
+        )
+
+        val out = export(
+            buildEdl(
+                clips = listOf(
+                    clip("clip-a", "asset-freeze", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(2.0)),
+                    clip("clip-b", "asset-video", startTicks = sec(2.0), durationTicks = sec(2.0), sourceEndTicks = sec(2.0)),
+                ),
+                assets = listOf(
+                    asset("asset-freeze", EdlAssetKind.VIDEO, freeze, durationTicks = sec(2.0), w = 320, h = 320, hasAudio = false),
+                    asset("asset-video", EdlAssetKind.VIDEO, video, durationTicks = sec(2.5), w = 320, h = 320, hasAudio = false),
+                ),
+                transitions = listOf(EdlTransition("t1", "clip-a", "crossfade", ms(400))),
+                canvasWidth = 320,
+                canvasHeight = 320,
+                outWidth = 320,
+                outHeight = 320,
+            ),
+        )
+
+        assertTimelineEnd(out, expectedEndUs = 3_600_000L, label = "freeze-adjacent")
+        assertLumaNear(out, atUs = 1_000_000L, expected = 40.0, label = "freeze A(dark)")
+        assertLumaNear(out, atUs = 3_000_000L, expected = 210.0, label = "freeze B(light)")
+    }
+
+    /** Case 10: a legitimate 1-frame video played at 1× in a hard-cut
+     *  timeline must hold its frame for its full clip duration — the same
+     *  repair path as a still proxy. */
+    @Test
+    fun legitimate_one_frame_video_holds_its_frame() {
+        val oneFrame = ColorBlockVideoFactory.create(
+            File(workDir, "one-frame.mp4"),
+            background = Triple(40, 40, 40),
+            block = Triple(40, 40, 40),
+            durationUs = 33_333L,
+            fps = 30,
+        )
+
+        val out = export(
+            buildEdl(
+                clips = listOf(
+                    clip("only", "asset-one", startTicks = 0, durationTicks = sec(3.0), sourceEndTicks = sec(3.0)),
+                ),
+                assets = listOf(
+                    asset("asset-one", EdlAssetKind.VIDEO, oneFrame, durationTicks = sec(3.0), w = 320, h = 320, hasAudio = false),
+                ),
+                canvasWidth = 320,
+                canvasHeight = 320,
+                outWidth = 320,
+                outHeight = 320,
+            ),
+        )
+
+        assertTimelineEnd(out, expectedEndUs = 3_000_000L, label = "one-frame")
+        assertLumaNear(out, atUs = 2_000_000L, expected = 40.0, label = "one-frame late")
+    }
+
+    /** Case 11: audio spanning multiple still segments (silent-video stills
+     *  + a separate audible audio clip). The semantic verifier must Pass
+     *  (audio track present, reaching the timeline end) AND the export must
+     *  complete — a missing audio track or a truncated tail fails here. */
+    @Test
+    fun audio_spanning_multiple_stills() {
+        val stillA = writePng(workDir, "audio-a.png", gray = 60)
+        val stillB = writePng(workDir, "audio-b.png", gray = 180)
+        val bed = writeToneWav(File(workDir, "bed.wav"), hz = 300.0, seconds = 4.0)
+
+        val audioClip = EdlClip(
+            clipId = "audio-main",
+            kind = "audio",
+            assetId = "asset-bed",
+            name = "audio-main",
+            startTicks = 0,
+            durationTicks = sec(4.0),
+            sourceStartTicks = 0,
+            sourceEndTicks = sec(4.0),
+            speed = EdlRational(1, 1),
+            maintainPitch = false,
+            volumeDb = 0.0,
+            muted = false,
+            hidden = false,
+            transform = EdlTransform(0.0, 0.0, 1.0, 1.0, 0.0),
+            opacity = 1.0,
+            effects = emptyList(),
+            hasMasks = false,
+            animations = emptyList(),
+            params = emptyMap(),
+        )
+
+        val edl = buildEdl(
+            clips = listOf(
+                clip("clip-a", "asset-still-a", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(0.0), kind = "image"),
+                clip("clip-b", "asset-still-b", startTicks = sec(2.0), durationTicks = sec(2.0), sourceEndTicks = sec(0.0), kind = "image"),
+            ),
+            assets = listOf(
+                asset("asset-still-a", EdlAssetKind.IMAGE, stillA, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                asset("asset-still-b", EdlAssetKind.IMAGE, stillB, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                asset("asset-bed", EdlAssetKind.AUDIO, bed, durationTicks = sec(4.0), w = 0, h = 0, hasAudio = true),
+            ),
+            audioClips = listOf(audioClip),
+        )
+
+        val out = export(edl)
+
+        assertTimelineEnd(out, expectedEndUs = 4_000_000L, label = "audio-stills")
+        assertTrue(
+            "semantic verifier requires the audio track: export must contain audio",
+            audioLastSampleUs(out) >= 3_750_000L,
+        )
+        assertLumaNear(out, atUs = 1_000_000L, expected = 60.0, label = "audio-stills A")
+        assertLumaNear(out, atUs = 3_000_000L, expected = 180.0, label = "audio-stills B")
+    }
+
+    /** Phase 2 negative control: the verifier itself must REJECT a
+     *  truncated-but-playable MP4 (the Product Ad shape). */
+    @Test
+    fun verifier_rejects_a_truncated_playable_mp4() {
+        // Build a complete 3.6 s output, then expect verification against a
+        // 3.6 s expectation to PASS and against a longer one to FAIL.
+        val stillFile = writePng(workDir, "neg.png", gray = 100)
+        val out = export(
+            buildEdl(
+                clips = listOf(
+                    clip("only", "asset-still", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(0.0), kind = "image"),
+                ),
+                assets = listOf(
+                    asset("asset-still", EdlAssetKind.IMAGE, stillFile, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                ),
+            ),
+        )
+        val endUs = videoLastSampleUs(out)
+        assertTrue("fixture produced no video samples", endUs > 0)
+
+        val good = ExportOutputVerifier.verify(
+            out,
+            ExportOutputVerifier.ExpectedOutput(
+                visualEndUs = endUs, audioEndUs = endUs, requireAudio = false, width = 320, height = 240,
+            ),
+        )
+        assertTrue("exact-end file must pass, got $good", good is ExportOutputVerifier.Verdict.Pass)
+
+        val bad = ExportOutputVerifier.verify(
+            out,
+            ExportOutputVerifier.ExpectedOutput(
+                visualEndUs = endUs + 2_000_000L, audioEndUs = endUs, requireAudio = false, width = 320, height = 240,
+            ),
+        )
+        assertTrue(
+            "a file ending 2 s early must FAIL verification, got $bad",
+            bad is ExportOutputVerifier.Verdict.Fail,
+        )
+    }
+
+    /** Phase 1D: a genuine multi-frame video with an image extension must
+     *  NOT be flattened. The video is red for 1 s then green; if the
+     *  materializer flattened it to a PNG, the second half would still be
+     *  red. (SolidColorVideoFactory writes temporal colour segments.) */
+    @Test
+    fun genuinely_animated_video_named_png_is_not_flattened() {
+        val animated = SolidColorVideoFactory.create(
+            File(workDir, "animation.png"),
+            segments = listOf(
+                SolidColorVideoFactory.RED,
+                SolidColorVideoFactory.GREEN,
+            ),
+            segmentDurationUs = 1_000_000L,
+        )
+
+        val out = export(
+            buildEdl(
+                clips = listOf(
+                    clip("only", "asset-anim", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(2.0)),
+                ),
+                assets = listOf(
+                    asset("asset-anim", EdlAssetKind.VIDEO, animated, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                ),
+            ),
+        )
+
+        assertTimelineEnd(out, expectedEndUs = 2_000_000L, label = "genuine-anim")
+        SolidColorVideoFactory.assertSolidColor(out, 500_000L, "red")
+        SolidColorVideoFactory.assertSolidColor(out, 1_500_000L, "green")
+    }
+
+    /** Phase 1A/1C: a cancelled preparation leaves no attempt directory
+     *  behind and publishes no output. */
+    @Test
+    fun cancelled_preparation_leaves_no_attempt_dir() {
+        val stillFile = writePng(workDir, "cancel.png", gray = 90)
+        val edl = buildEdl(
+            clips = listOf(
+                clip("only", "asset-still", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(0.0), kind = "image"),
+            ),
+            assets = listOf(
+                asset("asset-still", EdlAssetKind.IMAGE, stillFile, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+            ),
+        )
+
+        // Drive the materializer directly with an already-cancelled token:
+        // it must clean its own attempt directory (transactional).
+        val attemptDir = ExportWorkspace.createAttemptDir(ExportWorkspace.root(context))
+        val cancelled = object :
+            app.cutlyra.editor.export.audio.DenoiseCancellation {
+            override fun isCancelled(): Boolean = true
+        }
+        var threw = false
+        try {
+            StillProxyMaterializer.rewrite(context, edl, attemptDir, cancelled)
+        } catch (_: StillProxyMaterializer.StillPreparationCancelled) {
+            threw = true
+        } catch (_: IllegalStateException) {
+            threw = true
+        }
+        assertTrue("cancelled preparation must abort", threw)
+        assertTrue(
+            "attempt directory must be deleted after cancellation",
+            !attemptDir.exists(),
+        )
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private fun export(edl: Edl): File {
+        val out = File(workDir, "out-${System.nanoTime()}.mp4")
+        val latch = CountDownLatch(1)
+        val events = CopyOnWriteArrayList<Media3Exporter.Event>()
+        Media3Exporter.start(context, edl, out) { event ->
+            events.add(event)
+            if (event is Media3Exporter.Event.Done || event is Media3Exporter.Event.Error) {
+                latch.countDown()
+            }
+        }
+        assertTrue(
+            "export did not terminate within 180s: $events",
+            latch.await(180, TimeUnit.SECONDS),
+        )
+        val terminal = events.lastOrNull()
+        assertTrue("expected export success, got: $terminal", terminal is Media3Exporter.Event.Done)
+        assertTrue("export produced no file", (terminal as Media3Exporter.Event.Done).outputFile.length() > 0)
+        assertNoAttemptDirsLeft()
+        return terminal.outputFile
+    }
+
+    private fun assertNoAttemptDirsLeft() {
+        val root = ExportWorkspace.root(context)
+        val leftovers = root.listFiles()
+            ?.filter { ExportWorkspace.isManagedAttemptDir(it) }
+            ?: emptyList()
+        assertTrue(
+            "attempt directories leaked after a finished export: $leftovers",
+            leftovers.isEmpty(),
+        )
+    }
+
+    private fun assertTimelineEnd(out: File, expectedEndUs: Long, label: String) {
+        val lastUs = videoLastSampleUs(out)
+        assertTrue("$label: exported no video frames", lastUs > 0)
+        assertTrue(
+            "$label: timeline truncated — last video sample at ${lastUs}us, expected near ${expectedEndUs}us",
+            abs(lastUs.toDouble() - expectedEndUs) <= 150_000.0,
+        )
+    }
+
+    private fun assertLumaNear(
+        out: File,
+        atUs: Long,
+        expected: Double,
+        label: String,
+        tolerance: Double = 35.0,
+    ) {
+        val actual = meanLuma(out, atUs)
+        assertTrue(
+            "$label: luma at ${atUs}us was $actual, expected near $expected",
+            abs(actual - expected) <= tolerance,
+        )
+    }
+
+    private fun videoLastSampleUs(file: File): Long =
+        lastSampleUs(file, prefix = "video/")
+
+    private fun audioLastSampleUs(file: File): Long =
+        lastSampleUs(file, prefix = "audio/")
+
+    private fun lastSampleUs(file: File, prefix: String): Long {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.absolutePath)
+            var track = -1
+            for (index in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(index)
+                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith(prefix)) {
+                    track = index
+                    break
+                }
+            }
+            if (track < 0) return -1L
+            extractor.selectTrack(track)
+            var last = -1L
+            while (true) {
+                val time = extractor.sampleTime
+                if (time < 0) break
+                last = time
+                if (!extractor.advance()) break
+            }
+            return last
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun meanLuma(file: File, atUs: Long): Double {
+        val retriever = MediaMetadataRetriever()
+        var frame: Bitmap? = null
+        try {
+            retriever.setDataSource(file.absolutePath)
+            frame = retriever.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST)
+            assertNotNull("expected a decodable frame at ${atUs}us in ${file.name}", frame)
+            val bitmap = frame!!
+            val pixels = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            var sum = 0.0
+            for (pixel in pixels) {
+                val r = (pixel shr 16) and 0xFF
+                val g = (pixel shr 8) and 0xFF
+                val b = pixel and 0xFF
+                sum += 0.2126 * r + 0.7152 * g + 0.0722 * b
+            }
+            assertTrue(
+                "unexpected black frame at ${atUs}us: luma=${sum / pixels.size}",
+                sum / pixels.size > 5.0,
+            )
+            return sum / pixels.size
+        } finally {
+            frame?.recycle()
+            retriever.release()
+        }
+    }
+
+    private fun writePng(dir: File, name: String, gray: Int, width: Int = 320, height: Int = 240): File {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val color = (0xFF shl 24) or (gray shl 16) or (gray shl 8) or gray
+        bitmap.eraseColor(color)
+        val file = File(dir, name)
+        file.outputStream().use { out ->
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
+        }
+        bitmap.recycle()
+        return file
+    }
+
+    private fun writeToneWav(file: File, hz: Double, seconds: Double): File {
+        val sampleRate = 44_100
+        val samples = (seconds * sampleRate).toInt()
+        val dataSize = samples * 2
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray(Charsets.US_ASCII))
+        header.putInt(36 + dataSize)
+        header.put("WAVE".toByteArray(Charsets.US_ASCII))
+        header.put("fmt ".toByteArray(Charsets.US_ASCII))
+        header.putInt(16)
+        header.putShort(1)
+        header.putShort(1)
+        header.putInt(sampleRate)
+        header.putInt(sampleRate * 2)
+        header.putShort(2)
+        header.putShort(16)
+        header.put("data".toByteArray(Charsets.US_ASCII))
+        header.putInt(dataSize)
+        file.outputStream().use { out ->
+            out.write(header.array())
+            val bytes = ByteBuffer.allocate(samples * 2).order(ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until samples) {
+                val t = i / sampleRate.toDouble()
+                val value = (8_000 * sin(2 * PI * hz * t)).toInt().toShort()
+                bytes.putShort(value)
+            }
+            out.write(bytes.array())
+        }
+        return file
+    }
+
+    // ------------------------------------------------------------------ EDL
+
+    private fun asset(
+        assetId: String,
+        kind: EdlAssetKind,
+        file: File,
+        durationTicks: Long,
+        w: Int,
+        h: Int,
+        hasAudio: Boolean,
+    ) = EdlAsset(
+        assetId = assetId,
+        kind = kind,
+        name = file.name,
+        sourceUri = file.toURI().toString(),
+        codec = null,
+        width = w,
+        height = h,
+        durationTicks = durationTicks,
+        rotationDegrees = 0,
+        hasAudio = hasAudio,
+    )
+
+    private fun clip(
+        clipId: String,
+        assetId: String,
+        startTicks: Long,
+        durationTicks: Long,
+        sourceEndTicks: Long,
+        kind: String = "video",
+        crop: EdlCrop = EdlCrop(),
+        animations: List<EdlAnimationChannel> = emptyList(),
+        hasMasks: Boolean = false,
+        masks: List<EdlMask> = emptyList(),
+    ) = EdlClip(
+        clipId = clipId,
+        kind = kind,
+        assetId = assetId,
+        name = clipId,
+        startTicks = startTicks,
+        durationTicks = durationTicks,
+        sourceStartTicks = 0,
+        sourceEndTicks = sourceEndTicks,
+        speed = EdlRational(1, 1),
+        maintainPitch = false,
+        volumeDb = 0.0,
+        muted = false,
+        hidden = false,
+        transform = EdlTransform(0.0, 0.0, 1.0, 1.0, 0.0),
+        opacity = 1.0,
+        crop = crop,
+        effects = emptyList(),
+        hasMasks = hasMasks,
+        masks = masks,
+        animations = animations,
+        params = emptyMap(),
+    )
+
+    private fun buildEdl(
+        clips: List<EdlClip>,
+        assets: List<EdlAsset> = emptyList(),
+        transitions: List<EdlTransition> = emptyList(),
+        audioClips: List<EdlClip> = emptyList(),
+        canvasWidth: Int = 320,
+        canvasHeight: Int = 240,
+        outWidth: Int = 320,
+        outHeight: Int = 240,
+    ): Edl {
+        val tracks = mutableListOf(
+            EdlTrack(
+                trackId = "main",
+                kind = EdlTrackKind.MAIN,
+                trackType = EdlTrackType.VIDEO,
+                name = "Main",
+                zIndex = 0,
+                muted = false,
+                hidden = false,
+                clips = clips,
+            ),
+        )
+        if (audioClips.isNotEmpty()) {
+            tracks.add(
+                EdlTrack(
+                    trackId = "audio-main",
+                    kind = EdlTrackKind.AUDIO,
+                    trackType = EdlTrackType.AUDIO,
+                    name = "Audio",
+                    zIndex = 0,
+                    muted = false,
+                    hidden = false,
+                    clips = audioClips,
+                ),
+            )
+        }
+        return Edl(
+            meta = EdlMeta(
+                edlVersion = 1,
+                generator = "cutlyra-still-matrix-test",
+                ticksPerSecond = tps,
+                frameRate = EdlRational(30, 1),
+                canvasWidth = canvasWidth,
+                canvasHeight = canvasHeight,
+                projectId = "p",
+                projectName = "P",
+                sceneId = "s",
+                sceneName = "S",
+                durationTicks = clips.maxOf { it.startTicks + it.durationTicks },
+            ),
+            assets = assets,
+            tracks = tracks,
+            transitions = transitions,
+            overlays = emptyList(),
+            output = EdlOutput(
+                container = "mp4",
+                videoCodec = "avc1",
+                audioCodec = "mp4a",
+                bitrate = 4_000_000,
+                fps = EdlRational(30, 1),
+                resolutionWidth = outWidth,
+                resolutionHeight = outHeight,
+                includeAudio = true,
+            ),
+        )
+    }
+
+}
