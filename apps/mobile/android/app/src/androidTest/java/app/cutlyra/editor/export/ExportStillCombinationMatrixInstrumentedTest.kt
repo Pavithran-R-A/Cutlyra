@@ -386,7 +386,7 @@ class ExportStillCombinationMatrixInstrumentedTest {
         val out = export(
             buildEdl(
                 clips = listOf(
-                    clip("clip-a", "asset-freeze", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(2.0)),
+                    clip("clip-a", "asset-freeze", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(2.0), kind = "image"),
                     clip("clip-b", "asset-video", startTicks = sec(2.0), durationTicks = sec(2.0), sourceEndTicks = sec(2.0)),
                 ),
                 assets = listOf(
@@ -422,7 +422,7 @@ class ExportStillCombinationMatrixInstrumentedTest {
         val out = export(
             buildEdl(
                 clips = listOf(
-                    clip("only", "asset-one", startTicks = 0, durationTicks = sec(3.0), sourceEndTicks = sec(3.0)),
+                    clip("only", "asset-one", startTicks = 0, durationTicks = sec(3.0), sourceEndTicks = sec(3.0), kind = "image"),
                 ),
                 assets = listOf(
                     asset("asset-one", EdlAssetKind.VIDEO, oneFrame, durationTicks = sec(3.0), w = 320, h = 320, hasAudio = false),

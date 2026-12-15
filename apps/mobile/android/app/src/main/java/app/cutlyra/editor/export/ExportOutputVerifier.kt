@@ -91,6 +91,9 @@ object ExportOutputVerifier {
         val placements = MainTrackPlacements.build(mainClips, edl.transitions)
         val mainEndTicks = placements.placedClips
             .maxOfOrNull { it.clip.startTicks + it.clip.durationTicks } ?: 0L
+        // PlacedClip.clip is already NORMALIZED by MainTrackPlacements.build:
+        // its startTicks is the base-sequence position and its durationTicks
+        // the post-trim span. The originals would double-count overlaps.
         val overlayVisualEndTicks = edl.tracks
             .asSequence()
             .filter {
@@ -126,81 +129,83 @@ object ExportOutputVerifier {
         if (!file.isFile || file.length() == 0L) {
             return Verdict.Fail("export file is missing or empty")
         }
-        val extractor = MediaExtractor()
+        // One extractor reads the track headers; each track's samples are
+        // scanned with a fresh extractor in lastSampleUs.
+        val probe = MediaExtractor()
         try {
-            extractor.setDataSource(file.absolutePath)
+            probe.setDataSource(file.absolutePath)
         } catch (error: Exception) {
             return Verdict.Fail(
                 "export file is unreadable: ${error.message ?: error.javaClass.simpleName}",
             )
         }
         try {
-            var videoTrack = -1
-            var audioTrack = -1
-            var width = -1
-            var height = -1
-            for (index in 0 until extractor.trackCount) {
-                val format = extractor.getTrackFormat(index)
-                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
-                when {
-                    mime.startsWith("video/") && videoTrack < 0 -> {
-                        videoTrack = index
-                        if (format.containsKey(MediaFormat.KEY_WIDTH)) {
-                            width = format.getInteger(MediaFormat.KEY_WIDTH)
-                        }
-                        if (format.containsKey(MediaFormat.KEY_HEIGHT)) {
-                            height = format.getInteger(MediaFormat.KEY_HEIGHT)
-                        }
+        var videoTrack = -1
+        var audioTrack = -1
+        var width = -1
+        var height = -1
+        for (index in 0 until probe.trackCount) {
+            val format = probe.getTrackFormat(index)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+            when {
+                mime.startsWith("video/") && videoTrack < 0 -> {
+                    videoTrack = index
+                    if (format.containsKey(MediaFormat.KEY_WIDTH)) {
+                        width = format.getInteger(MediaFormat.KEY_WIDTH)
                     }
-                    mime.startsWith("audio/") && audioTrack < 0 -> audioTrack = index
+                    if (format.containsKey(MediaFormat.KEY_HEIGHT)) {
+                        height = format.getInteger(MediaFormat.KEY_HEIGHT)
+                    }
                 }
+                mime.startsWith("audio/") && audioTrack < 0 -> audioTrack = index
             }
-            if (videoTrack < 0) return Verdict.Fail("export has no video track")
-            // Media3 may code portrait video as landscape plus a 90/270
-            // degree display matrix. Geometry must use the presented size.
-            val rotationDegrees = videoRotationDegrees(file.absolutePath)
-            val displayWidth = if (rotationDegrees % 180 == 90) height else width
-            val displayHeight = if (rotationDegrees % 180 == 90) width else height
-            if (displayWidth != expected.width || displayHeight != expected.height) {
-                return Verdict.Fail(
-                    "export geometry ${displayWidth}x$displayHeight does not match the requested " +
-                        "${expected.width}x${expected.height}",
-                )
-            }
-            val videoEnd = lastSampleUs(extractor, videoTrack)
-                ?: return Verdict.Fail("export video track has no samples")
-            val videoAllowanceUs = maxOf(END_TOLERANCE_US, expected.visualEndUs / 20L)
-            if (videoEnd < expected.visualEndUs - videoAllowanceUs) {
-                return Verdict.Fail(
-                    "export video ends at ${videoEnd / 1000.0}s but the timeline should " +
-                        "reach ${expected.visualEndUs / 1000.0}s — the export is truncated",
-                )
-            }
-            if (expected.requireAudio) {
-                if (audioTrack < 0) {
-                    return Verdict.Fail("export has no audio track but the project has audible audio")
-                }
-                val audioEnd = lastSampleUs(extractor, audioTrack)
-                    ?: return Verdict.Pass
-                // Audio may legitimately outlast the picture (an intentional
-                // tail); it may not end materially before it. Media3 may
-                // represent all-silent audio as a track with no samples;
-                // presence of the track is the required signal here.
-                val audioAllowanceUs = maxOf(AUDIO_END_TOLERANCE_US, expected.audioEndUs / 20L)
-                if (audioEnd < expected.audioEndUs - audioAllowanceUs) {
-                    return Verdict.Fail(
-                        "export audio ends at ${audioEnd / 1000.0}s but the timeline should " +
-                            "reach ${expected.audioEndUs / 1000.0}s — the audio is truncated",
-                    )
-                }
-            }
-            return Verdict.Pass
-        } catch (error: Exception) {
+        }
+        if (videoTrack < 0) return Verdict.Fail("export has no video track")
+        // Media3 may code portrait video as landscape plus a 90/270
+        // degree display matrix. Geometry must use the presented size.
+        val rotationDegrees = videoRotationDegrees(file.absolutePath)
+        val displayWidth = if (rotationDegrees % 180 == 90) height else width
+        val displayHeight = if (rotationDegrees % 180 == 90) width else height
+        if (displayWidth != expected.width || displayHeight != expected.height) {
             return Verdict.Fail(
-                "export could not be verified: ${error.message ?: error.javaClass.simpleName}",
+                "export geometry ${displayWidth}x$displayHeight does not match the requested " +
+                    "${expected.width}x${expected.height}",
             )
+        }
+        val videoEnd = lastSampleUs(file, videoTrack)
+            ?: return Verdict.Fail("export video track has no samples")
+        val videoAllowanceUs = maxOf(END_TOLERANCE_US, expected.visualEndUs / 20L)
+        if (videoEnd < expected.visualEndUs - videoAllowanceUs) {
+            return Verdict.Fail(
+                "export video ends at ${videoEnd / 1000.0}s but the timeline should " +
+                    "reach ${expected.visualEndUs / 1000.0}s — the export is truncated",
+            )
+        }
+        if (expected.requireAudio) {
+            if (audioTrack < 0) {
+                return Verdict.Fail("export has no audio track but the project has audible audio")
+            }
+            val audioEnd = lastSampleUs(file, audioTrack)
+                ?: return Verdict.Pass
+            // Audio may legitimately outlast the picture (an intentional
+            // tail); it may not end materially before it. Media3 may
+            // represent all-silent audio as a track with no samples;
+            // presence of the track is the required signal here.
+            val audioAllowanceUs = maxOf(AUDIO_END_TOLERANCE_US, expected.audioEndUs / 20L)
+            if (audioEnd < expected.audioEndUs - audioAllowanceUs) {
+                return Verdict.Fail(
+                    "export audio ends at ${audioEnd / 1000.0}s but the timeline should " +
+                        "reach ${expected.audioEndUs / 1000.0}s — the audio is truncated",
+                )
+            }
+        }
+        return Verdict.Pass
+        } catch (error: Exception) {
+        return Verdict.Fail(
+            "export could not be verified: ${error.message ?: error.javaClass.simpleName}",
+        )
         } finally {
-            extractor.release()
+            probe.release()
         }
     }
 
@@ -244,24 +249,31 @@ object ExportOutputVerifier {
      * track has no samples. Also rejects a backward step: presentation
      * order from a muxed file must not run backwards.
      */
-    private fun lastSampleUs(extractor: MediaExtractor, track: Int): Long? {
-        // Seek calls are per-extractor, so a previous track's scans can
-        // leave the sample cursor at that track's end. Seek to the start
-        // so this track is scanned from its own first sample.
-        extractor.seekTo(0L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
-        extractor.selectTrack(track)
-        var previous = -1L
-        var last = -1L
-        var count = 0
-        while (true) {
-            val time = extractor.sampleTime
-            if (time < 0) break
-            if (time < previous) return null
-            previous = time
-            last = time
-            count++
-            if (!extractor.advance()) break
+    private fun lastSampleUs(file: File, track: Int): Long? {
+        // A fresh extractor per scan: seeking or selecting on a shared
+        // extractor leaves the shared sample cursor at the previous
+        // track's end, and a seek before the first select can leave no
+        // samples readable at all. Select first, then seek to the start.
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.absolutePath)
+            extractor.selectTrack(track)
+            extractor.seekTo(0L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+            var previous = -1L
+            var last = -1L
+            var count = 0
+            while (true) {
+                val time = extractor.sampleTime
+                if (time < 0) break
+                if (time < previous) return null
+                previous = time
+                last = time
+                count++
+                if (!extractor.advance()) break
+            }
+            return if (count == 0) null else last
+        } finally {
+            extractor.release()
         }
-        return if (count == 0) null else last
     }
 }

@@ -72,11 +72,15 @@ class ExportDuckingInstrumentedTest {
         context = ApplicationProvider.getApplicationContext()
         testContext = InstrumentationRegistry.getInstrumentation().context
         workDir = File(context.cacheDir, "ducking_${System.nanoTime()}").apply { mkdirs() }
-        val sourceClip = File(workDir, "source.mp4")
-        testContext.resources.openRawResource(R.raw.test_clip).use { input ->
-            sourceClip.outputStream().use { output -> input.copyTo(output) }
-        }
-        videoOnly = createVideoOnlyFixture(sourceClip)
+        // A true 3 s silent source: the suite declares spans up to 3 s, and
+        // Media3 clamps a video item to the container's real duration, so a
+        // 2 s fixture clip would produce a truncated export.
+        videoOnly = PatternVideoFactory.create(
+            File(workDir, "video_only.mp4"),
+            width = 320,
+            height = 240,
+            durationUs = 3_000_000L,
+        )
     }
 
     @After
@@ -86,50 +90,6 @@ class ExportDuckingInstrumentedTest {
     }
 
     // --------------------------------------------------------------- fixtures
-
-    private fun createVideoOnlyFixture(source: File): File {
-        val destination = File(workDir, "video_only.mp4")
-        val extractor = MediaExtractor()
-        val muxer = MediaMuxer(destination.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-        var muxerStarted = false
-        try {
-            extractor.setDataSource(source.absolutePath)
-            var sourceVideoTrack = -1
-            for (index in 0 until extractor.trackCount) {
-                val mime = extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)
-                if (mime?.startsWith("video/") == true) {
-                    sourceVideoTrack = index
-                    break
-                }
-            }
-            assertTrue("source fixture must contain a video track", sourceVideoTrack >= 0)
-            val videoFormat = extractor.getTrackFormat(sourceVideoTrack)
-            val destinationTrack = muxer.addTrack(videoFormat)
-            extractor.selectTrack(sourceVideoTrack)
-            muxer.start()
-            muxerStarted = true
-            val requested = if (videoFormat.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
-                videoFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
-            } else {
-                0
-            }
-            val buffer = ByteBuffer.allocate(maxOf(1_048_576, requested))
-            val info = MediaCodec.BufferInfo()
-            while (true) {
-                buffer.clear()
-                val size = extractor.readSampleData(buffer, 0)
-                if (size < 0) break
-                info.set(0, size, extractor.sampleTime, extractor.sampleFlags)
-                muxer.writeSampleData(destinationTrack, buffer, info)
-                extractor.advance()
-            }
-        } finally {
-            if (muxerStarted) muxer.stop()
-            muxer.release()
-            extractor.release()
-        }
-        return destination
-    }
 
     /** Mono 16-bit WAV of a constant tone at a fixed amplitude. */
     private fun synthesizeWav(hz: Double, seconds: Double, name: String): File {
