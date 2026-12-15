@@ -245,7 +245,10 @@ object ExportOutputVerifier {
      * order from a muxed file must not run backwards.
      */
     private fun lastSampleUs(extractor: MediaExtractor, track: Int): Long? {
-        extractor.unselectAll()
+        // Seek calls are per-extractor, so a previous track's scans can
+        // leave the sample cursor at that track's end. Seek to the start
+        // so this track is scanned from its own first sample.
+        extractor.seekTo(0L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
         extractor.selectTrack(track)
         var previous = -1L
         var last = -1L
