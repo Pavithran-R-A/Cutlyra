@@ -278,12 +278,14 @@ class ExportStillFirstCrossfadeInstrumentedTest {
         val eglContext = EGL14.eglCreateContext(
             eglDisplay,
             config,
+            EGL14.EGL_NO_CONTEXT,
             intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE),
             0,
         )
         val eglSurface = EGL14.eglCreateWindowSurface(
             eglDisplay,
             config,
+            inputSurface,
             intArrayOf(EGL14.EGL_NONE),
             0,
         )
