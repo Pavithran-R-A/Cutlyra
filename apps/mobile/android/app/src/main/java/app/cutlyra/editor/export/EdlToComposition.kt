@@ -1043,16 +1043,14 @@ object EdlToComposition {
         return extension in STILL_IMAGE_EXTENSIONS
     }
 
-    companion object {
-        /**
-         * File extensions that positively identify a still image. A video
-         * file never ends in one of these, so this cannot misclassify a
-         * legitimate short or VFR video (see `isStillImageClip`).
-         */
-        private val STILL_IMAGE_EXTENSIONS: Set<String> = setOf(
-            "png", "jpg", "jpeg", "webp", "bmp", "gif", "avif", "heic", "heif",
-        )
-    }
+    /**
+     * File extensions that positively identify a still image. A video
+     * file never ends in one of these, so this cannot misclassify a
+     * legitimate short or VFR video (see `isStillImageClip`).
+     */
+    private val STILL_IMAGE_EXTENSIONS: Set<String> = setOf(
+        "png", "jpg", "jpeg", "webp", "bmp", "gif", "avif", "heic", "heif",
+    )
 
     /**
      * An audio-only item that plays an already-rendered denoised WAV.
