@@ -940,7 +940,7 @@ object EdlToComposition {
         transitionEffects: List<Effect> = emptyList(),
     ): List<EditedMediaItem> {
         val gif = asset.gif
-        val isImageClip = clip.kind == "image" || asset.kind == EdlAssetKind.IMAGE
+        val isImageClip = isStillImageClip(clip, asset)
         if (gif != null && gif.frames.isNotEmpty() && isImageClip) {
             val spans = GifFrameTimeline.spans(
                 GifFrameTimelineArgs(
@@ -1007,6 +1007,50 @@ object EdlToComposition {
                 backgroundBlurIntensity = backgroundBlurIntensity,
                 transitionEffects = transitionEffects,
             ),
+        )
+    }
+
+    /**
+     * True when this clip is a positively identified still image.
+     *
+     * Positive kind evidence (clip/asset kind says image) is sufficient.
+     * The fallback is deliberately narrow: a still whose asset NAME ends in
+     * a still-image extension. It exists for custody where the importer
+     * stored the still as a one-frame VIDEO proxy (asset kind VIDEO, clip
+     * kind "video", e.g. `1000219261.png` on the Product Ad device project):
+     * Media3 decodes that proxy at its single 0-duration sample and the
+     * base sequence ends at the fade window's start, truncating every
+     * following clip (POCO 2026-12-14; emulator `ExportStillFirstCrossfade-
+     * InstrumentedTest`: last sample 1.6 s of 3.6 s). Routing it through
+     * the image pipeline synthesises frames for the clip's full duration at
+     * the export frame rate — same bitmap, zero unbounded frame buffers.
+     *
+     * A genuine short video keeps kind VIDEO and a video-file name
+     * (`.mp4`/`.mov`/...), so it is never reclassified: its real samples
+     * still decode. The name test is the only evidence available here —
+     * probing the container for a 1-frame video asset would need a decode
+     * pass the exporter deliberately avoids — and it is exact here because
+     * custody names the downloaded file by its original name, extension
+     * included.
+     */
+    private fun isStillImageClip(
+        clip: EdlClip,
+        asset: EdlAsset,
+    ): Boolean {
+        if (clip.kind == "image" || asset.kind == EdlAssetKind.IMAGE) return true
+        val name = asset.name.lowercase()
+        val extension = name.substringAfterLast('.', "")
+        return extension in STILL_IMAGE_EXTENSIONS
+    }
+
+    companion object {
+        /**
+         * File extensions that positively identify a still image. A video
+         * file never ends in one of these, so this cannot misclassify a
+         * legitimate short or VFR video (see `isStillImageClip`).
+         */
+        private val STILL_IMAGE_EXTENSIONS: Set<String> = setOf(
+            "png", "jpg", "jpeg", "webp", "bmp", "gif", "avif", "heic", "heif",
         )
     }
 
@@ -1154,8 +1198,7 @@ object EdlToComposition {
         // so a chroma key added between an Adjust and a Filter keys the ADJUSTED
         // frame and is then itself graded — not "all grades, then all keys".
         val sourceUri = requireNotNull(asset.sourceUri) // requireAsset() already guaranteed non-null.
-        val isImage = clip.kind == "image" || asset.kind == EdlAssetKind.IMAGE
-
+        val isImage = isStillImageClip(clip, asset)
         val mediaItemBuilder = MediaItem.Builder().setUri(sourceUri)
         if (isImage) {
             // A still has no track of its own to decode, so media3 asks the

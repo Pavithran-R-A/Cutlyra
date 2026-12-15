@@ -173,10 +173,10 @@ class ExportStillFirstCrossfadeInstrumentedTest {
         val oneSecondTicks = ticksPerSecond
         val clipTicks = 2 * oneSecondTicks
 
-        fun asset(assetId: String, source: File, assetDurationTicks: Long) = EdlAsset(
+        fun asset(assetId: String, source: File, assetDurationTicks: Long, name: String = source.name) = EdlAsset(
             assetId = assetId,
             kind = EdlAssetKind.VIDEO,
-            name = source.name,
+            name = name,
             sourceUri = source.toURI().toString(),
             codec = null,
             width = 320,
@@ -233,7 +233,8 @@ class ExportStillFirstCrossfadeInstrumentedTest {
                 durationTicks = 2 * clipTicks,
             ),
             assets = listOf(
-                asset("asset-still", stillFile, clipTicks),
+                // Custody keeps the ORIGINAL still file name, extension included.
+                asset("asset-still", stillFile, clipTicks, name = "1000219261.png"),
                 asset("asset-video", videoFile, clipTicks + clipTicks / 4),
             ),
             tracks = listOf(
