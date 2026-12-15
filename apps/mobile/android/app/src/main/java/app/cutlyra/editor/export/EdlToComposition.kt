@@ -1033,7 +1033,7 @@ object EdlToComposition {
      * custody names the downloaded file by its original name, extension
      * included.
      */
-    private fun isStillImageClip(
+    internal fun isStillImageClip(
         clip: EdlClip,
         asset: EdlAsset,
     ): Boolean {
