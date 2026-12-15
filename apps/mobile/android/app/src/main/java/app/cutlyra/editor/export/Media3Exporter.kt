@@ -559,7 +559,7 @@ object Media3Exporter {
                     // verifyOutputAndReport) — a committed-but-rejected
                     // file is removed there explicitly.
                     session.commitOutput()
-                    verifyOutputAndReport(session, exportResult, expected)
+                    verifyOutputAndReport(session, exportResult, expected, mainHandler)
                 }
 
                 override fun onError(
@@ -660,6 +660,7 @@ object Media3Exporter {
         session: ExportSession,
         exportResult: ExportResult,
         expected: ExportOutputVerifier.ExpectedOutput,
+        mainHandler: Handler,
     ) {
         val outputFile = session.outputFile
         if (!outputFile.exists() || outputFile.length() == 0L) {
@@ -667,41 +668,56 @@ object Media3Exporter {
             finish(session, Event.Error("export reported success but output file is missing or empty"))
             return
         }
-        try {
-            // Probing doesn't need a mime hint here — MediaProbe's own
-            // extractor-based fallback (see that file) handles it.
-            MediaProbe.probe(outputFile, mimeTypeHint = null)
-        } catch (e: Exception) {
-            outputFile.delete()
-            finish(
-                session,
-                Event.Error(
-                    "export produced an unreadable/corrupt file: ${diagnosticMessage(e, "probe failed")}",
-                ),
-            )
-            return
-        }
-        // Semantic verification BEFORE success is reported or the file is
-        // published: a readable, non-empty but TRUNCATED file (the Product
-        // Ad defect shape) must fail here, be deleted, and never reach the
-        // Gallery. The check is a bounded timestamp pass over the tracks
-        // (see ExportOutputVerifier), never a second decode.
-        when (val verdict = ExportOutputVerifier.verify(outputFile, expected)) {
-            is ExportOutputVerifier.Verdict.Pass -> Unit
-            is ExportOutputVerifier.Verdict.Fail -> {
-                android.util.Log.e(
-                    "cutlyra-export",
-                    "semantic verification failed for ${outputFile.name}: ${verdict.reason}",
-                )
-                outputFile.delete()
-                finish(session, Event.Error(verdict.reason))
-                return
+        // Probing and the bounded timestamp scan are codec/file work: run
+        // them on the prepare executor, never the main thread, and check
+        // cancellation before and after so a cancel during verification
+        // stays terminal and publishes no success. finish() publishes at
+        // most one outcome, so a racing cancel cannot double-report.
+        prepareExecutor.execute {
+            var failure: String? = null
+            try {
+                // Probing doesn't need a mime hint here — MediaProbe's own
+                // extractor-based fallback (see that file) handles it.
+                MediaProbe.probe(outputFile, mimeTypeHint = null)
+            } catch (e: Exception) {
+                failure =
+                    "export produced an unreadable/corrupt file: ${diagnosticMessage(e, "probe failed")}"
+            }
+            // Semantic verification BEFORE success is reported or the file is
+            // published: a readable, non-empty but TRUNCATED file (the Product
+            // Ad defect shape) must fail here, be deleted, and never reach the
+            // Gallery. The check is a bounded timestamp pass over the tracks
+            // (see ExportOutputVerifier), never a second decode.
+            if (failure == null) {
+                when (val verdict = ExportOutputVerifier.verify(outputFile, expected)) {
+                    is ExportOutputVerifier.Verdict.Pass -> Unit
+                    is ExportOutputVerifier.Verdict.Fail -> {
+                        android.util.Log.e(
+                            "cutlyra-export",
+                            "semantic verification failed for ${outputFile.name}: ${verdict.reason}",
+                        )
+                        failure = verdict.reason
+                    }
+                }
+            }
+            val cancelledDuringVerify = session.isCancelled
+            mainHandler.post {
+                when {
+                    cancelledDuringVerify -> {
+                        outputFile.delete()
+                        finish(session, Event.Error("export cancelled"))
+                    }
+                    failure != null -> {
+                        outputFile.delete()
+                        finish(session, Event.Error(failure!!))
+                    }
+                    else -> finish(
+                        session,
+                        Event.Done(outputFile, exportResult.approximateDurationMs, outputFile.length()),
+                    )
+                }
             }
         }
-        finish(
-            session,
-            Event.Done(outputFile, exportResult.approximateDurationMs, outputFile.length()),
-        )
     }
 
     private fun pollProgress(

@@ -146,7 +146,10 @@ object ColorBlockVideoFactory {
         try {
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
-            val frameCount = (durationUs * fps / 1_000_000L).toInt()
+            // At least one frame whenever a positive duration is asked
+            // for: 33_333us at 30 fps truncates to 0 below, which wrote
+            // an EMPTY container where a one-frame fixture was intended.
+            val frameCount = maxOf(1, (durationUs * fps / 1_000_000L).toInt())
             var frame = 0
             while (frame < frameCount) {
                 val inputIndex = codec.dequeueInputBuffer(10_000L)

@@ -1627,6 +1627,7 @@ export async function applyTemplateFromDevice({
 	onProgress?: NativeImportProgressHandler;
 }): Promise<TemplateApplySummary> {
 	const bridge = source ?? (await getNativeBridge());
+	const refusedPicks: string[] = [];
 	const { summary } = await applyTemplateToNewProject({
 		editor,
 		template,
@@ -1651,13 +1652,29 @@ export async function applyTemplateFromDevice({
 				// A still picked for a video slot is refused (see
 				// templateAssignmentForAsset): the slot stays unfilled and
 				// the summary reports it, instead of the still being stored
-				// as type:"video" and truncating the export.
+				// as type:"video" and truncating the export. The refusal
+				// REASON is collected here and appended to the summary
+				// warnings below so the panel notice can say WHY the slot
+				// stayed empty (and that a video pick fills it) instead of
+				// leaving a bare gap. Previous selections are untouched:
+				// re-applying with a video pick fills only the empty slot.
 				const assignment = templateAssignmentForAsset({ asset, slot });
-				if (assignment) assignments[slot.id] = assignment;
+				if (assignment) {
+					assignments[slot.id] = assignment;
+				} else if (slot.kind === "video" && asset.type === "image") {
+					refusedPicks.push(
+						`"${slot.label}" needs a video clip — the picked photo "${asset.name}" was not used. Pick a video for that slot.`,
+					);
+				}
 			}
 			return assignments;
 		},
 	});
+	// Refusal reasons ride the summary's warnings channel — the panel
+	// notice renders them next to the unfilled-slot list.
+	if (refusedPicks.length > 0) {
+		summary.warnings.push(...refusedPicks);
+	}
 	return summary;
 }
 

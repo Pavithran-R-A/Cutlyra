@@ -179,6 +179,26 @@ class ExportOutputVerifierExpectationTest {
     }
 
     @Test
+    fun truncated_end_allowance_is_bounded_not_proportional() {
+        val expected = ExportOutputVerifier.ExpectedOutput(
+            visualEndUs = 600_000_000L,
+            audioEndUs = 600_000_000L,
+            requireAudio = false,
+            width = 720,
+            height = 1280,
+            fpsNumerator = 30,
+            fpsDenominator = 1,
+        )
+        val allowanceUs = expected.frameIntervalUs + ExportOutputVerifier.END_TOLERANCE_US
+        assertEquals(33_333L, expected.frameIntervalUs)
+        assertEquals(153_333L, allowanceUs)
+        assertTrue(
+            "a 10-minute export truncated by 20 s must exceed the allowance",
+            20_000_000L > allowanceUs,
+        )
+    }
+
+    @Test
     fun an_image_clip_does_not_require_audio() {
         val still = clip("a", "asset-a", 0).copy(kind = "image")
         val edl = edl(

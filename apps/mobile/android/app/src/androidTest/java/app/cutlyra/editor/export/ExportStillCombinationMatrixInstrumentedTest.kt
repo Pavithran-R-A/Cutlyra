@@ -1,6 +1,7 @@
 package app.cutlyra.editor.export
 
 import android.graphics.Bitmap
+import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
@@ -84,11 +85,21 @@ class ExportStillCombinationMatrixInstrumentedTest {
             block = Triple(200, 200, 200),
             durationUs = 2_500_000L,
         )
-        // Misnamed ON PURPOSE: a `.png` name must not make the materializer
-        // flatten this genuine multi-frame video (Phase 1D) — it would
-        // freeze at its first frame and case 4's content check would fail.
+        // The still is a legacy custody proxy: a genuine one-frame MP4
+        // stored under a still's file name (the Product Ad shape), element
+        // and asset both VIDEO-kind. Generated HERE, in this test's own
+        // setup — never copied from a file another test was expected to
+        // create first. The frame is DARK so segment B proves the proxy
+        // (not the light video A) supplied the second half.
+        val proxySource = ColorBlockVideoFactory.create(
+            File(workDir, "still-v.mp4"),
+            background = Triple(40, 40, 40),
+            block = Triple(40, 40, 40),
+            durationUs = 33_333L,
+            fps = 30,
+        )
         val stillProxy = File(workDir, "1000219261.png").apply {
-            File(workDir, "still-v.mp4").copyTo(this)
+            proxySource.copyTo(this)
         }
         val stillName = stillProxy.name
 
@@ -112,7 +123,7 @@ class ExportStillCombinationMatrixInstrumentedTest {
 
         assertTimelineEnd(out, expectedEndUs = 3_600_000L, label = "video-first")
         assertLumaNear(out, atUs = 1_000_000L, expected = 200.0, label = "video-first A(light)")
-        assertLumaNear(out, atUs = 3_000_000L, expected = 200.0, label = "video-first B(light)")
+        assertLumaNear(out, atUs = 3_000_000L, expected = 40.0, label = "video-first B(proxy-frame)")
     }
 
     /** Case 1 (finalised geometry): IMAGE-kind still → video fade, both
@@ -362,20 +373,14 @@ class ExportStillCombinationMatrixInstrumentedTest {
         assertLumaNear(out, atUs = 1_000_000L, expected = 150.0 * 0.5, label = "still-fx mid", tolerance = 45.0)
     }
 
-    /** Case 9: Freeze Frame asset adjacent to a transition. A freeze is a
-     *  one-frame video proxy — the same container shape as a still proxy. */
+    /** Case 9c: the REAL Freeze Frame shape. The app's freeze command
+     *  creates an `image` element over an IMAGE asset whose file is the
+     *  captured still (a real PNG on disk) — `freeze-frame.ts` persists
+     *  that capture with its width/height, so the exporter must read it
+     *  through the image pipeline, not a video decode of an `.mp4` URI. */
     @Test
     fun freeze_asset_adjacent_to_transition() {
-        // A one-frame proxy named like a freeze export, holding a dark
-        // frame (the ColorBlockFactory writes a solid background when
-        // block == background).
-        val freeze = ColorBlockVideoFactory.create(
-            File(workDir, "freeze-1f.mp4"),
-            background = Triple(40, 40, 40),
-            block = Triple(40, 40, 40),
-            durationUs = 33_333L,
-            fps = 30,
-        )
+        val freezePng = writePng(workDir, "freeze-capture.png", gray = 40)
         val video = ColorBlockVideoFactory.create(
             File(workDir, "after-freeze.mp4"),
             background = Triple(210, 210, 210),
@@ -390,7 +395,48 @@ class ExportStillCombinationMatrixInstrumentedTest {
                     clip("clip-b", "asset-video", startTicks = sec(2.0), durationTicks = sec(2.0), sourceEndTicks = sec(2.0)),
                 ),
                 assets = listOf(
-                    asset("asset-freeze", EdlAssetKind.VIDEO, freeze, durationTicks = sec(2.0), w = 320, h = 320, hasAudio = false),
+                    asset("asset-freeze", EdlAssetKind.IMAGE, freezePng, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                    asset("asset-video", EdlAssetKind.VIDEO, video, durationTicks = sec(2.5), w = 320, h = 320, hasAudio = false),
+                ),
+                transitions = listOf(EdlTransition("t1", "clip-a", "crossfade", ms(400))),
+            ),
+        )
+
+        assertTimelineEnd(out, expectedEndUs = 3_600_000L, label = "freeze-adjacent")
+        assertLumaNear(out, atUs = 1_000_000L, expected = 40.0, label = "freeze A(dark)")
+        assertLumaNear(out, atUs = 3_000_000L, expected = 166.0, label = "freeze B(light)", tolerance = 55.0)
+    }
+
+    /** Case 9d: the malformed LEGACY freeze shape that exists in saved
+     *  projects: an `image` element whose asset is still VIDEO-kind over
+     *  a one-frame `.mp4` file. The materializer must repair it (container
+     *  probe -> PNG) so the hold plays for its full duration instead of
+     *  failing the image loader on an MP4 URI. Kept separate from the real
+     *  shape above so neither masquerades as the other. */
+    @Test
+    fun freeze_legacy_video_asset_behind_image_element_is_repaired() {
+        val freezeMp4 = ColorBlockVideoFactory.create(
+            File(workDir, "freeze-1f.mp4"),
+            background = Triple(40, 40, 40),
+            block = Triple(40, 40, 40),
+            durationUs = 33_333L,
+            fps = 30,
+        )
+        val video = ColorBlockVideoFactory.create(
+            File(workDir, "after-legacy-freeze.mp4"),
+            background = Triple(210, 210, 210),
+            block = Triple(210, 210, 210),
+            durationUs = 2_500_000L,
+        )
+
+        val out = export(
+            buildEdl(
+                clips = listOf(
+                    clip("clip-a", "asset-freeze", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(2.0), kind = "image"),
+                    clip("clip-b", "asset-video", startTicks = sec(2.0), durationTicks = sec(2.0), sourceEndTicks = sec(2.0)),
+                ),
+                assets = listOf(
+                    asset("asset-freeze", EdlAssetKind.VIDEO, freezeMp4, durationTicks = sec(2.0), w = 320, h = 320, hasAudio = false),
                     asset("asset-video", EdlAssetKind.VIDEO, video, durationTicks = sec(2.5), w = 320, h = 320, hasAudio = false),
                 ),
                 transitions = listOf(EdlTransition("t1", "clip-a", "crossfade", ms(400))),
@@ -401,16 +447,20 @@ class ExportStillCombinationMatrixInstrumentedTest {
             ),
         )
 
-        assertTimelineEnd(out, expectedEndUs = 3_600_000L, label = "freeze-adjacent")
-        assertLumaNear(out, atUs = 1_000_000L, expected = 40.0, label = "freeze A(dark)")
-        assertLumaNear(out, atUs = 3_000_000L, expected = 166.0, label = "freeze B(light)", tolerance = 55.0)
+        assertTimelineEnd(out, expectedEndUs = 3_600_000L, label = "freeze-legacy")
+        assertLumaNear(out, atUs = 1_000_000L, expected = 40.0, label = "freeze-legacy A(dark)")
+        assertLumaNear(out, atUs = 3_000_000L, expected = 166.0, label = "freeze-legacy B(light)", tolerance = 55.0)
     }
 
-    /** Case 10: a legitimate 1-frame video played at 1× in a hard-cut
-     *  timeline must hold its frame for its full clip duration — the same
-     *  repair path as a still proxy. */
+    /** Case 10: a genuine one-frame VIDEO (element kind `video`, asset
+     *  VIDEO, `.mp4` name) stretched to a 3 s clip span claims media the
+     *  container does not hold. Nothing may invent those frames: the
+     *  export must REJECT truthfully (the semantic verifier catches the
+     *  truncated coverage) instead of silently reporting success. Holding
+     *  one frame for a duration is the freeze/still path (cases 9c/9d),
+     *  never a video-kind invention. */
     @Test
-    fun legitimate_one_frame_video_holds_its_frame() {
+    fun legitimate_one_frame_video_beyond_its_duration_is_rejected() {
         val oneFrame = ColorBlockVideoFactory.create(
             File(workDir, "one-frame.mp4"),
             background = Triple(40, 40, 40),
@@ -419,23 +469,42 @@ class ExportStillCombinationMatrixInstrumentedTest {
             fps = 30,
         )
 
-        val out = export(
-            buildEdl(
-                clips = listOf(
-                    clip("only", "asset-one", startTicks = 0, durationTicks = sec(3.0), sourceEndTicks = sec(3.0), kind = "image"),
-                ),
-                assets = listOf(
-                    asset("asset-one", EdlAssetKind.VIDEO, oneFrame, durationTicks = sec(3.0), w = 320, h = 320, hasAudio = false),
-                ),
-                canvasWidth = 320,
-                canvasHeight = 320,
-                outWidth = 320,
-                outHeight = 320,
+        val edl = buildEdl(
+            clips = listOf(
+                clip("only", "asset-one", startTicks = 0, durationTicks = sec(3.0), sourceEndTicks = sec(3.0)),
             ),
+            assets = listOf(
+                asset("asset-one", EdlAssetKind.VIDEO, oneFrame, durationTicks = sec(3.0), w = 320, h = 320, hasAudio = false),
+            ),
+            canvasWidth = 320,
+            canvasHeight = 320,
+            outWidth = 320,
+            outHeight = 320,
         )
 
-        assertTimelineEnd(out, expectedEndUs = 3_000_000L, label = "one-frame")
-        assertLumaNear(out, atUs = 2_000_000L, expected = 40.0, label = "one-frame late")
+        val out = File(workDir, "one-frame-rejected-${System.nanoTime()}.mp4")
+        val latch = CountDownLatch(1)
+        val events = CopyOnWriteArrayList<Media3Exporter.Event>()
+        Media3Exporter.start(context, edl, out) { event ->
+            events.add(event)
+            if (event is Media3Exporter.Event.Done || event is Media3Exporter.Event.Error) {
+                latch.countDown()
+            }
+        }
+        assertTrue(
+            "one-frame export did not terminate within 180s: $events",
+            latch.await(180, TimeUnit.SECONDS),
+        )
+        val terminal = events.lastOrNull()
+        assertTrue(
+            "a video-kind clip stretched past its single frame must be rejected, got: $terminal",
+            terminal is Media3Exporter.Event.Error,
+        )
+        assertTrue(
+            "a rejected export must not leave a publishable file behind",
+            !out.exists(),
+        )
+        assertNoAttemptDirsLeft()
     }
 
     /** Case 11: audio spanning multiple still segments (silent-video stills
@@ -490,6 +559,12 @@ class ExportStillCombinationMatrixInstrumentedTest {
             "semantic verifier requires the audio track: export must contain audio",
             audioLastSampleUs(out) >= 3_750_000L,
         )
+        // The bed must be AUDIBLE ACROSS the stills, not just present:
+        // decode it and require tone-level RMS inside each still segment
+        // (0.5-1.5 s and 2.5-3.5 s windows) so a silent or half-length
+        // audio track cannot pass this case.
+        assertAudioRmsNear(out, fromUs = 500_000L, toUs = 1_500_000L, label = "bed over still A")
+        assertAudioRmsNear(out, fromUs = 2_500_000L, toUs = 3_500_000L, label = "bed over still B")
         assertLumaNear(out, atUs = 1_000_000L, expected = 60.0, label = "audio-stills A")
         assertLumaNear(out, atUs = 3_000_000L, expected = 180.0, label = "audio-stills B")
     }
@@ -531,6 +606,32 @@ class ExportStillCombinationMatrixInstrumentedTest {
         assertTrue(
             "a file ending 2 s early must FAIL verification, got $bad",
             bad is ExportOutputVerifier.Verdict.Fail,
+        )
+
+        // Long-timeline control: the allowance is bounded (one frame +
+        // rounding), NEVER a share of the timeline. The same file judged
+        // against a 10-minute expectation must fail even though its end
+        // is within 5%... it is not: it is ~99% short — assert the
+        // arithmetic shape directly on the expectation instead, and the
+        // file verdict against an expectation 20 s past its end.
+        val longBad = ExportOutputVerifier.verify(
+            out,
+            ExportOutputVerifier.ExpectedOutput(
+                visualEndUs = endUs + 20_000_000L, audioEndUs = endUs, requireAudio = false, width = 320, height = 240,
+            ),
+        )
+        assertTrue(
+            "a file ending 20 s before a long expectation must FAIL, got $longBad",
+            longBad is ExportOutputVerifier.Verdict.Fail,
+        )
+        val longExpected = ExportOutputVerifier.ExpectedOutput(
+            visualEndUs = 600_000_000L, audioEndUs = 600_000_000L,
+            requireAudio = false, width = 320, height = 240,
+            fpsNumerator = 30, fpsDenominator = 1,
+        )
+        assertTrue(
+            "allowance on a 10-minute expectation must stay one frame + rounding",
+            longExpected.frameIntervalUs + ExportOutputVerifier.END_TOLERANCE_US < 200_000L,
         )
     }
 
@@ -706,14 +807,99 @@ class ExportStillCombinationMatrixInstrumentedTest {
             }
             if (track < 0) return -1L
             extractor.selectTrack(track)
+            // A fresh extractor whose first selected track is not track 0
+            // can start with no readable sample; seek to the start after
+            // selecting (the same rule the product verifier follows).
+            extractor.seekTo(0L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+            // Presentation coverage end = LARGEST timestamp seen: extraction
+            // order is decode order, so timestamps step backward legitimately
+            // (B-frames) and the final sample read is not the coverage end.
             var last = -1L
             while (true) {
                 val time = extractor.sampleTime
                 if (time < 0) break
-                last = time
+                if (time > last) last = time
                 if (!extractor.advance()) break
             }
             return last
+        } finally {
+            extractor.release()
+        }
+    }
+
+    /**
+     * RMS of the decoded audio inside [fromUs, toUs): the tone bed used
+     * by the audio-spanning case must measure well above silence across
+     * each still segment. Decoded sample timestamps place each buffer.
+     */
+    private fun assertAudioRmsNear(file: File, fromUs: Long, toUs: Long, label: String) {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.absolutePath)
+            var track = -1
+            var format: MediaFormat? = null
+            for (index in 0 until extractor.trackCount) {
+                val candidate = extractor.getTrackFormat(index)
+                if (candidate.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
+                    track = index
+                    format = candidate
+                    break
+                }
+            }
+            assertTrue("$label: export has no audio track to decode", track >= 0)
+            val codec = MediaCodec.createDecoderByType(format!!.getString(MediaFormat.KEY_MIME)!!)
+            codec.configure(format, null, null, 0)
+            codec.start()
+            extractor.selectTrack(track)
+            var sumSq = 0.0
+            var count = 0L
+            var sawEos = false
+            val info = MediaCodec.BufferInfo()
+            val deadlineMs = System.currentTimeMillis() + 30_000L
+            while (System.currentTimeMillis() < deadlineMs) {
+                if (!sawEos) {
+                    val inIndex = codec.dequeueInputBuffer(1_000)
+                    if (inIndex >= 0) {
+                        val size = extractor.readSampleData(codec.getInputBuffer(inIndex)!!, 0)
+                        if (size < 0) {
+                            codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BufferInfo.BUFFER_FLAG_END_OF_STREAM)
+                            sawEos = true
+                        } else {
+                            codec.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, extractor.sampleFlags)
+                            extractor.advance()
+                        }
+                    }
+                }
+                when (val outIndex = codec.dequeueOutputBuffer(info, 1_000)) {
+                    MediaCodec.INFO_TRY_AGAIN_LATER -> if (sawEos) break
+                    else -> {
+                        if ((info.flags and MediaCodec.BufferInfo.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                            sawEos = true
+                        }
+                        if (info.presentationTimeUs in fromUs until toUs) {
+                            val buffer = codec.getOutputBuffer(outIndex)!!.order(ByteOrder.LITTLE_ENDIAN)
+                            buffer.position(info.offset)
+                            buffer.limit(info.offset + info.size)
+                            while (buffer.remaining() >= 2) {
+                                val sample = buffer.short.toDouble()
+                                sumSq += sample * sample
+                                count++
+                            }
+                        }
+                        codec.releaseOutputBuffer(outIndex, false)
+                    }
+                }
+            }
+            codec.stop()
+            codec.release()
+            assertTrue("$label: no decoded audio samples inside the window", count > 0)
+            val rms = kotlin.math.sqrt(sumSq / count)
+            // The fixture bed is a full-scale-ish 300 Hz tone; decoded RMS
+            // in-window must be far above digital silence.
+            assertTrue(
+                "$label: decoded audio RMS $rms inside ${fromUs}..${toUs}us is not audible tone",
+                rms > 1_000.0,
+            )
         } finally {
             extractor.release()
         }

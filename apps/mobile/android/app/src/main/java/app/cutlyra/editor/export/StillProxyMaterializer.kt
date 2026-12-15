@@ -337,7 +337,15 @@ internal object StillSourceProbe {
         try {
             extractor.setDataSource(file.absolutePath)
         } catch (_: Exception) {
-            return Classification.NOT_AV_CONTAINER
+            extractor.release()
+            // Distinguish a positively identified image file (its magic
+            // bytes name a still format Media3's image loader reads) from
+            // a corrupt/unreadable source, which must fail loudly.
+            return if (hasImageMagic(file)) {
+                Classification.NOT_AV_CONTAINER
+            } else {
+                Classification.UNREADABLE
+            }
         }
         try {
             var videoTrack = -1
@@ -353,16 +361,37 @@ internal object StillSourceProbe {
                     break
                 }
             }
-            if (videoTrack < 0) return Classification.NOT_AV_CONTAINER
+            if (videoTrack < 0) {
+                // Opened as a container but with no video track: only a
+                // positively identified image counts as a still source.
+                return if (hasImageMagic(file)) {
+                    Classification.NOT_AV_CONTAINER
+                } else {
+                    Classification.UNREADABLE
+                }
+            }
             extractor.selectTrack(videoTrack)
             var samples = 0
             var lastSampleUs = -1L
             while (extractor.sampleTime >= 0) {
                 samples++
                 lastSampleUs = extractor.sampleTime
+                // Stop as soon as a second sample proves this is not a
+                // one-frame proxy: a long misnamed video must not be
+                // scanned sample-by-sample to its end.
+                if (samples > MAX_STILL_PROXY_FRAMES) break
                 if (!extractor.advance()) break
             }
+            if (samples == 0) {
+                // A video track that yields no readable sample is corrupt
+                // or empty — never a still proxy, never a genuine video.
+                return Classification.UNREADABLE
+            }
             val effectiveDurationUs = when {
+                // A second sample already proved genuine motion above;
+                // the declared duration only matters for the <=1 sample
+                // case, where it separates a proxy from a short clip.
+                samples > MAX_STILL_PROXY_FRAMES -> Long.MAX_VALUE
                 durationUs != Long.MAX_VALUE -> durationUs
                 lastSampleUs >= 0 -> lastSampleUs
                 else -> 0L
@@ -378,6 +407,45 @@ internal object StillSourceProbe {
             return Classification.UNREADABLE
         } finally {
             extractor.release()
+        }
+    }
+
+    /** Magic-byte identification of still-image formats a bitmap loader
+     *  can read directly (PNG, JPEG, GIF incl. animated, WebP, BMP,
+     *  HEIF/HEIC and AVIF ftyp boxes). Conservative: the first bytes must
+     *  match a known signature; anything else is not claimed as an image.
+     */
+    private fun hasImageMagic(file: File): Boolean {
+        return try {
+            file.inputStream().use { input ->
+                val header = ByteArray(16)
+                val read = input.read(header)
+                if (read < 8) return false
+                fun ascii(offset: Int, text: String): Boolean {
+                    if (offset + text.length > read) return false
+                    return text.indices.all { header[offset + it] == text[it].code.toByte() }
+                }
+                when {
+                    // PNG: 89 50 4E 47 0D 0A 1A 0A
+                    header[0] == 0x89.toByte() && ascii(1, "PNG") -> true
+                    // JPEG: FF D8 FF
+                    header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() &&
+                        header[2] == 0xFF.toByte() -> true
+                    ascii(0, "GIF87a") || ascii(0, "GIF89a") -> true
+                    // WebP: RIFF....WEBP
+                    ascii(0, "RIFF") && ascii(8, "WEBP") -> true
+                    ascii(0, "BM") -> true
+                    // HEIF/HEIC/AVIF: ftyp box naming an image brand.
+                    ascii(4, "ftyp") && (
+                        ascii(8, "heic") || ascii(8, "heix") || ascii(8, "hevc") ||
+                            ascii(8, "mif1") || ascii(8, "msf1") || ascii(8, "avif") ||
+                            ascii(8, "avis")
+                        ) -> true
+                    else -> false
+                }
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 }

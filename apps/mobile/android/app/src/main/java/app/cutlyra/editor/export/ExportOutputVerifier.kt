@@ -21,26 +21,34 @@ import java.io.File
  * ([MainTrackPlacements] — the same compressed timeline `EdlToComposition`
  * builds, not a second UI-side calculation):
  *
- *  - the last video SAMPLE TIMESTAMP must cover the expected visual end
- *    (sample times, not container duration metadata, which lies in both
- *    directions: `METADATA_KEY_DURATION` unit confusion was observed on
- *    the R8 emulator, and a 1-frame proxy reports ~0);
+ *  - the video samples' presentation coverage must reach the expected
+ *    visual end and must not run far past it, and coverage must start at
+ *    the beginning of the timeline (sample times, not container duration
+ *    metadata, which lies in both directions: `METADATA_KEY_DURATION`
+ *    unit confusion was observed on the R8 emulator, and a 1-frame proxy
+ *    reports ~0);
  *  - the output geometry must match the requested resolution exactly;
  *  - when audio is expected (any audible clip on any track and
- *    `output.includeAudio`), an audio track must be present and its last
- *    sample must not end materially before the video timeline (an
- *    intentional audio-only tail BEYOND the visual end is allowed — audio
- *    may outlast the picture, never the reverse);
- *  - sample timestamps must not run backwards (MediaExtractor over a muxed
- *    file returns presentation order; a backward step is a torn mux).
+ *    `output.includeAudio`), an audio track must be present WITH samples
+ *    covering the expected audio end.
  *
- * Tolerances: the last video sample may precede the expected end by at most
- * one output frame interval plus a fixed 120 ms rounding allowance — never
- * a constant-framerate requirement: variable-frame-rate sources produce
- * uneven sample spacing, and only the END of coverage is checked, not the
- * spacing. Slow-motion and speed ramps change sample COUNT, not the
- * timeline end, so they pass by construction. A silent project (no audible
- * clip, or audio excluded in the output settings) requires NO audio track.
+ * Sample times are read in EXTRACTION (decode) order, which for codecs
+ * with B-frames is NOT presentation order: timestamps legitimately step
+ * backward between samples. Coverage is therefore judged from the
+ * minimum/maximum presentation timestamps over the whole scan, never
+ * from strict monotonicity and never from the final sample read.
+ *
+ * Tolerances are bounded constants derived from the output frame
+ * interval and codec packet durations — never a percentage of the
+ * timeline — so a materially truncated long project cannot pass: the
+ * last video sample may precede the expected end by at most one output
+ * frame interval plus the fixed rounding allowance below. Variable-frame-
+ * rate sources produce uneven spacing; only coverage (start, end) is
+ * checked, not spacing. Slow-motion and speed ramps change sample COUNT,
+ * not the timeline end, so they pass by construction. A silent project
+ * (no audible clip, or audio excluded in the output settings, or every
+ * audible clip muted) requires NO audio track; when audio IS required,
+ * a track with no samples is a failure, never a pass.
  *
  * Cost: one bounded pass over sample TIMESTAMPS per track (no sample bytes
  * are read), plus the track format headers — the same lightweight native
@@ -55,9 +63,29 @@ object ExportOutputVerifier {
     /** Fixed rounding allowance on top of one output frame interval. */
     const val END_TOLERANCE_US = 120_000L
 
-    /** How far the audio track may end before the visual end and still pass
-     *  (container rounding on the final AAC frame). */
+    /**
+     * How far the audio track may end before the expected audio end and
+     * still pass (container rounding on the final AAC frame, ~23 ms at
+     * 48 kHz, plus priming). A fixed bound, never a share of the timeline.
+     */
     const val AUDIO_END_TOLERANCE_US = 250_000L
+
+    /**
+     * Presentation coverage of one scanned track: everything the checks
+     * need, distinguished instead of collapsed into a nullable timestamp,
+     * so "no samples" (empty track), "extractor failed" (scan == null) and
+     * "samples cover the wrong span" stay separate failure causes.
+     */
+    internal data class TrackScan(
+        val sampleCount: Int,
+        /** Smallest presentation timestamp seen. */
+        val minUs: Long,
+        /** Largest presentation timestamp seen (presentation coverage end). */
+        val maxUs: Long,
+        /** Samples whose timestamp stepped backward vs. the previous one
+         *  (expected with B-frame reordering; counted for diagnostics). */
+        val backwardSteps: Int,
+    )
 
     data class ExpectedOutput(
         /** Expected visual timeline end, microseconds from t=0. */
@@ -69,7 +97,19 @@ object ExportOutputVerifier {
         val requireAudio: Boolean,
         val width: Int,
         val height: Int,
-    )
+        /** Output frame rate num/den; the bounded end allowance is one
+         *  frame interval (1_000_000 * den / num microseconds). */
+        val fpsNumerator: Int = 30,
+        val fpsDenominator: Int = 1,
+    ) {
+        /** One output frame interval in microseconds (floor 1 µs). */
+        val frameIntervalUs: Long
+            get() = if (fpsNumerator > 0) {
+                maxOf(1L, 1_000_000L * fpsDenominator / fpsNumerator)
+            } else {
+                33_333L
+            }
+    }
 
     sealed interface Verdict {
         data object Pass : Verdict
@@ -118,6 +158,8 @@ object ExportOutputVerifier {
             requireAudio = requireAudio,
             width = edl.output.resolutionWidth,
             height = edl.output.resolutionHeight,
+            fpsNumerator = edl.output.fps.numerator,
+            fpsDenominator = edl.output.fps.denominator,
         )
     }
 
@@ -130,11 +172,13 @@ object ExportOutputVerifier {
             return Verdict.Fail("export file is missing or empty")
         }
         // One extractor reads the track headers; each track's samples are
-        // scanned with a fresh extractor in lastSampleUs.
+        // scanned with a fresh extractor in scanTrack. The probe is
+        // released on EVERY path, including a setDataSource failure.
         val probe = MediaExtractor()
         try {
             probe.setDataSource(file.absolutePath)
         } catch (error: Exception) {
+            probe.release()
             return Verdict.Fail(
                 "export file is unreadable: ${error.message ?: error.javaClass.simpleName}",
             )
@@ -172,29 +216,47 @@ object ExportOutputVerifier {
                     "${expected.width}x${expected.height}",
             )
         }
-        val videoEnd = lastSampleUs(file, videoTrack)
-            ?: return Verdict.Fail("export video track has no samples")
-        val videoAllowanceUs = maxOf(END_TOLERANCE_US, expected.visualEndUs / 20L)
-        if (videoEnd < expected.visualEndUs - videoAllowanceUs) {
+        val video = scanTrack(file, videoTrack)
+            ?: return Verdict.Fail("export video track could not be scanned")
+        if (video.sampleCount == 0) {
+            return Verdict.Fail("export video track has no samples")
+        }
+        // Bounded allowance: one output frame interval plus the fixed
+        // rounding constant. Never a share of the timeline — a 10-minute
+        // project truncated by 20 s must still fail.
+        val allowanceUs = expected.frameIntervalUs + END_TOLERANCE_US
+        if (video.minUs > allowanceUs) {
             return Verdict.Fail(
-                "export video ends at ${videoEnd / 1000.0}s but the timeline should " +
+                "export video starts at ${video.minUs / 1000.0}s but the timeline " +
+                    "starts at 0.0s — initial coverage is missing",
+            )
+        }
+        if (video.maxUs < expected.visualEndUs - allowanceUs) {
+            return Verdict.Fail(
+                "export video ends at ${video.maxUs / 1000.0}s but the timeline should " +
                     "reach ${expected.visualEndUs / 1000.0}s — the export is truncated",
+            )
+        }
+        if (video.maxUs > expected.visualEndUs + allowanceUs) {
+            return Verdict.Fail(
+                "export video ends at ${video.maxUs / 1000.0}s but the timeline should " +
+                    "reach only ${expected.visualEndUs / 1000.0}s — the export runs long",
             )
         }
         if (expected.requireAudio) {
             if (audioTrack < 0) {
                 return Verdict.Fail("export has no audio track but the project has audible audio")
             }
-            val audioEnd = lastSampleUs(file, audioTrack)
-                ?: return Verdict.Pass
-            // Audio may legitimately outlast the picture (an intentional
-            // tail); it may not end materially before it. Media3 may
-            // represent all-silent audio as a track with no samples;
-            // presence of the track is the required signal here.
-            val audioAllowanceUs = maxOf(AUDIO_END_TOLERANCE_US, expected.audioEndUs / 20L)
-            if (audioEnd < expected.audioEndUs - audioAllowanceUs) {
+            val audio = scanTrack(file, audioTrack)
+                ?: return Verdict.Fail("export audio track could not be scanned")
+            if (audio.sampleCount == 0) {
                 return Verdict.Fail(
-                    "export audio ends at ${audioEnd / 1000.0}s but the timeline should " +
+                    "export audio track has no samples but the project has audible audio",
+                )
+            }
+            if (audio.maxUs < expected.audioEndUs - AUDIO_END_TOLERANCE_US) {
+                return Verdict.Fail(
+                    "export audio ends at ${audio.maxUs / 1000.0}s but the timeline should " +
                         "reach ${expected.audioEndUs / 1000.0}s — the audio is truncated",
                 )
             }
@@ -245,35 +307,58 @@ object ExportOutputVerifier {
     }
 
     /**
-     * Last sample timestamp (microseconds) of [track], or null when the
-     * track has no samples. Also rejects a backward step: presentation
-     * order from a muxed file must not run backwards.
+     * Bounded presentation-coverage scan of [track]: sample count, the
+     * smallest and largest presentation timestamps seen, and how often
+     * timestamps stepped backward in extraction order. Returns null only
+     * when the extractor cannot open the file at all. The extractor is
+     * released on every path.
+     *
+     * A fresh extractor per scan: seeking or selecting on a shared
+     * extractor leaves the shared sample cursor at the previous track's
+     * end, and a seek before the first select can leave no samples
+     * readable at all. Select first, then seek to the start. Backward
+     * steps are NORMAL (B-frame reordering: extraction order is decode
+     * order, timestamps are presentation times) and never fail the scan.
      */
-    private fun lastSampleUs(file: File, track: Int): Long? {
-        // A fresh extractor per scan: seeking or selecting on a shared
-        // extractor leaves the shared sample cursor at the previous
-        // track's end, and a seek before the first select can leave no
-        // samples readable at all. Select first, then seek to the start.
+    private fun scanTrack(file: File, track: Int): TrackScan? {
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(file.absolutePath)
+        } catch (_: Exception) {
+            extractor.release()
+            return null
+        }
+        try {
             extractor.selectTrack(track)
             extractor.seekTo(0L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
-            var previous = -1L
-            var last = -1L
+            var previous = Long.MIN_VALUE
+            var minUs = Long.MAX_VALUE
+            var maxUs = -1L
             var count = 0
-            while (true) {
+            var backward = 0
+            while (count < MAX_SCAN_SAMPLES) {
                 val time = extractor.sampleTime
                 if (time < 0) break
-                if (time < previous) return null
+                if (time < previous) backward++
                 previous = time
-                last = time
+                if (time < minUs) minUs = time
+                if (time > maxUs) maxUs = time
                 count++
                 if (!extractor.advance()) break
             }
-            return if (count == 0) null else last
+            return TrackScan(
+                sampleCount = count,
+                minUs = if (count == 0) -1L else minUs,
+                maxUs = if (count == 0) -1L else maxUs,
+                backwardSteps = backward,
+            )
         } finally {
             extractor.release()
         }
     }
+
+    /** Hard cap on samples visited per track: a bounded timestamp pass,
+     *  never an unbounded walk over a pathological file (~5.5 hours at
+     *  30 fps / ~46 hours of AAC frames before the cap bites). */
+    private const val MAX_SCAN_SAMPLES = 2_000_000
 }
