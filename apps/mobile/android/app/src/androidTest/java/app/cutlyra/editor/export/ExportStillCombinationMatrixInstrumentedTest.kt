@@ -396,7 +396,7 @@ class ExportStillCombinationMatrixInstrumentedTest {
                 ),
                 assets = listOf(
                     asset("asset-freeze", EdlAssetKind.IMAGE, freezePng, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
-                    asset("asset-video", EdlAssetKind.VIDEO, video, durationTicks = sec(2.5), w = 320, h = 320, hasAudio = false),
+                    asset("asset-video", EdlAssetKind.VIDEO, video, durationTicks = sec(2.5), w = 320, h = 240, hasAudio = false),
                 ),
                 transitions = listOf(EdlTransition("t1", "clip-a", "crossfade", ms(400))),
             ),
@@ -404,12 +404,18 @@ class ExportStillCombinationMatrixInstrumentedTest {
 
         assertTimelineEnd(out, expectedEndUs = 3_600_000L, label = "freeze-adjacent")
         assertLumaNear(out, atUs = 1_000_000L, expected = 40.0, label = "freeze A(dark)")
-        // Same geometry as case 1 (image-still-first): the fade window here
-        // is 1.6-2.0 s, so 3.0 s still reads mid-blend on this image-kind
-        // path (measured 166.5, CI run 49557297258). The original 166±55
-        // expectation was correct for THIS shape. Probe 3.4 s instead for
-        // pure B, clear of the fade tail, consistent with the legacy case.
-        assertLumaNear(out, atUs = 3_400_000L, expected = 210.0, label = "freeze B(light)", tolerance = 35.0)
+        // The 3.0 s probe is past the compressed fade (1.6-2.0 s), so it
+        // reads pure B (solid 210 gray), not a blend: measured 222.0 for
+        // the legacy shape (CI run 49551523781) and 166.5 for this
+        // image-kind shape at BOTH 3.0 s and 3.4 s (runs 49557297258,
+        // 49563911634). The identical value at two probe times cannot be
+        // a fade tail; it is the square B video FIT-fitted into the
+        // 320x240 canvas, so the whole-frame mean mixes the 210 content
+        // with black letterbox bars (210 x 240/320 = 157.5, plus codec
+        // ringing = 166.5). Truthful geometry instead: same 320x240
+        // canvas as case 1, so B fills the frame and pure 210 is the
+        // expectation.
+        assertLumaNear(out, atUs = 3_000_000L, expected = 210.0, label = "freeze B(light)", tolerance = 35.0)
     }
 
     /** Case 9d: the malformed LEGACY freeze shape that exists in saved
