@@ -303,13 +303,27 @@ class ExportStillFirstCrossfadeInstrumentedTest {
     }
 
     private fun durationUs(file: File): Long {
-        val retriever = MediaMetadataRetriever()
+        // Video track duration from the extractor format. METADATA_KEY_DURATION
+        // is milliseconds on some builds and microseconds on others (observed
+        // 3600 on the R8 emulator for a 3.6 s file), so it must not be trusted
+        // as the timeline oracle — the sample times above already are.
+        val extractor = MediaExtractor()
         try {
-            retriever.setDataSource(file.absolutePath)
-            val raw = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-            return raw?.toLongOrNull() ?: -1L
+            extractor.setDataSource(file.absolutePath)
+            for (index in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(index)
+                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("video/")) {
+                    return if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                        format.getLong(MediaFormat.KEY_DURATION)
+                    } else {
+                        -1L
+                    }
+                }
+            }
+            return -1L
         } finally {
-            retriever.release()
+            extractor.release()
         }
     }
 
