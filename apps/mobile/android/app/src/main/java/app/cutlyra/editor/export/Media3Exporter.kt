@@ -148,6 +148,10 @@ object Media3Exporter {
             // session's single cleanup can release whatever exists at that
             // moment, including a pre-pass that finished after a cancel.
             val artifacts = AtomicReference<Map<String, ProcessedAudioExport.Artifact>>(emptyMap())
+            // Materialized still PNGs for this attempt (see
+            // `StillProxyMaterializer`): deleted by this attempt's own
+            // cleanup, never shared with a newer attempt.
+            val stillFiles = AtomicReference<List<File>>(emptyList())
             // One overlay instance and one resource owner PER ATTEMPT. A late
             // callback, a cancel or an immediate retry from an older attempt
             // can only retire and release the bitmaps that attempt created;
@@ -161,7 +165,10 @@ object Media3Exporter {
             )
             val session = ExportSession(
                 outputFile = outputFile,
-                onCleanup = { resources.releaseAudio() },
+                onCleanup = {
+                    resources.releaseAudio()
+                    StillProxyMaterializer.release(stillFiles.getAndSet(emptyList()))
+                },
                 onEvent = onEvent,
                 resources = resources,
             )
@@ -238,10 +245,27 @@ object Media3Exporter {
                         finish(session, Event.Error("export cancelled"))
                         return@post
                     }
+                    // Still-proxy materialization must happen BEFORE the
+                    // composition is built (it rewrites asset URIs), but
+                    // AFTER the cancel check above so a cancelled attempt
+                    // never writes files. Runs on the main handler like
+                    // `beginExport`; one frame per affected still, bounded.
+                    val effectiveEdl = try {
+                        val materialized = StillProxyMaterializer.rewrite(context, edl)
+                        stillFiles.set(materialized.files)
+                        materialized.edl
+                    } catch (unsupported: ExportUnsupportedException) {
+                        finish(session, Event.Error(diagnosticMessage(unsupported, "still proxy could not be prepared")))
+                        return@post
+                    }
+                    if (session.isCancelled || activeSession !== session) {
+                        finish(session, Event.Error("export cancelled"))
+                        return@post
+                    }
                     beginExport(
                         session = session,
                         context = context,
-                        edl = edl,
+                        edl = effectiveEdl,
                         overlayFrames = overlayFrames,
                         prerenderedOverlay = prerenderedOverlay,
                         processedAudio = rendered,
