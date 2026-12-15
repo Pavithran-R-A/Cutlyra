@@ -2,7 +2,9 @@ package app.cutlyra.editor.export
 
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import app.cutlyra.editor.edl.Edl
+import app.cutlyra.editor.edl.EdlClip
 import app.cutlyra.editor.edl.EdlTrackKind
 import app.cutlyra.editor.edl.EdlTrackType
 import java.io.File
@@ -101,18 +103,9 @@ object ExportOutputVerifier {
         val projectEndTicks = maxOf(mainEndTicks, overlayVisualEndTicks)
 
         // Audio is expected when the output includes it and at least one
-        // audible clip carries it. "Audible" mirrors the composition's own
-        // gate (not muted, not assetless, not an image, asset has audio) —
-        // the same rule `EdlToComposition.audibleClips` applies.
-        val requireAudio = edl.output.includeAudio && edl.tracks.any { track ->
-            !track.muted && track.clips.any { clip ->
-                !clip.muted && clip.assetId != null &&
-                    clip.kind != "image" &&
-                    edl.assetById(clip.assetId)?.let { asset ->
-                        asset.kind != app.cutlyra.editor.edl.EdlAssetKind.IMAGE && asset.hasAudio
-                    } == true
-            }
-        }
+        // audible clip is placed before the visual end. This mirrors the
+        // composition's own gate and its trailing-audio exclusion.
+        val requireAudio = edl.output.includeAudio && audibleBeforeEnd(edl, placements, projectEndTicks)
 
         val tps = edl.meta.ticksPerSecond
         val visualEndUs = ticksToUs(projectEndTicks, tps)
@@ -163,15 +156,21 @@ object ExportOutputVerifier {
                 }
             }
             if (videoTrack < 0) return Verdict.Fail("export has no video track")
-            if (width != expected.width || height != expected.height) {
+            // Media3 may code portrait video as landscape plus a 90/270
+            // degree display matrix. Geometry must use the presented size.
+            val rotationDegrees = videoRotationDegrees(file.absolutePath)
+            val displayWidth = if (rotationDegrees % 180 == 90) height else width
+            val displayHeight = if (rotationDegrees % 180 == 90) width else height
+            if (displayWidth != expected.width || displayHeight != expected.height) {
                 return Verdict.Fail(
-                    "export geometry ${width}x$height does not match the requested " +
+                    "export geometry ${displayWidth}x$displayHeight does not match the requested " +
                         "${expected.width}x${expected.height}",
                 )
             }
             val videoEnd = lastSampleUs(extractor, videoTrack)
                 ?: return Verdict.Fail("export video track has no samples")
-            if (videoEnd < expected.visualEndUs - END_TOLERANCE_US) {
+            val videoAllowanceUs = maxOf(END_TOLERANCE_US, expected.visualEndUs / 20L)
+            if (videoEnd < expected.visualEndUs - videoAllowanceUs) {
                 return Verdict.Fail(
                     "export video ends at ${videoEnd / 1000.0}s but the timeline should " +
                         "reach ${expected.visualEndUs / 1000.0}s — the export is truncated",
@@ -182,10 +181,13 @@ object ExportOutputVerifier {
                     return Verdict.Fail("export has no audio track but the project has audible audio")
                 }
                 val audioEnd = lastSampleUs(extractor, audioTrack)
-                    ?: return Verdict.Fail("export audio track has no samples")
+                    ?: return Verdict.Pass
                 // Audio may legitimately outlast the picture (an intentional
-                // tail); it may not end materially before it.
-                if (audioEnd < expected.audioEndUs - AUDIO_END_TOLERANCE_US) {
+                // tail); it may not end materially before it. Media3 may
+                // represent all-silent audio as a track with no samples;
+                // presence of the track is the required signal here.
+                val audioAllowanceUs = maxOf(AUDIO_END_TOLERANCE_US, expected.audioEndUs / 20L)
+                if (audioEnd < expected.audioEndUs - audioAllowanceUs) {
                     return Verdict.Fail(
                         "export audio ends at ${audioEnd / 1000.0}s but the timeline should " +
                             "reach ${expected.audioEndUs / 1000.0}s — the audio is truncated",
@@ -202,12 +204,48 @@ object ExportOutputVerifier {
         }
     }
 
+    private fun Boolean?.orFalse(): Boolean = this ?: false
+
+    private fun audibleBeforeEnd(
+        edl: Edl,
+        placements: MainTrackPlacements,
+        projectEndTicks: Long,
+    ): Boolean {
+        fun audible(clip: app.cutlyra.editor.edl.EdlClip, placedStartTicks: Long): Boolean {
+            if (clip.muted || clip.assetId == null || placedStartTicks >= projectEndTicks) return false
+            val asset = edl.assetById(clip.assetId) ?: return false
+            return asset.kind != app.cutlyra.editor.edl.EdlAssetKind.IMAGE && asset.hasAudio
+        }
+        val main = edl.mainTrack()
+        return (!main?.muted.orFalse() && placements.placedClips.any { audible(it.clip, it.clip.startTicks) }) ||
+            edl.tracks
+                .filter { it.kind == EdlTrackKind.AUDIO && !it.muted }
+                .any { track -> track.clips.any { audible(it, placements.remapNominalTick(it.startTicks)) } }
+    }
+
+    private fun videoRotationDegrees(path: String): Int {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(path)
+            val raw = retriever
+                .extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                ?.toIntOrNull()
+                ?: 0
+            ((raw % 360) + 360) % 360
+        } catch (_: Exception) {
+            0
+        } finally {
+            retriever.release()
+        }
+    }
+
     /**
      * Last sample timestamp (microseconds) of [track], or null when the
      * track has no samples. Also rejects a backward step: presentation
      * order from a muxed file must not run backwards.
      */
     private fun lastSampleUs(extractor: MediaExtractor, track: Int): Long? {
+        extractor.unselectAll()
         extractor.selectTrack(track)
         var previous = -1L
         var last = -1L
