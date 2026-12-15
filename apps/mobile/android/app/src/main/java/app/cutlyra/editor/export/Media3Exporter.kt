@@ -238,6 +238,14 @@ object Media3Exporter {
                         // was still running: its cleanup already ran, so these
                         // late artifacts would never be released otherwise.
                         ProcessedAudioExport.releaseArtifacts(rendered)
+                        return@post
+                    }
+                    artifacts.set(rendered)
+                    if (session.isCancelled || activeSession !== session) {
+                        finish(session, Event.Error("export cancelled"))
+                        return@post
+                    }
+                    // Still-proxy materialization must happen BEFORE the
                     // composition is built (it rewrites asset URIs), but
                     // AFTER the cancel check above so a cancelled attempt
                     // never writes files. Runs on the main handler like
