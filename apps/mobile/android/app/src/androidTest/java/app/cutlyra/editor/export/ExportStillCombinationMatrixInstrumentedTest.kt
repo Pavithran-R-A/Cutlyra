@@ -862,7 +862,7 @@ class ExportStillCombinationMatrixInstrumentedTest {
                     if (inIndex >= 0) {
                         val size = extractor.readSampleData(codec.getInputBuffer(inIndex)!!, 0)
                         if (size < 0) {
-                            codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BufferInfo.BUFFER_FLAG_END_OF_STREAM)
+                            codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             sawEos = true
                         } else {
                             codec.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, extractor.sampleFlags)
@@ -873,7 +873,7 @@ class ExportStillCombinationMatrixInstrumentedTest {
                 when (val outIndex = codec.dequeueOutputBuffer(info, 1_000)) {
                     MediaCodec.INFO_TRY_AGAIN_LATER -> if (sawEos) break
                     else -> {
-                        if ((info.flags and MediaCodec.BufferInfo.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                        if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                             sawEos = true
                         }
                         if (info.presentationTimeUs in fromUs until toUs) {
