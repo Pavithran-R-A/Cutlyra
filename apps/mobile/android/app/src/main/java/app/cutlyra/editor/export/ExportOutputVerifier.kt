@@ -158,8 +158,8 @@ object ExportOutputVerifier {
             requireAudio = requireAudio,
             width = edl.output.resolutionWidth,
             height = edl.output.resolutionHeight,
-            fpsNumerator = edl.output.fps.numerator,
-            fpsDenominator = edl.output.fps.denominator,
+            fpsNumerator = edl.output.fps.numerator.toInt(),
+            fpsDenominator = edl.output.fps.denominator.toInt(),
         )
     }
 
