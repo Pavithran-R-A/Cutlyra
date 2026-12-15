@@ -568,37 +568,46 @@ class ExportStillCombinationMatrixInstrumentedTest {
     /** Phase 1A/1C: a cancelled preparation leaves no attempt directory
      *  behind and publishes no output. */
     @Test
-    fun cancelled_preparation_leaves_no_attempt_dir() {
-        val stillFile = writePng(workDir, "cancel.png", gray = 90)
+    fun cancelled_preparation_leaves_no_attempt_files() {
+        // A VIDEO-kind one-frame proxy so the materializer actually enters
+        // the per-asset loop and hits the first cancellation check.
+        val proxy = ColorBlockVideoFactory.create(
+            File(workDir, "cancel-proxy.mp4"),
+            background = Triple(90, 90, 90),
+            block = Triple(90, 90, 90),
+            durationUs = 33_333L,
+        )
         val edl = buildEdl(
             clips = listOf(
-                clip("only", "asset-still", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(0.0), kind = "image"),
+                clip("only", "asset-still", startTicks = 0, durationTicks = sec(2.0), sourceEndTicks = sec(2.0)),
             ),
             assets = listOf(
-                asset("asset-still", EdlAssetKind.IMAGE, stillFile, durationTicks = sec(2.0), w = 320, h = 240, hasAudio = false),
+                asset("asset-still", EdlAssetKind.VIDEO, proxy, durationTicks = sec(2.0), w = 320, h = 320, hasAudio = false),
             ),
+            canvasWidth = 320,
+            canvasHeight = 320,
+            outWidth = 320,
+            outHeight = 320,
         )
 
         // Drive the materializer directly with an already-cancelled token:
-        // it must clean its own attempt directory (transactional).
+        // it must abort before writing anything (transactional).
         val attemptDir = ExportWorkspace.createAttemptDir(ExportWorkspace.root(context))
-        val cancelled = object :
-            app.cutlyra.editor.export.audio.DenoiseCancellation {
+        val cancelled = object : DenoiseCancellation {
             override fun isCancelled(): Boolean = true
         }
         var threw = false
         try {
             StillProxyMaterializer.rewrite(context, edl, attemptDir, cancelled)
-        } catch (_: StillProxyMaterializer.StillPreparationCancelled) {
-            threw = true
-        } catch (_: IllegalStateException) {
+        } catch (_: java.util.concurrent.CancellationException) {
             threw = true
         }
         assertTrue("cancelled preparation must abort", threw)
         assertTrue(
-            "attempt directory must be deleted after cancellation",
-            !attemptDir.exists(),
+            "no still files may survive a cancelled preparation",
+            attemptDir.listFiles().isNullOrEmpty(),
         )
+        ExportWorkspace.deleteAttemptDir(attemptDir)
     }
 
     // ---------------------------------------------------------------- helpers

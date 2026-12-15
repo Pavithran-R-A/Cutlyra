@@ -107,6 +107,7 @@ object ExportOutputVerifier {
         val requireAudio = edl.output.includeAudio && edl.tracks.any { track ->
             !track.muted && track.clips.any { clip ->
                 !clip.muted && clip.assetId != null &&
+                    clip.kind != "image" &&
                     edl.assetById(clip.assetId)?.let { asset ->
                         asset.kind != app.cutlyra.editor.edl.EdlAssetKind.IMAGE && asset.hasAudio
                     } == true
