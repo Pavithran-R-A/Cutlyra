@@ -1,11 +1,17 @@
 # Consolidated release acceptance checklist — 2026-12-14 (reconciled)
 
-Reconciled 2026-12-16. Latest verified main `4e8bed4d` (docs-only on
-`db60b278`); main CI on `4e8bed4d`: Mobile CI 49706603804 SUCCESS, Bun CI
-49706603809 SUCCESS. Code baseline `db60b278` (PR #178 merged; PR checks on
-head `6f40765a` all green — Mobile CI 49578942721, Bun CI 49578942797).
-Earlier source `d47b1643` (PR #175 merged; Mobile CI 49253309872 and
-Bun CI 49253309897 SUCCESS).
+Reconciled 2026-12-16. Latest verified main `919b2b8b` (PR #179 merged;
+PR checks on head `f4829e41` all 7 green — Mobile CI 49828111664, Bun CI
+49828111919). Main CI on `919b2b8b`: Bun CI 49835292898 SUCCESS; Mobile CI
+49835292801 SUCCESS after one rerun of the R8 job. First R8 attempt crashed
+with SIGSEGV in the emulator's platform codec (`libsfplugin_ccodec.so`,
+`HGraphicBufferSourceWrapper::onInputBufferEmptied`, Surface teardown), not
+a test assertion; API 35 passed and the same tree passed R8 on the PR run.
+Earlier verified main `4e8bed4d` (docs-only on `db60b278`): Mobile CI
+49706603804 SUCCESS, Bun CI 49706603809 SUCCESS. Code baseline `db60b278`
+(PR #178 merged; PR checks on head `6f40765a` all green — Mobile CI
+49578942721, Bun CI 49578942797). Earlier source `d47b1643` (PR #175
+merged; Mobile CI 49253309872 and Bun CI 49253309897 SUCCESS).
 QA3 run 49592080663 succeeded from ref `main` at `abca2a53` (docs-only
 on `db60b278`); APK SHA-256
 `1907fc8d55dd4dfa2eba88f2058000f3305f82474274d30c8ec381250594514a`, cert
@@ -32,6 +38,7 @@ Lifecycle rules and their tests: `docs/qa/EXPORT_LIFECYCLE_QUALIFICATION.md`.
 | Export lifecycle PR green | PASS | PR #168 → `2086943b` (seven checks green); PR #169 → `4ca5bb2e` (seven checks green, API 35 15m18s, R8 19m5s) |
 | Session-owned overlay resources (late callback from an old attempt) | PASS (CI) | PR #170 -> `9ac10d27`: `ExportResources` + `ExportOverlaySessionIsolationInstrumentedTest`; API 35 + R8 green after the `release()`-hook fix (`71bfafca`) |
 | Export validator qualified | PASS (local, ffmpeg 9.1) | `scripts/qa/test-validate-export.py`: 15 cases incl. `--video-duration` split (PR #174); old defective B3 files FAIL it as expected |
+| QA gap closure tests (PR #179 → `919b2b8b`) | PASS (CI) | Template EDL strict validation + compressed end for all 12 templates (incl. the five pending physical exports), long-media waveform bucketing/cache bounds, EditPanel missing-media relink label; 16 focused tests pass locally and on API 35 + R8. Physical journeys still NOT RUN |
 | No weakened tests | HOLDING | new tests added; none relaxed |
 
 ## 2. Export lifecycle (source level)
