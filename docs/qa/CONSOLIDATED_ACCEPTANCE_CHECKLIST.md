@@ -4,9 +4,13 @@ Reconciled 2026-12-15. Source `db60b278` (PR #178 merged; PR checks on
 head `6f40765a` all green — Mobile CI 49578942721, Bun CI 49578942797).
 Earlier source `d47b1643` (PR #175 merged; Mobile CI 49253309872 and
 Bun CI 49253309897 SUCCESS).
-QA3 run 49303794121 built from `d47b1643` (APK SHA-256
-`c5cd18ba…1fa1`, cert `13457361…f7cf`, verified locally with apksigner);
-install is pending owner unlock of the POCO lock screen. Physical rows
+QA3 run 49592080663 succeeded from ref `main` at `abca2a53` (docs-only
+on `db60b278`); APK SHA-256
+`1907fc8d55dd4dfa2eba88f2058000f3305f82474274d30c8ec381250594514a`, cert
+`13457361…f7cf`, package `app.cutlyra.editor.qa3` 0.1.1 / 2, verified
+locally. Install on POCO is still blocked by MIUI
+`INSTALL_FAILED_USER_RESTRICTED` (attempted once, 2026-12-15). Earlier
+QA3 run 49303794121 from `d47b1643` (`c5cd18ba…1fa1`). Physical rows
 below are QA3 `a76dae0c` unless marked `d47b1643`.
 
 Single list of everything that must be true before the production AAB. Update
@@ -104,8 +108,8 @@ not driven; **NOT RUN**.
 
 | Requirement | Status |
 | --- | --- |
-| QA3 APK for the final SHA, signer `13457361…e2f7cf`, package `app.cutlyra.editor.qa3` | BUILT — run 49303794121 from `d47b1643`, SHA-256 `c5cd18ba…1fa1`, cert verified locally (apksigner v2). Previous: run 49138743890 from `a76dae0c` |
-| Install with device-scoped `adb install -r`, projects intact | PASS for `a76dae0c` (2026-12-14 10:52:17, firstInstallTime 2026-11-18 preserved, 7 packages). QA3 `d47b1643` and later builds BLOCKED: MIUI `INSTALL_FAILED_USER_RESTRICTED` — owner must enable "Install via USB" in Developer options. Do not bypass or retry repeatedly |
+| QA3 APK for the final SHA, signer `13457361…e2f7cf`, package `app.cutlyra.editor.qa3` | BUILT — run 49592080663 from `abca2a53` (on `db60b278`), SHA-256 `1907fc8d…4514a`, cert verified locally (apksigner v2). Previous: run 49303794121 from `d47b1643`, SHA-256 `c5cd18ba…1fa1`; run 49138743890 from `a76dae0c` |
+| Install with device-scoped `adb install -r`, projects intact | PASS for `a76dae0c` (2026-12-14 10:52:17, firstInstallTime 2026-11-18 preserved, 7 packages). QA3 `d47b1643` and later builds BLOCKED: MIUI `INSTALL_FAILED_USER_RESTRICTED` — owner must enable "Install via USB" in Developer options. Attempted once for run 49592080663 on 2026-12-15; still blocked; 7 packages still present. Do not bypass or retry repeatedly |
 | Production AAB `app.cutlyra.editor` 0.1.1 / 2 via `play-bundle.yml`, verified (signature, bundletool, 16 KB ELF, model, legal) | NOT BUILT |
 | Play upload | NOT AUTHORISED |
 
@@ -113,9 +117,10 @@ not driven; **NOT RUN**.
 
 **NOT GO yet.** Gates A, B, C, D1–D5 PASS on `a76dae0c` (D6 NOT RUN, storage
 rule). PR #177/#178 are merged and CI-green (`db60b278`); emulator
-qualification is not physical acceptance. Blockers: (1) build QA3 from
-`db60b278`, verify checksum/certificate, install once the owner enables
-MIUI Install via USB, then Product Ad + Freeze/Reverse physical retests;
+qualification is not physical acceptance. Blockers: (1) QA3 from
+`db60b278` is built, checksum and certificate verified (run 49592080663),
+but install is blocked until the owner enables MIUI Install via USB; then
+Product Ad + Freeze/Reverse physical retests;
 (2) remaining template exports (Minimal Slideshow re-export, Poetry Quote,
 Before & After, Daily Vlog, Celebration Montage); (3) speed/keyframes,
 EQ/ducking/NR, graphics motion, missing-media, long waveforms, masks,

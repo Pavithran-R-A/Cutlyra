@@ -155,6 +155,30 @@ verifier/materializer/fixture defects and fixed; the count fell
   49563911634 did not recur on the final head; it is recorded here as
   unexplained and watch-listed, not as a pass.
 
+## QA3 build from qualified main
+
+QA3 workflow run 49592080663 (2026-12-15T16:39:33Z to 16:44:25Z)
+succeeded on ref `main`, checked out `abca2a53` (docs-only descendant of
+qualified code SHA `db60b278`). The workflow guard proved the source is
+main CI-qualified before signing; the emulator smoke job (API 35,
+install, launch, coexist) passed.
+
+Artifact verified locally after download:
+
+- Package `app.cutlyra.editor.qa3`, versionName `0.1.1`, versionCode 2.
+- SHA-256 `1907fc8d55dd4dfa2eba88f2058000f3305f82474274d30c8ec381250594514a`
+  matches the artifact checksum file.
+- V2 signer certificate `13457361f9f405147c8ada63de9c4ee876816383f403ffab9afd29324ce2f7cf`
+  (same QA3 key).
+
+Install on POCO `CIUWEMJBPBDUWC7D` was attempted once with device-scoped
+`adb install -r` and failed with
+`INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`. The MIUI
+settings read `install_via_usb=1` and `verifier_verify_adb_installs=0`,
+but the restriction still applies; no dialog appears on the phone. No
+further install attempts were made. All seven Cutlyra packages were
+present after the attempt. Device free storage was 6.2 GB (87% used).
+
 ## Physical acceptance still outstanding
 
 Emulator CI does not prove device behaviour. Still required on the

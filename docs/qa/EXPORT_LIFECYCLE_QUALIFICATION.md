@@ -8,8 +8,10 @@ Mobile CI 49578942721 and Bun CI 49578942797 SUCCESS, seven checks green).
 PR #177 merged as `292b96dc` (Mobile CI 49499306699, Bun CI 49499306559
 SUCCESS). Earlier baseline: main `d47b1643` (PRs #168–#175 merged; Mobile
 CI 49253309872 and Bun CI 49253309897 SUCCESS, seven checks green). QA3
-run 49303794121 built from `d47b1643` (SHA-256 `c5cd18ba…1fa1`); install
-pending owner unlock.
+run 49592080663 built from `abca2a53` (SHA-256 `1907fc8d…4514a`, cert
+`13457361…f7cf`); install still blocked by MIUI
+`INSTALL_FAILED_USER_RESTRICTED`. Earlier run 49303794121 built from
+`d47b1643` (SHA-256 `c5cd18ba…1fa1`).
 Earlier baseline `ba8c6291`: Mobile CI 48811020839 (R8 rerun 150129777307,
 154/154). Physical Gates A–D1–D5 PASS on QA3 `a76dae0c` — see below.
 
@@ -61,7 +63,7 @@ open PR, CI not yet green; **NOT RUN** = no evidence.
 | Composited long timeline incl. crossfade (B7) | PASS `a76dae0c` — `Cutlyra-9db53bde…` validator PASS, decoded YAVG steps |
 | Cancel-then-retry and orphan cleanup on device (Gate C) | PASS `a76dae0c` — C1 latency unmeasured; C3 ordinary retry (strict condition not exercised) |
 | Long timelines memory (Gate D) | PASS D1(40s)/D2/D3/D4/D5 `a76dae0c`; D6 NOT RUN (storage rule) |
-| Freeze/Reverse physical (PR #175 fix) | PENDING install of QA3 `d47b1643` + UI retest with decoded-frame proof |
+| Freeze/Reverse physical (PR #175 fix) | PENDING install of QA3 from `abca2a53` (run 49592080663) + UI retest with decoded-frame proof; MIUI install blocked |
 
 ### Gate A evidence and frame-rate reconciliation (12/13)
 
