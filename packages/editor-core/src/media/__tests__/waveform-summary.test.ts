@@ -14,6 +14,26 @@ import { WaveformCache } from "../../services/waveform-cache/service";
  * Existing device evidence is visual only; these are the code-level guards.
  */
 
+function isAudioBuffer(value: unknown): value is AudioBuffer {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"sampleRate" in value &&
+		"length" in value &&
+		"numberOfChannels" in value &&
+		"getChannelData" in value
+	);
+}
+
+function isFileLike(value: unknown): value is File {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"size" in value &&
+		"arrayBuffer" in value
+	);
+}
+
 function fakeBuffer({
 	sampleRate,
 	length,
@@ -30,14 +50,15 @@ function fakeBuffer({
 		for (let i = 0; i < length; i++) out[i] = fill(i, channel);
 		return out;
 	});
-	const candidate = {
+	const candidate: unknown = {
 		sampleRate,
 		length,
 		numberOfChannels: channels,
 		duration: length / sampleRate,
 		getChannelData: (channel: number) => data[channel]!,
 	};
-	return candidate as unknown as AudioBuffer;
+	if (!isAudioBuffer(candidate)) throw new Error("invalid audio buffer fixture");
+	return candidate;
 }
 
 describe("long-media waveform summary", () => {
@@ -196,10 +217,11 @@ describe("waveform cache bounds", () => {
 
 	test("refuses a source larger than 25 MB instead of decoding it", async () => {
 		const cache = new WaveformCache();
-		const oversized = {
+		const oversized: unknown = {
 			size: 26 * 1024 * 1024,
 			arrayBuffer: async () => new ArrayBuffer(26 * 1024 * 1024),
-		} as unknown as File;
+		};
+		if (!isFileLike(oversized)) throw new Error("invalid file fixture");
 		await expect(
 			cache.getSourceSummary({ sourceKey: "media:too-big", sourceFile: oversized }),
 		).rejects.toThrow(/too large/);

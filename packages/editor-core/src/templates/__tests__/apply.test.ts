@@ -324,10 +324,15 @@ describe("applyTemplateToNewProject", () => {
 
 			const project = h.editor.project.getActive();
 			const scene = h.editor.scenes.getActiveScene();
+			const assetsData = createdAssets.map(({ file: _file, ...rest }) => ({
+				...rest,
+				size: 0,
+				lastModified: 0,
+			}));
 			const edl = buildEdl({
 				project,
 				scene,
-				mediaAssets: createdAssets,
+				mediaAssets: assetsData,
 				resolveAsset: ({ mediaId }) => ({ sourceUri: `cutlyra-media://${mediaId}` }),
 				output,
 			});

@@ -40,8 +40,18 @@ function fakeEditor(): EditorCore {
 	return candidate;
 }
 
+function isTimelineElement(value: unknown): value is TimelineElement {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"id" in value &&
+		"type" in value &&
+		"params" in value
+	);
+}
+
 function videoElement(): TimelineElement {
-	return {
+	const candidate: unknown = {
 		id: "clip-video",
 		name: "intro.mp4",
 		type: "video",
@@ -51,7 +61,9 @@ function videoElement(): TimelineElement {
 		trimStart: 0,
 		trimEnd: 0,
 		params: {},
-	} as unknown as TimelineElement;
+	};
+	if (!isTimelineElement(candidate)) throw new Error("invalid element fixture");
+	return candidate;
 }
 
 function renderPanel({
