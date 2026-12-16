@@ -7,6 +7,9 @@ import type { TimelineElement } from "@/timeline";
 import { mediaTime, mediaTimeToSeconds } from "@/wasm";
 import { TEMPLATES, getTemplate } from "../library";
 import { applyTemplateToNewProject } from "../apply";
+import { buildEdl } from "@/edl/build";
+import { validateEdl } from "@/edl/validate";
+import { getVideoExportBounds } from "@/timeline/export-video-end";
 
 /**
  * These drive the REAL apply path: `createNewProject` (stubbed only for the
@@ -262,6 +265,108 @@ describe("applyTemplateToNewProject", () => {
 			expect(
 				overlayElements.filter((element) => element.type === "graphic"),
 			).toHaveLength(template.graphics?.length ?? 0);
+			EditorCore.reset();
+		}
+	});
+
+	it("every shipped template exports a strict-valid EDL; the five remaining templates keep their compressed end", async () => {
+		// Code-level qualification for the templates whose physical exports are
+		// still pending (MIUI install block). It drives the real apply path, the
+		// real EDL builder and the strict validator, and pins the compressed
+		// visual end that the native compositor must produce (sum of clip
+		// durations minus transition overlaps).
+		const expectedCompressedSeconds: Record<string, number> = {
+			"minimal-slideshow": 14.2,
+			"poetry-quote": 14.0,
+			"before-after": 9.5,
+			"daily-vlog": 22.5,
+			"celebration-montage": 16.5,
+		};
+		for (const id of Object.keys(expectedCompressedSeconds)) {
+			expect(getTemplate({ id })).not.toBeNull();
+		}
+
+		const output = {
+			container: "mp4" as const,
+			videoCodec: "h264",
+			audioCodec: "aac",
+			bitrate: 8_000_000,
+			includeAudio: true,
+		};
+
+		for (const template of TEMPLATES) {
+			const h = bootHarness();
+			let createdAssets: MediaAsset[] = [];
+			const result = await applyTemplateToNewProject({
+				editor: h.editor,
+				template,
+				prepareMedia: async ({ slots }) => {
+					createdAssets = slots.map((slot) =>
+						asset({ id: `picked-${slot.id}`, type: slot.kind }),
+					);
+					h.editor.media.setAssets({ assets: createdAssets });
+					const assignments: Record<
+						string,
+						{ mediaId: string; name: string; type: "video" | "image"; sourceDuration: number }
+					> = {};
+					for (const slot of slots) {
+						assignments[slot.id] = {
+							mediaId: `picked-${slot.id}`,
+							name: slot.label,
+							type: slot.kind,
+							sourceDuration: slot.duration,
+						};
+					}
+					return assignments;
+				},
+			});
+			expect(result.summary.unfilledSlots).toHaveLength(0);
+
+			const project = h.editor.project.getActive();
+			const scene = h.editor.scenes.getActiveScene();
+			const assetsData = createdAssets.map(({ file: _file, ...rest }) => ({
+				...rest,
+				size: 0,
+				lastModified: 0,
+			}));
+			const edl = buildEdl({
+				project,
+				scene,
+				mediaAssets: assetsData,
+				resolveAsset: ({ mediaId }) => ({ sourceUri: `cutlyra-media://${mediaId}` }),
+				output,
+			});
+			const validation = validateEdl({ edl, options: { strict: true } });
+			expect(validation.errors).toEqual([]);
+			expect(validation.ok).toBe(true);
+
+			const mainTrack = edl.tracks.find((track) => track.kind === "main");
+			expect(mainTrack?.clips).toHaveLength(template.mediaSlots.length);
+			expect(edl.transitions).toHaveLength(template.mediaSlots.length - 1);
+			expect(edl.output.resolution).toEqual(template.canvas);
+			expect(edl.output.fps).toEqual({
+				numerator: template.fps.numerator,
+				denominator: template.fps.denominator,
+			});
+
+			const bounds = getVideoExportBounds({
+				tracks: scene.tracks,
+				transitions: scene.transitions ?? [],
+			});
+			const visualEndSeconds = seconds(bounds.visualEnd);
+			const overlapSeconds = (scene.transitions ?? []).reduce(
+				(total, transition) => total + seconds(transition.duration),
+				0,
+			);
+			const compressedMainSeconds =
+				template.mediaSlots.reduce((total, slot) => total + slot.duration, 0) - overlapSeconds;
+			// Overlay graphics are remapped through the same transition step
+			// function as the main track, so they stay on the compressed clock.
+			expect(visualEndSeconds).toBeCloseTo(compressedMainSeconds, 3);
+			if (expectedCompressedSeconds[template.id] !== undefined) {
+				expect(visualEndSeconds).toBeCloseTo(expectedCompressedSeconds[template.id]!, 3);
+			}
+
 			EditorCore.reset();
 		}
 	});
