@@ -1,6 +1,8 @@
 # Consolidated release acceptance checklist — 2026-12-14 (reconciled)
 
-Reconciled 2026-12-15. Source `db60b278` (PR #178 merged; PR checks on
+Reconciled 2026-12-16. Latest verified main `4e8bed4d` (docs-only on
+`db60b278`); main CI on `4e8bed4d`: Mobile CI 49706603804 SUCCESS, Bun CI
+49706603809 SUCCESS. Code baseline `db60b278` (PR #178 merged; PR checks on
 head `6f40765a` all green — Mobile CI 49578942721, Bun CI 49578942797).
 Earlier source `d47b1643` (PR #175 merged; Mobile CI 49253309872 and
 Bun CI 49253309897 SUCCESS).
@@ -73,25 +75,24 @@ not driven; **NOT RUN**.
 | Export (480p / 720p / 1080p presets, resolution agreement) | PASS (files ffprobe-verified) | retest addendum `aa68d1c7` |
 | Templates: Romantic Memories apply | PASS | same document |
 | Templates: Reel Pop, Short Hook, Birthday Wish, Travel Montage, Cinematic Intro | PASS `a76dae0c` (exported MP4 probed + validated; see RESULTS.txt). Birthday Wish PASS-WITH-NOTE: video-only by definition (2 image slots + text + graphic, no audio element), validator `--expect-streams 1` |
+| Templates: Minimal Slideshow re-export, Poetry Quote, Before & After, Daily Vlog, Celebration Montage | CI (code-level) PASS — applied through the real apply path, EDL strict-validated, compressed visual end pinned (14.2 / 14.0 / 9.5 / 22.5 / 16.5 s) in `apply.test.ts` (2026-12-16). Physical export NOT RUN — POCO install blocked |
 | SRT import | PASS | same document |
 | SRT/VTT export end-to-end | PASS `a76dae0c` — SRT export byte-identical, VTT export correct (SAF appended `.txt`); burn-in export lower-band pixel delta inside cues, 0.00 outside |
 | Captions panel / styles | PASS `a76dae0c` — SRT import (3 cues), Bold Highlight chip, SRT/VTT export, burn-in pixels (see above) |
 | Crop / Fit-Fill | PASS (export pixels) `a76dae0c` — portrait source in 16:9 canvas: FIT pillarbox corners 0.0, FILL corners content. %-crop export NOT separately probed |
 | Masks / chroma key | Chroma PASS (export effect) `a76dae0c` (TL 97.3→73.77). Masks: no panel in current tab set — NOT RUN |
-| Speed ramps / keyframes | CI only — physical journey NOT RUN this cycle (see §4 note) |
+| Speed ramps / keyframes | CI (engine export + TS) — physical journey NOT RUN | `ExportSpeedRampInstrumentedTest`, `ExportVolumeKeyframesInstrumentedTest`, `ExportOverlayPrimaryPadInstrumentedTest` (keyframed overlay), `keyframe-eval-parity.test.ts`, `animated-params.test.ts`, `volume-keyframes.test.ts`; ramp export refuses when unsupported |
 | Freeze frame / reverse | DEFECT found + FIXED (PR #175, `bcde7074` → main `d47b1643`): custody-relative paths refused by native. CI green. PR #178 adds the still-combination matrix (real freeze shape + legacy repair shape). Physical retest on new QA3 pending (MIUI Install via USB owner setting) |
-| EQ / ducking / noise reduction | CI only — physical interaction+export NOT RUN this cycle; NR listening is owner-session item |
-| Animated graphics motion | NOT RUN (insert PASS; motion unverified) | |
-| Missing-media recovery | NOT RUN | |
-| Long-media waveforms | NOT RUN (visual on device unexercised) | |
-| Timeline responsiveness / accessibility | PARTIAL — single-pointer automation only; TalkBack audit NOT RUN. Zero-bounds WebView nodes are an automation-read limitation (see matrix correction) | |
-| Filmstrip thumbnails (real frames) | IMPLEMENTED (GitHub #54); physical screenshot proof NOT RUN — see matrix | |
-| Animated graphics / stickers / shapes / emoji | PASS (insert) | motion not verified |
-| Missing-media recovery | NOT RUN | |
+| EQ / ducking / noise reduction | CI (engine export + panels) — physical interaction+export NOT RUN; NR listening is owner-session item | `ExportEqInstrumentedTest` (incl. keyframes/fade/ducking/ramp), `ExportDuckingInstrumentedTest`, `ExportNoiseReductionInstrumentedTest`, `NoiseReductionPanelInstrumentedTest` (API35+R8), `eq-panel.test.tsx`, `noise-reduction-panel.test.tsx` |
+| Animated graphics motion | CI (render-time variance) — physical motion NOT RUN | `graphics/__tests__/animated.test.ts` proves six animated graphics change between t=0 and t=0.5 and are deterministic; `visual-overlay.test.ts` covers graphic raster plan. Overlay prerender (`renderOverlayFrames`) has no direct unit test; physical motion unverified |
+| Missing-media recovery | CI (preflight + repair command + panel label) — physical journey NOT RUN | `asset-reference-integrity.test.ts` (export preflight names lost reference and refuses), `replace-clip-media.test.ts` (repairs missing media), `edit-panel-missing-media.test.tsx` (Relink media label + callback, 2026-12-16) |
+| Long-media waveforms | CI (bucketing + cache bounds) — physical visual NOT RUN | `waveform-summary.test.ts` (2026-12-16): 4-hour source bounded buckets, 2x retime bar mapping, peak/RMS sampling, 16-entry cache, abort, >25 MB refusal |
+| Timeline responsiveness / accessibility | PARTIAL — single-pointer automation only; TalkBack audit NOT RUN. Zero-bounds WebView nodes are an automation-read limitation (see matrix correction). Source check 2026-12-16: export Cancel button renders text "Cancel" (`progress-overlay.tsx`); earlier note that it had no text was a tree-read miss | |
+| Filmstrip thumbnails (real frames) | CI (native generator + TS store) — physical screenshot proof NOT RUN | `MediaPipelineInstrumentedTest` (`ThumbnailStripGenerator` frames/timestamps), `thumbnails.test.ts`, `thumbnail-strip.test.ts`; on-device screenshot not yet captured |
+| Animated graphics / stickers / shapes / emoji | PASS (insert) | motion not verified on device; render-time variance CI-covered above |
 | Backup/restore round-trip | PASS (earlier evidence 30–42) | not repeated this cycle |
-| Long-media waveforms | NOT RUN | |
 | Combined multitrack editing | PASS (20 s project with text/shapes/captions) | |
-| Export cancel and retry (UI) | CI + owner | device UI flow not driven |
+| Export cancel and retry (UI) | CI (engine) + owner — device UI flow NOT RUN | `ExportCancellationInstrumentedTest`; Gate C on `a76dae0c`; strict during-finalization retry and UI cancel/retry remain owner-session items |
 
 ## 5. Owner session (never automated, never inferred)
 
