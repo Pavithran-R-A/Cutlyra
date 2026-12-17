@@ -88,14 +88,14 @@ not driven; **NOT RUN**.
 | Captions panel / styles | PASS `a76dae0c` — SRT import (3 cues), Bold Highlight chip, SRT/VTT export, burn-in pixels (see above) |
 | Crop / Fit-Fill | PASS (export pixels) `a76dae0c` — portrait source in 16:9 canvas: FIT pillarbox corners 0.0, FILL corners content. %-crop export NOT separately probed |
 | Masks / chroma key | Chroma PASS (export effect) `a76dae0c` (TL 97.3→73.77). Masks: no panel in current tab set — NOT RUN |
-| Speed ramps / keyframes | CI (engine export + TS) — physical journey NOT RUN | `ExportSpeedRampInstrumentedTest`, `ExportVolumeKeyframesInstrumentedTest`, `ExportOverlayPrimaryPadInstrumentedTest` (keyframed overlay), `keyframe-eval-parity.test.ts`, `animated-params.test.ts`, `volume-keyframes.test.ts`; ramp export refuses when unsupported |
-| Freeze frame / reverse | DEFECT found + FIXED (PR #175, `bcde7074` → main `d47b1643`): custody-relative paths refused by native. CI green. PR #178 adds the still-combination matrix (real freeze shape + legacy repair shape). Physical retest NOT RUN on QA3 `919b2b8b` |
-| EQ / ducking / noise reduction | CI (engine export + panels) — physical interaction+export NOT RUN; NR listening is owner-session item | `ExportEqInstrumentedTest` (incl. keyframes/fade/ducking/ramp), `ExportDuckingInstrumentedTest`, `ExportNoiseReductionInstrumentedTest`, `NoiseReductionPanelInstrumentedTest` (API35+R8), `eq-panel.test.tsx`, `noise-reduction-panel.test.tsx` |
-| Animated graphics motion | CI (render-time variance) — physical motion NOT RUN | `graphics/__tests__/animated.test.ts` proves six animated graphics change between t=0 and t=0.5 and are deterministic; `visual-overlay.test.ts` covers graphic raster plan. Overlay prerender (`renderOverlayFrames`) has no direct unit test; physical motion unverified |
-| Missing-media recovery | CI (preflight + repair command + panel label) — physical journey NOT RUN | `asset-reference-integrity.test.ts` (export preflight names lost reference and refuses), `replace-clip-media.test.ts` (repairs missing media), `edit-panel-missing-media.test.tsx` (Relink media label + callback, 2026-12-16) |
-| Long-media waveforms | CI (bucketing + cache bounds) — physical visual NOT RUN | `waveform-summary.test.ts` (2026-12-16): 4-hour source bounded buckets, 2x retime bar mapping, peak/RMS sampling, 16-entry cache, abort, >25 MB refusal |
-| Timeline responsiveness / accessibility | PARTIAL — single-pointer automation only; TalkBack audit NOT RUN. Zero-bounds WebView nodes are an automation-read limitation (see matrix correction). Source check 2026-12-16: export Cancel button renders text "Cancel" (`progress-overlay.tsx`); earlier note that it had no text was a tree-read miss | |
-| Filmstrip thumbnails (real frames) | CI (native generator + TS store) — physical screenshot proof NOT RUN | `MediaPipelineInstrumentedTest` (`ThumbnailStripGenerator` frames/timestamps), `thumbnails.test.ts`, `thumbnail-strip.test.ts`; on-device screenshot not yet captured |
+| Speed ramps / keyframes | CI (engine export + TS); physical ramp applied on QA3 `919b2b8b` (2026-12-17) but export FAILS validation | Ramp applied via Edit → Curve drag (1.61× average; 14.2 s → 8.82 s, `Cutlyra-5d7709f3…mp4`, 720x720, video-only since source has no audio) fails `validate-export.py` integrity with the same non-monotonic DTS error (`59 >= 59`). Volume keyframes NOT RUN physically. CI: `ExportSpeedRampInstrumentedTest`, `ExportVolumeKeyframesInstrumentedTest`, `ExportOverlayPrimaryPadInstrumentedTest` (keyframed overlay), `keyframe-eval-parity.test.ts`, `animated-params.test.ts`, `volume-keyframes.test.ts` |
+| Freeze frame / reverse | FAIL physically on QA3 `919b2b8b` (2026-12-17). (a) Reverse: Edit → Reverse shows `startMs and endMs are required` on Project 17 and on a fresh disposable video project; root cause Capacitor 8 `PluginCall.getLong` accepts only `Long` while JS integer numbers arrive as `Integer`, so `NativeBridgePlugin.reverseVideo` (`NativeBridgePlugin.kt` 1649–1660) rejects INVALID_ARGS; the exported file is identical to baseline. (b) Freeze: hold and silent audio work (duration 10 → 11 s), but `validate-export.py` FAILS integrity with `non monotonically increasing dts to muxer in stream 0: 298 >= 298` (video-only path). Both need code fix + RED test + rebuild/reinstall + retest. Earlier PR #175 fix (custody-relative paths) still applies |
+| EQ / ducking / noise reduction | PARTIAL physically on QA3 `919b2b8b` (2026-12-17) | Project 17: Equalizer "Vocal" + Noise reduction (Strength 12 dB, UI "Processed"); export `Cutlyra-c19d677e…mp4` 10.04 s audio+video validator PASS; audio mean −21.2 → −39.0 dB, low/high bands changed. Ducking not exercised separately; NR listening is owner-only. CI: `ExportEqInstrumentedTest` (incl. keyframes/fade/ducking/ramp), `ExportDuckingInstrumentedTest`, `ExportNoiseReductionInstrumentedTest`, `NoiseReductionPanelInstrumentedTest` (API35+R8), `eq-panel.test.tsx`, `noise-reduction-panel.test.tsx` |
+| Animated graphics motion | CI (render-time variance) — physical motion NOT RUN; no UI entry point | `graphics/__tests__/animated.test.ts` proves six animated graphics change between t=0 and t=0.5 and are deterministic; `visual-overlay.test.ts` covers graphic raster plan. The six animated definitions (`pulsing-heart`, `spinning-star`, `bouncing-arrow`, `confetti`, `rotating-ring`, `checkmark-pop`) are not referenced by any UI panel or template (templates use static heart/star), so the physical insert journey is not reachable on QA3 `919b2b8b` |
+| Missing-media recovery | CI (preflight + repair command + panel label) — physical journey NOT RUN | `asset-reference-integrity.test.ts` (export preflight names lost reference and refuses), `replace-clip-media.test.ts` (repairs missing media), `edit-panel-missing-media.test.tsx` (Relink media label + callback, 2026-12-16). Physical note (2026-12-17): renaming the media copy in app custody does not set the state — `isClipMediaMissing` checks only whether the clip's mediaId exists in the project media list; test file restored |
+| Long-media waveforms | CI (bucketing + cache bounds) — physical visual NOT RUN | `waveform-summary.test.ts` (2026-12-16): 4-hour source bounded buckets, 2x retime bar mapping, peak/RMS sampling, 16-entry cache, abort, >25 MB refusal. Physical (2026-12-17): no long-audio source on device; Files-picker import not exercised |
+| Timeline responsiveness / accessibility | PARTIAL — single-pointer swipes on timeline strip, panels and picker worked on QA3 `919b2b8b` (2026-12-17); TalkBack audit NOT RUN (system settings not changed). Zero-bounds WebView nodes are an automation-read limitation (see matrix correction). Source check 2026-12-16: export Cancel button renders text "Cancel" (`progress-overlay.tsx`); earlier note that it had no text was a tree-read miss | |
+| Filmstrip thumbnails (real frames) | PASS physically on QA3 `919b2b8b` (2026-12-17) | Project 17 editor screenshot `qa3-919b2b8b/FreezeReverse/filmstrip-project17-editor.png` (valid 1080x2400 PNG); clip strip pixel variance 5513.6, 5665 unique colours — real frames, not flat placeholders. CI: `MediaPipelineInstrumentedTest` (`ThumbnailStripGenerator` frames/timestamps), `thumbnails.test.ts`, `thumbnail-strip.test.ts` |
 | Animated graphics / stickers / shapes / emoji | PASS (insert) | motion not verified on device; render-time variance CI-covered above |
 | Backup/restore round-trip | PASS (earlier evidence 30–42) | not repeated this cycle |
 | Combined multitrack editing | PASS (20 s project with text/shapes/captions) | |
@@ -124,12 +124,16 @@ not driven; **NOT RUN**.
 ## 7. Verdict
 
 **NOT GO yet.** Gates A, B, C, D1–D5 PASS on `a76dae0c` (D6 NOT RUN, storage
-rule). Main is `6197e6e2`; QA3 `919b2b8b` is installed on the POCO
-(2026-12-17) and the physical session is partly complete: POCO session steps
-1 (install), 2 (Product Ad), 5–9 (five remaining template exports) PASS with
-probed, validator-passing files. Still outstanding: (1) POCO session steps
-3–4 (Freeze Frame, Reverse) and 10 (filmstrip screenshot); (2) steps 11–16
-(missing-media, speed/keyframes, EQ/ducking/NR, animated graphics, long
-waveforms, accessibility) and Gate D6 (NOT RUN, storage ~86% used / 6.7 GB
-free); (3) one owner session (steps 17–18); (4) production AAB (needs explicit
-owner authorisation — not dispatched). No Play upload authorised.
+rule); main is `6197e6e2` (plus docs `accacceb`), QA3 `919b2b8b` installed on
+the POCO 2026-12-17. POCO session PASS: install, Product Ad, five template
+exports, filmstrip screenshot, EQ+NR export effect. **Two physical blockers
+found on `919b2b8b`:** (1) Reverse rejects with `startMs and endMs are
+required` (Capacitor 8 `getLong` accepts only `Long`; JS integer numbers
+arrive as `Integer`) — needs code fix + RED test + rebuild/reinstall; (2)
+Freeze and speed-ramp exports fail validator full-decode integrity with a
+non-monotonic video timestamp error. Still outstanding: POCO steps 11
+(missing-media — relink state not reachable via media-file rename), 12
+keyframes, 13 ducking, 14 animated graphics (no UI entry), 15 long waveforms,
+16 TalkBack, 19 Gate D6 (NOT RUN, ~86% used / 6.7 GB free), 17–18 owner-only.
+Production AAB not dispatched (needs explicit owner authorisation). No Play
+upload authorised.
