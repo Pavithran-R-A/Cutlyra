@@ -64,13 +64,41 @@ Session notes:
   projects (including Project 17 and earlier templates) were preserved.
 - Template definitions carry no audio elements, so template exports are
   video-only and validated with `--expect-streams 1 --allow-no-audio`.
-- No code changes were made in the second session (2026-12-17 continuation).
-  Two physical blockers were confirmed: (1) Reverse always rejects with
-  `startMs and endMs are required` (Capacitor 8 `getLong` type mismatch);
-  (2) Freeze and speed-ramp exports fail `validate-export.py` full-decode
-  integrity with a non-monotonic video timestamp error. Verdict remains
-  **NO-GO**. Steps 11, 14, 15, 17, 18, 19 are NOT RUN or owner-only; step 3
-  and 4 FAIL; steps 12 and 13, 16 are PARTIAL.
+- No code changes were made in the first part of the second session
+  (2026-12-17). Two physical blockers were confirmed on `919b2b8b`:
+  (1) Reverse always rejects with `startMs and endMs are required`
+  (Capacitor 8 `getLong` type mismatch — also defaulted Freeze
+  `timestampMicros` to 0, so the hold came from frame 0; same call in
+  voiceover duration and fps); (2) Freeze and speed-ramp exports fail
+  `validate-export.py` full-decode integrity with a non-monotonic video
+  timestamp error.
+
+### Follow-up fixes (PR #180, merged as `3336daa4` on 2026-12-17)
+
+- `PluginCallArgs` reads any finite JS number (Integer/Long/Double/Float/
+  Short) for `startMs`, `endMs`, `fps`, `timestampMicros` and
+  `maxDurationMs`. `PluginCallArgsTest`: 3 tests RED before the fix, GREEN
+  after; full `:app:testDebugUnitTest` BUILD SUCCESSFUL.
+- `validate-export.py` decode check now runs `ffmpeg -xerror -fps_mode vfr`:
+  the exporter preserves source timestamps (no CFR conversion), so valid
+  mixed-cadence VFR files are not re-gridded into fake dts collisions.
+  Re-validated real files: Freeze PASS (basic+integrity+semantic), SpeedRamp
+  PASS (basic+integrity), baseline and EQ+NR still PASS; truncated and
+  corrupt copies still FAIL (rc 183).
+- PR #180 checks: all 7 passed. Main CI on `3336daa4`: Bun CI 50043814550
+  SUCCESS, Mobile CI 50043814604 SUCCESS.
+- QA3 signed APK rebuilt from `3336daa4` (run 50048069858 SUCCESS; artifact
+  `app-qa3.apk` SHA-256
+  `e9695c853569f2217794a5d957a50c140e8179283e00b6aa3a06998739280fed`, signer
+  cert `13457361f9f405147c8ada63de9c4ee876816383f403ffab9afd29324ce2f7cf`).
+- Install and physical retest are BLOCKED: after the runner restart adb
+  reports the POCO `unauthorized` (`adb install -r` refused). Owner must
+  unlock the phone and allow USB debugging, then install with `adb install
+  -r` (no uninstall, no data clear) and retest steps 3, 4 and 12 on QA3
+  `3336daa4`.
+- Verdict remains **NO-GO**. Steps 11, 14, 15, 17, 18, 19 are NOT RUN or
+  owner-only; step 3 and 4 FAIL on `919b2b8b` (fix pending device retest);
+  steps 12 and 13, 16 are PARTIAL.
 
 ## Rules
 

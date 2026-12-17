@@ -88,8 +88,8 @@ not driven; **NOT RUN**.
 | Captions panel / styles | PASS `a76dae0c` — SRT import (3 cues), Bold Highlight chip, SRT/VTT export, burn-in pixels (see above) |
 | Crop / Fit-Fill | PASS (export pixels) `a76dae0c` — portrait source in 16:9 canvas: FIT pillarbox corners 0.0, FILL corners content. %-crop export NOT separately probed |
 | Masks / chroma key | Chroma PASS (export effect) `a76dae0c` (TL 97.3→73.77). Masks: no panel in current tab set — NOT RUN |
-| Speed ramps / keyframes | CI (engine export + TS); physical ramp applied on QA3 `919b2b8b` (2026-12-17) but export FAILS validation | Ramp applied via Edit → Curve drag (1.61× average; 14.2 s → 8.82 s, `Cutlyra-5d7709f3…mp4`, 720x720, video-only since source has no audio) fails `validate-export.py` integrity with the same non-monotonic DTS error (`59 >= 59`). Volume keyframes NOT RUN physically. CI: `ExportSpeedRampInstrumentedTest`, `ExportVolumeKeyframesInstrumentedTest`, `ExportOverlayPrimaryPadInstrumentedTest` (keyframed overlay), `keyframe-eval-parity.test.ts`, `animated-params.test.ts`, `volume-keyframes.test.ts` |
-| Freeze frame / reverse | FAIL physically on QA3 `919b2b8b` (2026-12-17). (a) Reverse: Edit → Reverse shows `startMs and endMs are required` on Project 17 and on a fresh disposable video project; root cause Capacitor 8 `PluginCall.getLong` accepts only `Long` while JS integer numbers arrive as `Integer`, so `NativeBridgePlugin.reverseVideo` (`NativeBridgePlugin.kt` 1649–1660) rejects INVALID_ARGS; the exported file is identical to baseline. (b) Freeze: hold and silent audio work (duration 10 → 11 s), but `validate-export.py` FAILS integrity with `non monotonically increasing dts to muxer in stream 0: 298 >= 298` (video-only path). Both need code fix + RED test + rebuild/reinstall + retest. Earlier PR #175 fix (custody-relative paths) still applies |
+| Speed ramps / keyframes | CI (engine export + TS); physical ramp applied on QA3 `919b2b8b` (2026-12-17); validator fixed in PR #180 (`3336daa4`), physical retest pending | Ramp applied via Edit → Curve drag (1.61× average; 14.2 s → 8.82 s, `Cutlyra-5d7709f3…mp4`, 720x720, video-only since source has no audio). The export is valid VFR (packets strictly increasing, 0 duplicates); it only failed the validator's CFR re-grid (`59 >= 59`). `validate-export.py` now decodes with `-fps_mode vfr` (PR #180) and this file PASSes (basic+integrity); truncated and corrupt files still FAIL. Device retest on QA3 `3336daa4` pending (phone unauthorized). Volume keyframes NOT RUN physically. CI: `ExportSpeedRampInstrumentedTest`, `ExportVolumeKeyframesInstrumentedTest`, `ExportOverlayPrimaryPadInstrumentedTest` (keyframed overlay), `keyframe-eval-parity.test.ts`, `animated-params.test.ts`, `volume-keyframes.test.ts` |
+| Freeze frame / reverse | FAIL physically on QA3 `919b2b8b` (2026-12-17); code fix merged in PR #180 (`3336daa4`), physical retest pending on QA3 `3336daa4`. (a) Reverse: Edit → Reverse showed `startMs and endMs are required` on Project 17 and on a fresh disposable video project; root cause Capacitor 8 `PluginCall.getLong` accepts only `Long` while JS integer numbers arrive as `Integer`, so `NativeBridgePlugin.reverseVideo` rejected INVALID_ARGS and the export was identical to baseline. Fixed by `PluginCallArgs` (reads any finite Number) used for `startMs`, `endMs`, `fps`, `timestampMicros`, `maxDurationMs`; RED test `PluginCallArgsTest` (3 failing) → GREEN; all Android JVM tests pass. (b) Freeze: hold and silent audio worked (duration 10 → 11 s); the same `getLong` bug also defaulted `timestampMicros` to 0, so the hold came from frame 0 instead of the playhead. The validator integrity failure (`298 >= 298`) was a CFR re-grid false positive on valid VFR; `validate-export.py` now uses `-fps_mode vfr` and the export PASSes (basic+integrity+semantic). Device retest pending (phone unauthorized). Earlier PR #175 fix (custody-relative paths) still applies |
 | EQ / ducking / noise reduction | PARTIAL physically on QA3 `919b2b8b` (2026-12-17) | Project 17: Equalizer "Vocal" + Noise reduction (Strength 12 dB, UI "Processed"); export `Cutlyra-c19d677e…mp4` 10.04 s audio+video validator PASS; audio mean −21.2 → −39.0 dB, low/high bands changed. Ducking not exercised separately; NR listening is owner-only. CI: `ExportEqInstrumentedTest` (incl. keyframes/fade/ducking/ramp), `ExportDuckingInstrumentedTest`, `ExportNoiseReductionInstrumentedTest`, `NoiseReductionPanelInstrumentedTest` (API35+R8), `eq-panel.test.tsx`, `noise-reduction-panel.test.tsx` |
 | Animated graphics motion | CI (render-time variance) — physical motion NOT RUN; no UI entry point | `graphics/__tests__/animated.test.ts` proves six animated graphics change between t=0 and t=0.5 and are deterministic; `visual-overlay.test.ts` covers graphic raster plan. The six animated definitions (`pulsing-heart`, `spinning-star`, `bouncing-arrow`, `confetti`, `rotating-ring`, `checkmark-pop`) are not referenced by any UI panel or template (templates use static heart/star), so the physical insert journey is not reachable on QA3 `919b2b8b` |
 | Missing-media recovery | CI (preflight + repair command + panel label) — physical journey NOT RUN | `asset-reference-integrity.test.ts` (export preflight names lost reference and refuses), `replace-clip-media.test.ts` (repairs missing media), `edit-panel-missing-media.test.tsx` (Relink media label + callback, 2026-12-16). Physical note (2026-12-17): renaming the media copy in app custody does not set the state — `isClipMediaMissing` checks only whether the clip's mediaId exists in the project media list; test file restored |
@@ -124,16 +124,21 @@ not driven; **NOT RUN**.
 ## 7. Verdict
 
 **NOT GO yet.** Gates A, B, C, D1–D5 PASS on `a76dae0c` (D6 NOT RUN, storage
-rule); main is `6197e6e2` (plus docs `accacceb`), QA3 `919b2b8b` installed on
-the POCO 2026-12-17. POCO session PASS: install, Product Ad, five template
-exports, filmstrip screenshot, EQ+NR export effect. **Two physical blockers
-found on `919b2b8b`:** (1) Reverse rejects with `startMs and endMs are
-required` (Capacitor 8 `getLong` accepts only `Long`; JS integer numbers
-arrive as `Integer`) — needs code fix + RED test + rebuild/reinstall; (2)
-Freeze and speed-ramp exports fail validator full-decode integrity with a
-non-monotonic video timestamp error. Still outstanding: POCO steps 11
-(missing-media — relink state not reachable via media-file rename), 12
-keyframes, 13 ducking, 14 animated graphics (no UI entry), 15 long waveforms,
-16 TalkBack, 19 Gate D6 (NOT RUN, ~86% used / 6.7 GB free), 17–18 owner-only.
+rule). Main is `3336daa4` (PR #180 merged 2026-12-17; Bun CI 50043814550 and
+Mobile CI 50043814604 green on main). QA3 `919b2b8b` on the POCO gave PASS
+for install, Product Ad, five template exports, filmstrip screenshot and
+EQ+NR. **Two blockers found on `919b2b8b` are fixed in `3336daa4`:**
+(1) native `PluginCallArgs` reads JS integer numbers for Reverse, Freeze
+source instant, voiceover duration and fps (RED→GREEN unit tests); (2)
+`validate-export.py` decodes VFR with `-fps_mode vfr`, so valid mixed-cadence
+exports pass while corrupt files still fail. Signed QA3 was rebuilt from
+`3336daa4` (run 50048069858, APK SHA-256
+`e9695c853569f2217794a5d957a50c140e8179283e00b6aa3a06998739280fed`, signer
+unchanged) but install and device retest are blocked: adb reports the POCO
+`unauthorized` after the runner restart (owner must unlock the phone and
+allow USB debugging). Still outstanding: physical retest of steps 3, 4, 12;
+steps 11 (relink state not reachable via media-file rename), 12 keyframes,
+13 ducking, 14 animated graphics (no UI entry), 15 long waveforms, 16
+TalkBack, 17–18 owner-only, 19 Gate D6 (NOT RUN, ~86% used / 6.7 GB free).
 Production AAB not dispatched (needs explicit owner authorisation). No Play
 upload authorised.
