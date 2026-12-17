@@ -100,6 +100,23 @@ Session notes:
   owner-only; step 3 and 4 FAIL on `919b2b8b` (fix pending device retest);
   steps 12 and 13, 16 are PARTIAL.
 
+## Physical retest on QA3 `3336daa4` (2026-12-17)
+
+- APK `app-qa3.apk` (SHA-256 `e9695c853569f2217794a5d957a50c140e8179283e00b6aa3a06998739280fed`)
+  installed with `adb -s CIUWEMJBPBDUWC7D install -r`; all 7 Cutlyra packages preserved.
+- Step 3 Freeze Frame: PASS. At playhead 4.00 s, Edit → Freeze produced
+  "Frozen at 4.00s — 1.0s silent hold" (hold from the playhead, not frame 0);
+  the earlier `timestampMicros` default-to-0 bug is fixed. Freeze removed cleanly.
+- Step 4 Reverse: PASS. Edit → Reverse on Project 17 (10.02 s) completed
+  "Reversed 301 frames (10.02s)" without the `startMs and endMs are required`
+  error. Exported `Cutlyra-edd24bd2…mp4` (1280x720, 10.03 s, video-only;
+  reversed clips are silent) validates PASS (basic+integrity) with
+  `scripts/qa/validate-export.py --fps 24`.
+- The `PluginCallArgs` fix (PR #180, `3336daa4`) is verified on device for
+  both `timestampMicros` and `startMs`/`endMs`.
+- Verdict remains **NO-GO** until steps 11, 13 (ducking), 14, 15, 16 (TalkBack),
+  17, 18 and Gate D6 storage are exercised.
+
 ## Rules
 
 - Classify each row separately as PASS, FAIL or NOT RUN. An emulator or CI
