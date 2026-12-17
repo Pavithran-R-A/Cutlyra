@@ -282,7 +282,7 @@ class NativeBridgePlugin : Plugin() {
 	@PluginMethod
 	fun startVoiceoverRecording(call: PluginCall) {
 		val takeId = call.getString("takeId")
-		val maxDurationMs = call.getLong("maxDurationMs") ?: 0L
+		val maxDurationMs = PluginCallArgs.long(call, "maxDurationMs") ?: 0L
 		if (takeId.isNullOrBlank()) {
 			call.reject("startVoiceoverRecording requires {takeId, maxDurationMs}", "INVALID_ARGUMENT")
 			return
@@ -1455,7 +1455,7 @@ class NativeBridgePlugin : Plugin() {
 	@PluginMethod
 	fun captureFreezeFrame(call: PluginCall) {
 		val sourceElementId = call.getString("sourceElementId")
-		val timestampMicros = call.getLong("timestampMicros") ?: 0L
+		val timestampMicros = PluginCallArgs.long(call, "timestampMicros") ?: 0L
 		val sourcePath = call.getString("sourceMediaPath") ?: call.getString("sourceUri")
 		if (sourceElementId.isNullOrBlank()) {
 			call.reject("sourceElementId is required", "INVALID_ARGS")
@@ -1646,8 +1646,8 @@ class NativeBridgePlugin : Plugin() {
 	fun reverseVideo(call: PluginCall) {
 		val assetId = call.getString("assetId")
 		val sourcePath = call.getString("sourceMediaPath") ?: call.getString("sourceUri")
-		val startMs = call.getLong("startMs")
-		val endMs = call.getLong("endMs")
+		val startMs = PluginCallArgs.long(call, "startMs")
+		val endMs = PluginCallArgs.long(call, "endMs")
 		if (assetId.isNullOrBlank()) {
 			call.reject("assetId is required", "INVALID_ARGS")
 			return
@@ -1660,7 +1660,7 @@ class NativeBridgePlugin : Plugin() {
 			call.reject("startMs and endMs are required", "INVALID_ARGS")
 			return
 		}
-		val fps = call.getInt("fps") ?: 30
+		val fps = PluginCallArgs.int(call, "fps") ?: 30
 		// Reversed AUDIO is opt-in from the UI; absent keeps the historical
 		// silent reverse.
 		val includeAudio = call.getBoolean("includeAudio") ?: false
