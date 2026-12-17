@@ -23,27 +23,49 @@ QA3 install succeeds. Do not retry installs while the restriction is active.
 
 ## Session steps (record PASS / FAIL / NOT RUN for each)
 
+Executed 2026-12-17 on QA3 code `919b2b8b3f74a8c10a16e895f99cf13d527834e1`
+(main `6197e6e2`, CI green) after the owner enabled Install via USB.
+Evidence: `Downloads/cutlyra-qa-evidence-2026-12-17/qa3-919b2b8b/`.
+
 | # | Check | Method | Result |
 | --- | --- | --- | --- |
-| 1 | Install and coexistence | Verified preconditions above; 7 packages and 7 projects intact | |
-| 2 | Product Ad template export | Apply Product Ad (portrait, 720p). Expected compressed end about 11.6 s, not 5.6 s / 676,642 B. Probe duration, frame count and held first segment; validator PASS | |
-| 3 | Freeze Frame | Project 17, Play about 3 s, Pause mid-clip, Edit → Freeze (`462 852 638 962` area), duration 00:10 → 00:11, export 720p. Probe held frame and silent hold; audio before/after kept | |
-| 4 | Reverse | Project 17, Edit → Reverse, wait for progress to finish, probe reversed frame order; export 720p and probe order + audio | |
-| 5 | Minimal Slideshow re-export | Apply, fill 4 photos, export 720p. Expected 14.2 s, 720x720 (or chosen preset), square canvas, no audio by template definition | |
-| 6 | Poetry Quote | Apply, fill 2 images, export. Expected compressed end 14.0 s, portrait | |
-| 7 | Before & After | Apply, fill 2 videos, export. Expected compressed end 9.5 s, portrait | |
-| 8 | Daily Vlog | Apply, fill 4 videos, export. Expected compressed end 22.5 s, landscape | |
-| 9 | Celebration Montage | Apply, fill 4 photos, export. Expected compressed end 16.5 s, landscape, graphics visible in probe | |
-| 10 | Filmstrip thumbnails | Open a video project; capture screenshot showing real frames in the clip strip, not placeholders. Save screenshot outside the repo | |
-| 11 | Missing-media recovery | Rename/remove one test asset through supported app flow, reopen clip; Edit shows "Relink media"; relink a replacement and export succeeds. Never delete owner originals | |
-| 12 | Speed ramp / keyframes export | Apply ramp + keyframe on a clip; export and probe values changed over time (engine CI-covered; physical UI journey) | |
-| 13 | EQ / ducking / noise reduction | Toggle EQ preset, ducking with voiceover role, NR enable; export and probe audible effect. Listening check is owner-only | |
-| 14 | Animated graphics motion | Insert an animated graphic; export and probe frames differ over time | |
-| 15 | Long-media waveform display | Import a long audio (> several minutes); confirm waveform draws and zooms without stall. Note >25 MB sources keep the flat placeholder by design | |
-| 16 | Timeline responsiveness / accessibility | Single-pointer drag/scroll check; if possible TalkBack pass on toolbar, timeline, export Cancel (renders text "Cancel") | |
-| 17 | Export cancel and retry (owner) | Start export, cancel during progress, confirm no file and temp removed; retry during finalization if possible | |
-| 18 | Owner-only interactions | Pinch zoom + lift-one-finger pan, both trim handles, bundled-sound preview, voiceover record + playback, NR original/processed listening | |
-| 19 | Gate D6 | Run only if the storage safety condition holds; otherwise NOT RUN | |
+| 1 | Install and coexistence | Verified preconditions above; 7 packages and 7 projects intact | PASS — `adb install -r` Success; APK SHA-256 `1907fc8d…4514a`; `lastUpdateTime` 2026-12-17 08:38:28; `firstInstallTime` 2026-11-18 20:03:45 preserved; 7 packages present; projects intact (list showed Project 19, Product Ad, Minimal Slideshow, Cinematic Intro, Travel Montage, Birthday Wish, Short Hook, Reel Pop, Project 17, 18, 15, 6, 16, 14, 13, 12, 11, 10, 9, …) |
+| 2 | Product Ad template export | Apply Product Ad (portrait, 720p). Expected compressed end about 11.6 s, not 5.6 s / 676,642 B. Probe duration, frame count and held first segment; validator PASS | PASS — `Cutlyra-59944df8…mp4`, 1280x720 rotation -90 (display 720x1280), 11.600 s, 348 frames, 1,245,687 B; validator PASS (`--expect-streams 1 --allow-no-audio`, video-only by template definition) |
+| 3 | Freeze Frame | Project 17, Play about 3 s, Pause mid-clip, Edit → Freeze (`462 852 638 962` area), duration 00:10 → 00:11, export 720p. Probe held frame and silent hold; audio before/after kept | NOT RUN |
+| 4 | Reverse | Project 17, Edit → Reverse, wait for progress to finish, probe reversed frame order; export 720p and probe order + audio | NOT RUN |
+| 5 | Minimal Slideshow re-export | Apply, fill 4 photos, export 720p. Expected 14.2 s, 720x720 (or chosen preset), square canvas, no audio by template definition | PASS — `Cutlyra-066ae5a9…mp4`, 720x720, 14.200 s, 426 frames, 908,961 B; validator PASS (`--expect-streams 1 --allow-no-audio`). Note: template text clip ends at 15.50 s while visual end is 14.20 s; the export sheet shows the caption-overflow warning and "Export anyway with truncated text". Export of the 4-photo slideshow took several minutes on device; file appeared after completion, no crash |
+| 6 | Poetry Quote | Apply, fill 2 images, export. Expected compressed end 14.0 s, portrait | PASS — `Cutlyra-df19ef77…mp4`, 1280x720 rotation -90 (display 720x1280), 14.000 s, 420 frames, 2,259,134 B; validator PASS |
+| 7 | Before & After | Apply, fill 2 videos, export. Expected compressed end 9.5 s, portrait | PASS — `Cutlyra-57d1b3c3…mp4`, 1280x720 rotation -90 (display 720x1280), 9.500 s, 285 frames, 1,475,282 B; validator PASS |
+| 8 | Daily Vlog | Apply, fill 4 videos, export. Expected compressed end 22.5 s, landscape | PASS — `Cutlyra-64018fe8…mp4`, 1280x720, 22.500 s, 675 frames, 2,861,005 B; validator PASS |
+| 9 | Celebration Montage | Apply, fill 4 photos, export. Expected compressed end 16.5 s, landscape, graphics visible in probe | PASS — `Cutlyra-0e841df7…mp4`, 1280x720, 16.500 s, 495 frames, 989,007 B; validator PASS |
+| 10 | Filmstrip thumbnails | Open a video project; capture screenshot showing real frames in the clip strip, not placeholders. Save screenshot outside the repo | NOT RUN |
+| 11 | Missing-media recovery | Rename/remove one test asset through supported app flow, reopen clip; Edit shows "Relink media"; relink a replacement and export succeeds. Never delete owner originals | NOT RUN |
+| 12 | Speed ramp / keyframes export | Apply ramp + keyframe on a clip; export and probe values changed over time (engine CI-covered; physical UI journey) | NOT RUN |
+| 13 | EQ / ducking / noise reduction | Toggle EQ preset, ducking with voiceover role, NR enable; export and probe audible effect. Listening check is owner-only | NOT RUN |
+| 14 | Animated graphics motion | Insert an animated graphic; export and probe frames differ over time | NOT RUN |
+| 15 | Long-media waveform display | Import a long audio (> several minutes); confirm waveform draws and zooms without stall. Note >25 MB sources keep the flat placeholder by design | NOT RUN |
+| 16 | Timeline responsiveness / accessibility | Single-pointer drag/scroll check; if possible TalkBack pass on toolbar, timeline, export Cancel (renders text "Cancel") | NOT RUN |
+| 17 | Export cancel and retry (owner) | Start export, cancel during progress, confirm no file and temp removed; retry during finalization if possible | NOT RUN |
+| 18 | Owner-only interactions | Pinch zoom + lift-one-finger pan, both trim handles, bundled-sound preview, voiceover record + playback, NR original/processed listening | NOT RUN |
+| 19 | Gate D6 | Run only if the storage safety condition holds; otherwise NOT RUN | NOT RUN — device ~86% used, 6.7 GB free; safety rule applies |
+
+Session notes:
+
+- Device `CIUWEMJBPBDUWC7D`; screen 1080x2400, MIUI gesture navigation
+  (`navigation_mode=2`), app window `[0,96][1080,2304]`. Home cards and some
+  WebView nodes report zero height under `uiautomator`; the session used
+  coordinate taps. The bottom-most export button spans `[44,2235][1036,2304]`
+  inside the app window; tapping it while the export sheet is idle can take a
+  moment to register. If the export sheet appears unresponsive after tapping
+  Export video with a pending overflow warning, a fresh app session
+  (force-stop and relaunch) restored response; the Minimal Slideshow export
+  then completed normally.
+- Applying a template creates a new project (expected side effect); original
+  projects (including Project 17 and earlier templates) were preserved.
+- Template definitions carry no audio elements, so template exports are
+  video-only and validated with `--expect-streams 1 --allow-no-audio`.
+- No code changes were made in this session. Verdict remains **NO-GO**
+  because steps 3, 4, 10–19 are not complete.
 
 ## Rules
 

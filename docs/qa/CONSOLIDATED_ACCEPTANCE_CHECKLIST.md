@@ -1,9 +1,6 @@
 # Consolidated release acceptance checklist — 2026-12-14 (reconciled)
 
-Reconciled 2026-12-16. Latest verified main `919b2b8b` (PR #179 merged;
-PR checks on head `f4829e41` all 7 green — Mobile CI 49828111664, Bun CI
-49828111919). Main CI on `919b2b8b`: Bun CI 49835292898 SUCCESS; Mobile CI
-49835292801 SUCCESS after one rerun of the R8 job. First R8 attempt crashed
+Reconciled 2026-12-17. Latest main `6197e6e2` (docs-only on `919b2b8b`; CI on `6197e6e2`: Mobile CI 49846986746 SUCCESS, Bun CI 49846986793 SUCCESS). Latest verified code `919b2b8b` (PR #179 merged; CI on `6197e6e2` above; PR/merge CI on `919b2b8b`: Bun CI 49835292898 SUCCESS, Mobile CI 49835292801 SUCCESS after one rerun of the R8 job). First R8 attempt crashed
 with SIGSEGV in the emulator's platform codec (`libsfplugin_ccodec.so`,
 `HGraphicBufferSourceWrapper::onInputBufferEmptied`, Surface teardown), not
 a test assertion; API 35 passed and the same tree passed R8 on the PR run.
@@ -16,10 +13,13 @@ QA3 run 49592080663 succeeded from ref `main` at `abca2a53` (docs-only
 on `db60b278`); APK SHA-256
 `1907fc8d55dd4dfa2eba88f2058000f3305f82474274d30c8ec381250594514a`, cert
 `13457361…f7cf`, package `app.cutlyra.editor.qa3` 0.1.1 / 2, verified
-locally. Install on POCO is still blocked by MIUI
-`INSTALL_FAILED_USER_RESTRICTED` (attempted once, 2026-12-15). Earlier
+locally. Installed on POCO `CIUWEMJBPBDUWC7D` on 2026-12-17 (device-scoped
+`adb install -r`, Success; `lastUpdateTime` 2026-12-17 08:38:28;
+`firstInstallTime` 2026-11-18 20:03:45 preserved; 7 packages; projects
+intact) after the owner enabled MIUI Install via USB. Earlier install
+attempts were blocked by `INSTALL_FAILED_USER_RESTRICTED`. Earlier
 QA3 run 49303794121 from `d47b1643` (`c5cd18ba…1fa1`). Physical rows
-below are QA3 `a76dae0c` unless marked `d47b1643`.
+below are QA3 `a76dae0c` unless marked `d47b1643` or `919b2b8b`.
 
 Single list of everything that must be true before the production AAB. Update
 a row only with real evidence; "engine covered by CI" is not acceptance for a
@@ -33,8 +33,8 @@ Lifecycle rules and their tests: `docs/qa/EXPORT_LIFECYCLE_QUALIFICATION.md`.
 | Requirement | Status | Evidence |
 | --- | --- | --- |
 | Feature freeze respected (no new features) | HOLDING | only export-lifecycle fixes and QA docs since `5ca8b4f2` |
-| Main CI green, seven checks | PASS at `db60b278` (PR #178 merged) | PR head `6f40765a`: Mobile CI 49578942721 SUCCESS (API 35 job 152669500737 pass 17m56s, R8 job 152669500772 pass 20m3s), Bun CI 49578942797 SUCCESS. Earlier: `d47b1643` (above), `ba8c6291`, `9ac10d27` (see lifecycle doc) |
-| Still-image export defect + hardening (PR #177/#178) | PASS (CI) | PR #177 → `292b96dc`; PR #178 → `db60b278`. Container-probe materializer, semantic pre-publication verifier (bounded tolerances, no silent audio pass), full mixed-media matrix. See `PR177-PR178-STILL-EXPORT-HARDENING.md`. Physical Product Ad retest still outstanding |
+| Main CI green, seven checks | PASS at `6197e6e2` | Main CI on `6197e6e2`: Mobile 49846986746 SUCCESS, Bun 49846986793 SUCCESS. PR #179 merge CI on `919b2b8b`: Bun 49835292898 SUCCESS, Mobile 49835292801 SUCCESS (R8 rerun). Earlier: `4e8bed4d`, `db60b278` (PR #178 merged; PR head `6f40765a`: Mobile CI 49578942721, Bun CI 49578942797), `d47b1643`, `ba8c6291`, `9ac10d27` (see lifecycle doc) |
+| Still-image export defect + hardening (PR #177/#178) | PASS (CI + physical) | PR #177 → `292b96dc`; PR #178 → `db60b278`. Container-probe materializer, semantic pre-publication verifier (bounded tolerances, no silent audio pass), full mixed-media matrix. See `PR177-PR178-STILL-EXPORT-HARDENING.md`. Physical Product Ad retest PASS on QA3 `919b2b8b` (2026-12-17): `Cutlyra-59944df8…mp4`, 11.600 s, 348 frames, 1280x720 rot -90, validator PASS |
 | Export lifecycle PR green | PASS | PR #168 → `2086943b` (seven checks green); PR #169 → `4ca5bb2e` (seven checks green, API 35 15m18s, R8 19m5s) |
 | Session-owned overlay resources (late callback from an old attempt) | PASS (CI) | PR #170 -> `9ac10d27`: `ExportResources` + `ExportOverlaySessionIsolationInstrumentedTest`; API 35 + R8 green after the `release()`-hook fix (`71bfafca`) |
 | Export validator qualified | PASS (local, ffmpeg 9.1) | `scripts/qa/test-validate-export.py`: 15 cases incl. `--video-duration` split (PR #174); old defective B3 files FAIL it as expected |
@@ -82,14 +82,14 @@ not driven; **NOT RUN**.
 | Export (480p / 720p / 1080p presets, resolution agreement) | PASS (files ffprobe-verified) | retest addendum `aa68d1c7` |
 | Templates: Romantic Memories apply | PASS | same document |
 | Templates: Reel Pop, Short Hook, Birthday Wish, Travel Montage, Cinematic Intro | PASS `a76dae0c` (exported MP4 probed + validated; see RESULTS.txt). Birthday Wish PASS-WITH-NOTE: video-only by definition (2 image slots + text + graphic, no audio element), validator `--expect-streams 1` |
-| Templates: Minimal Slideshow re-export, Poetry Quote, Before & After, Daily Vlog, Celebration Montage | CI (code-level) PASS — applied through the real apply path, EDL strict-validated, compressed visual end pinned (14.2 / 14.0 / 9.5 / 22.5 / 16.5 s) in `apply.test.ts` (2026-12-16). Physical export NOT RUN — POCO install blocked |
+| Templates: Minimal Slideshow re-export, Poetry Quote, Before & After, Daily Vlog, Celebration Montage | PASS `919b2b8b` (POCO, 2026-12-17) | Applied via UI and exported on QA3 `919b2b8b`; all probed and validator PASS (`--expect-streams 1 --allow-no-audio`; templates have no audio element). Minimal Slideshow `Cutlyra-066ae5a9…`: 720x720, 14.200 s, 426 frames; Poetry Quote `Cutlyra-df19ef77…`: 1280x720 rot -90, 14.000 s, 420 frames; Before & After `Cutlyra-57d1b3c3…`: 1280x720 rot -90, 9.500 s, 285 frames; Daily Vlog `Cutlyra-64018fe8…`: 1280x720, 22.500 s, 675 frames; Celebration Montage `Cutlyra-0e841df7…`: 1280x720, 16.500 s, 495 frames. Evidence `qa3-919b2b8b/` |
 | SRT import | PASS | same document |
 | SRT/VTT export end-to-end | PASS `a76dae0c` — SRT export byte-identical, VTT export correct (SAF appended `.txt`); burn-in export lower-band pixel delta inside cues, 0.00 outside |
 | Captions panel / styles | PASS `a76dae0c` — SRT import (3 cues), Bold Highlight chip, SRT/VTT export, burn-in pixels (see above) |
 | Crop / Fit-Fill | PASS (export pixels) `a76dae0c` — portrait source in 16:9 canvas: FIT pillarbox corners 0.0, FILL corners content. %-crop export NOT separately probed |
 | Masks / chroma key | Chroma PASS (export effect) `a76dae0c` (TL 97.3→73.77). Masks: no panel in current tab set — NOT RUN |
 | Speed ramps / keyframes | CI (engine export + TS) — physical journey NOT RUN | `ExportSpeedRampInstrumentedTest`, `ExportVolumeKeyframesInstrumentedTest`, `ExportOverlayPrimaryPadInstrumentedTest` (keyframed overlay), `keyframe-eval-parity.test.ts`, `animated-params.test.ts`, `volume-keyframes.test.ts`; ramp export refuses when unsupported |
-| Freeze frame / reverse | DEFECT found + FIXED (PR #175, `bcde7074` → main `d47b1643`): custody-relative paths refused by native. CI green. PR #178 adds the still-combination matrix (real freeze shape + legacy repair shape). Physical retest on new QA3 pending (MIUI Install via USB owner setting) |
+| Freeze frame / reverse | DEFECT found + FIXED (PR #175, `bcde7074` → main `d47b1643`): custody-relative paths refused by native. CI green. PR #178 adds the still-combination matrix (real freeze shape + legacy repair shape). Physical retest NOT RUN on QA3 `919b2b8b` |
 | EQ / ducking / noise reduction | CI (engine export + panels) — physical interaction+export NOT RUN; NR listening is owner-session item | `ExportEqInstrumentedTest` (incl. keyframes/fade/ducking/ramp), `ExportDuckingInstrumentedTest`, `ExportNoiseReductionInstrumentedTest`, `NoiseReductionPanelInstrumentedTest` (API35+R8), `eq-panel.test.tsx`, `noise-reduction-panel.test.tsx` |
 | Animated graphics motion | CI (render-time variance) — physical motion NOT RUN | `graphics/__tests__/animated.test.ts` proves six animated graphics change between t=0 and t=0.5 and are deterministic; `visual-overlay.test.ts` covers graphic raster plan. Overlay prerender (`renderOverlayFrames`) has no direct unit test; physical motion unverified |
 | Missing-media recovery | CI (preflight + repair command + panel label) — physical journey NOT RUN | `asset-reference-integrity.test.ts` (export preflight names lost reference and refuses), `replace-clip-media.test.ts` (repairs missing media), `edit-panel-missing-media.test.tsx` (Relink media label + callback, 2026-12-16) |
@@ -117,21 +117,19 @@ not driven; **NOT RUN**.
 | Requirement | Status |
 | --- | --- |
 | QA3 APK for the final SHA, signer `13457361…e2f7cf`, package `app.cutlyra.editor.qa3` | BUILT — run 49592080663 from `abca2a53` (on `db60b278`), SHA-256 `1907fc8d…4514a`, cert verified locally (apksigner v2). Previous: run 49303794121 from `d47b1643`, SHA-256 `c5cd18ba…1fa1`; run 49138743890 from `a76dae0c` |
-| Install with device-scoped `adb install -r`, projects intact | PASS for `a76dae0c` (2026-12-14 10:52:17, firstInstallTime 2026-11-18 preserved, 7 packages). QA3 `d47b1643` and later builds BLOCKED: MIUI `INSTALL_FAILED_USER_RESTRICTED` — owner must enable "Install via USB" in Developer options. Attempted once for run 49592080663 on 2026-12-15; still blocked; 7 packages still present. Do not bypass or retry repeatedly |
+| Install with device-scoped `adb install -r`, projects intact | PASS for QA3 `919b2b8b` (2026-12-17 08:38:28, lastUpdateTime updated, firstInstallTime 2026-11-18 preserved, 7 packages, projects intact) and for `a76dae0c` (2026-12-14 10:52:17). QA3 `d47b1643` and earlier blocked attempts by MIUI `INSTALL_FAILED_USER_RESTRICTED` resolved after the owner enabled Install via USB |
 | Production AAB `app.cutlyra.editor` 0.1.1 / 2 via `play-bundle.yml`, verified (signature, bundletool, 16 KB ELF, model, legal) | NOT BUILT |
 | Play upload | NOT AUTHORISED |
 
 ## 7. Verdict
 
 **NOT GO yet.** Gates A, B, C, D1–D5 PASS on `a76dae0c` (D6 NOT RUN, storage
-rule). PR #177/#178 are merged and CI-green (`db60b278`); emulator
-qualification is not physical acceptance. Blockers: (1) QA3 from
-`db60b278` is built, checksum and certificate verified (run 49592080663),
-but install is blocked until the owner enables MIUI Install via USB; then
-Product Ad + Freeze/Reverse physical retests;
-(2) remaining template exports (Minimal Slideshow re-export, Poetry Quote,
-Before & After, Daily Vlog, Celebration Montage); (3) speed/keyframes,
-EQ/ducking/NR, graphics motion, missing-media, long waveforms, masks,
-accessibility journeys; (4) one owner session; (5) filmstrip physical
-proof; (6) production AAB (needs explicit owner authorisation — not
-dispatched). No Play upload authorised.
+rule). Main is `6197e6e2`; QA3 `919b2b8b` is installed on the POCO
+(2026-12-17) and the physical session is partly complete: POCO session steps
+1 (install), 2 (Product Ad), 5–9 (five remaining template exports) PASS with
+probed, validator-passing files. Still outstanding: (1) POCO session steps
+3–4 (Freeze Frame, Reverse) and 10 (filmstrip screenshot); (2) steps 11–16
+(missing-media, speed/keyframes, EQ/ducking/NR, animated graphics, long
+waveforms, accessibility) and Gate D6 (NOT RUN, storage ~86% used / 6.7 GB
+free); (3) one owner session (steps 17–18); (4) production AAB (needs explicit
+owner authorisation — not dispatched). No Play upload authorised.

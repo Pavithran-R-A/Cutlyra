@@ -9,8 +9,9 @@ PR #177 merged as `292b96dc` (Mobile CI 49499306699, Bun CI 49499306559
 SUCCESS). Earlier baseline: main `d47b1643` (PRs #168–#175 merged; Mobile
 CI 49253309872 and Bun CI 49253309897 SUCCESS, seven checks green). QA3
 run 49592080663 built from `abca2a53` (SHA-256 `1907fc8d…4514a`, cert
-`13457361…f7cf`); install still blocked by MIUI
-`INSTALL_FAILED_USER_RESTRICTED`. Earlier run 49303794121 built from
+`13457361…f7cf`); installed on POCO 2026-12-17 08:38:28 after the owner
+enabled MIUI Install via USB (earlier attempts failed with
+`INSTALL_FAILED_USER_RESTRICTED`). Earlier run 49303794121 built from
 `d47b1643` (SHA-256 `c5cd18ba…1fa1`).
 Earlier baseline `ba8c6291`: Mobile CI 48811020839 (R8 rerun 150129777307,
 154/154). Physical Gates A–D1–D5 PASS on QA3 `a76dae0c` — see below.

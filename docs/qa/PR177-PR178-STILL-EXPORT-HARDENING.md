@@ -181,17 +181,26 @@ present after the attempt. Device free storage was 6.2 GB (87% used).
 
 ## Physical acceptance still outstanding
 
-Emulator CI does not prove device behaviour. Still required on the
-POCO after a QA3 install from qualified main (blocked by the MIUI
-"Install via USB" owner setting; see the consolidated checklist):
+Update 2026-12-17: the owner enabled Install via USB, and QA3 (run
+49592080663, SHA-256 `1907fc8d…4514a`, code `919b2b8b`, main `6197e6e2`)
+installed in place with device-scoped `adb install -r` (Success;
+`lastUpdateTime` 2026-12-17 08:38:28; `firstInstallTime` 2026-11-18
+preserved; 7 packages; projects intact). Product Ad was re-exported and
+validated PASS: `Cutlyra-59944df8…mp4`, 11.600 s, 348 frames, 1280x720
+rotation -90, video-only by template definition; validator PASS. The five
+other template exports (Minimal Slideshow re-export, Poetry Quote,
+Before & After, Daily Vlog, Celebration Montage) also PASS on the same
+build; see `POCO_SESSION_AFTER_QA3_INSTALL_2026-12-16.md`.
 
-- Product Ad template export (expected 11.6 s compressed end).
+Emulator CI does not prove device behaviour. Still required on the
+POCO (see the consolidated checklist):
+
 - Freeze Frame and Reverse journeys with decoded-frame proof.
-- Remaining template exports (Minimal Slideshow re-export, Poetry
-  Quote, Before & After, Daily Vlog, Celebration Montage).
-- Timeline thumbnail investigation, accessibility audit, remaining
-  audio journeys, physical memory qualification (Gate D6 storage rule).
+- Timeline thumbnail screenshot, missing-media recovery, speed/keyframes,
+  EQ/ducking/NR, animated graphics motion, long-media waveforms,
+  accessibility audit, physical memory qualification (Gate D6; storage
+  rule ~86% used / 6.7 GB free → NOT RUN).
 - One owner session for human-only checks (pinch zoom, trim handles,
-  listening checks).
+  listening checks, cancel+retry).
 
 No production AAB has been dispatched. No Play upload is authorised.

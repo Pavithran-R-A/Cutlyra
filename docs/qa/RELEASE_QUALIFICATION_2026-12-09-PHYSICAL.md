@@ -261,6 +261,10 @@ POCO lock screen (pattern) blocked automation 2026-12-14 evening; device-scoped
 - Minimal Slideshow: applied via UI (5 clips, timeline 00:14) but the export
   produced no new gallery file in the saved log (`tpl-minimal.log`:
   before == after) — re-export required; not recorded PASS.
+  Update 2026-12-17: re-exported on QA3 `919b2b8b` (installed 2026-12-17)
+  → PASS: `Cutlyra-066ae5a9…mp4`, 720x720, 14.200 s, 426 frames, validator
+  PASS. Product Ad and the other four templates also PASS on `919b2b8b`;
+  see `POCO_SESSION_AFTER_QA3_INSTALL_2026-12-16.md`.
 - Freeze/Reverse on `a76dae0c`: DEFECT (custody-relative path refusal) — fixed
   by PR #175; retest on `d47b1643` pending.
 
