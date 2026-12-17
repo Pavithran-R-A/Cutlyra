@@ -22,8 +22,12 @@ what it actually proves into three classes, and says which class failed:
       `--duration` keeps its strict both-streams meaning.
 
   INTEGRITY
-    * the whole file decodes without an error (`ffmpeg -xerror`), which a
-      broken muxer or a truncated file fails.
+    * the whole file decodes without an error (`ffmpeg -xerror -fps_mode vfr`),
+      which a broken muxer or a truncated file fails. `vfr` keeps the file's
+      own variable timestamps: the exporter preserves source cadence by
+      design (see docs/qa/EXPORT_LIFECYCLE_QUALIFICATION.md), and the default
+      CFR re-grid rejects valid VFR files whose mixed cadences collide on one
+      output grid tick.
 
   SEMANTIC (what the pixels and samples actually are)
     * a decoded frame is not black (no missing layer at all);
@@ -347,7 +351,7 @@ def main() -> int:
     # ---- INTEGRITY: full decode
     if not args.no_decode:
         decoded = run([ffmpeg, "-v", "error", "-xerror", "-i", args.file,
-                       "-f", "null", "-"])
+                       "-fps_mode", "vfr", "-f", "null", "-"])
         errors = [line for line in decoded.stderr.splitlines() if line.strip()]
         if decoded.returncode != 0 or errors:
             detail = errors[0] if errors else f"exit {decoded.returncode}"
