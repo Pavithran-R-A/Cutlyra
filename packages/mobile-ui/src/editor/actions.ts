@@ -124,6 +124,7 @@ import {
 	importMediaFromNative,
 	materializeLibraryAudio,
 	mediaTimeFromSeconds,
+	resolveNativeMediaPath,
 	resolveNativeMediaRawPath,
 	TICKS_PER_SECOND,
 	ZERO_MEDIA_TIME,
@@ -183,23 +184,117 @@ export function resolveNativeSourceRawPath({
 }
 
 /**
+ * Custody-relative paths that can back an asset, original first then proxy.
+ * Deduplicated so an asset whose original and proxy are the same file is not
+ * probed twice.
+ */
+function custodyRelativePaths(asset: {
+	sourceNativeRelativePath?: string;
+	nativeRelativePath?: string;
+}): string[] {
+	const paths: string[] = [];
+	for (const path of [asset.sourceNativeRelativePath, asset.nativeRelativePath]) {
+		if (typeof path === "string" && path.length > 0 && !paths.includes(path)) {
+			paths.push(path);
+		}
+	}
+	return paths;
+}
+
+/**
+ * Custody-relative paths whose backing file a host file probe found missing.
+ * Populated by `probeMissingMediaFiles`; read synchronously by the EDL
+ * resolver and `isClipMediaMissing`. Empty until a probe runs, so hosts
+ * without a native media filesystem (web, tests) behave exactly as before.
+ */
+const missingMediaPaths = new Set<string>();
+
+/** Test hook: clear the probed-missing-path cache. */
+export function __resetMissingMediaFileCacheForTests(): void {
+	missingMediaPaths.clear();
+}
+
+async function defaultMediaFileExists(playbackUrl: string): Promise<boolean> {
+	try {
+		const response = await fetch(playbackUrl, { method: "HEAD" });
+		return response.ok;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Checks that each asset's persisted custody file(s) still exist, through the
+ * host's playback URL (a HEAD against the Capacitor file server returns 200
+ * for a present file and 404 for a lost one). A lost backing file leaves the
+ * project's asset metadata intact, so metadata-only checks cannot see it.
+ *
+ * Updates the module cache used by `buildNativeEdlAssetResolver` and
+ * `isClipMediaMissing`. A path with no registered host resolver is left
+ * UNKNOWN (never marked missing). Returns the ids of assets for which every
+ * resolvable candidate file is gone.
+ */
+export async function probeMissingMediaFiles({
+	assets,
+	exists = defaultMediaFileExists,
+}: {
+	assets: Array<{
+		id: string;
+		sourceNativeRelativePath?: string;
+		nativeRelativePath?: string;
+	}>;
+	exists?: (playbackUrl: string) => Promise<boolean>;
+}): Promise<string[]> {
+	const missing: string[] = [];
+	for (const asset of assets) {
+		const paths = custodyRelativePaths(asset);
+		let anyResolvable = false;
+		let anyAvailable = false;
+		for (const relativePath of paths) {
+			const playbackUrl = resolveNativeMediaPath(relativePath);
+			if (!playbackUrl) continue;
+			anyResolvable = true;
+			const available = await exists(playbackUrl);
+			if (available) {
+				missingMediaPaths.delete(relativePath);
+				anyAvailable = true;
+			} else {
+				missingMediaPaths.add(relativePath);
+			}
+		}
+		if (anyResolvable && !anyAvailable) missing.push(asset.id);
+	}
+	return missing;
+}
+
+/**
  * The EDL asset resolver for native exports (2026-08-20, fixes the on-device
  * "asset could not be resolved to a readable URL" failure): maps each
  * asset's persisted custody-relative paths back to RAW absolute sandbox
  * paths for the native exporter. Prefers the full-resolution ORIGINAL
  * (export quality never depends on the 540p preview proxy); falls back to
  * the proxy for assets imported before source-path persistence — degraded
- * output beats a failed export. Returns null (asset skipped/erred by
- * buildEdl) only when neither path is known.
+ * output beats a failed export — and for an original file a probe found
+ * missing. Returns null when neither path is known or every known file is
+ * gone, so `findUnresolvedMediaClips`/`assertMediaReferencesResolved` refuse
+ * the export with the clips named instead of dying in native with the vague
+ * "Asset loader error".
  */
 export function buildNativeEdlAssetResolver(): EdlAssetResolver {
 	return ({ asset }) => {
-		const source = asset.sourceNativeRelativePath
-			? resolveNativeMediaRawPath(asset.sourceNativeRelativePath)
+		const sourceRelative =
+			asset.sourceNativeRelativePath &&
+			!missingMediaPaths.has(asset.sourceNativeRelativePath)
+				? asset.sourceNativeRelativePath
+				: null;
+		const proxyRelative =
+			asset.nativeRelativePath && !missingMediaPaths.has(asset.nativeRelativePath)
+				? asset.nativeRelativePath
+				: null;
+		const source = sourceRelative
+			? resolveNativeMediaRawPath(sourceRelative)
 			: null;
-		const proxy = asset.nativeRelativePath
-			? resolveNativeMediaRawPath(asset.nativeRelativePath)
-			: null;
+		const proxy = proxyRelative ? resolveNativeMediaRawPath(proxyRelative) : null;
 		const sourceUri = source ?? proxy;
 		if (!sourceUri) return null;
 
@@ -2452,8 +2547,11 @@ export function applyClipReplacement({
 	return { status: "replaced", clamped: plan.clamped };
 }
 
-/** True when a clip's media is no longer resolvable in the project's library —
- *  the missing-media case Replace exists to repair. */
+/** True when a clip's media is no longer resolvable — the missing-media case
+ *  Replace exists to repair. Missing means the asset record is gone from the
+ *  project's library OR its custody file was probed and is gone (a lost
+ *  backing file keeps its metadata row; without the file probe the Edit panel
+ *  kept saying "Replace" and export only failed later in native). */
 export function isClipMediaMissing({
 	editor,
 	ref,
@@ -2463,7 +2561,12 @@ export function isClipMediaMissing({
 }): boolean {
 	const element = getElement({ editor, ref });
 	if (!element || !("mediaId" in element)) return false;
-	return !editor.media.getAssets().some((asset) => asset.id === element.mediaId);
+	const asset = editor.media
+		.getAssets()
+		.find((candidate) => candidate.id === element.mediaId);
+	if (!asset) return true;
+	const paths = custodyRelativePaths(asset);
+	return paths.length > 0 && paths.every((path) => missingMediaPaths.has(path));
 }
 
 // ------------------------------ Freeze Frame -------------------------------

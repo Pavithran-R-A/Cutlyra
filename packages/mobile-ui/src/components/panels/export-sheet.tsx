@@ -20,7 +20,12 @@ import {
 } from "@cutlyra/editor-core/export/overlay-frames";
 import {
 	assertGifFramesExportable,
-	buildNativeEdlAssetResolver, materializeLibraryAudioSounds, setProjectFps, toEdlMediaAssets } from "../../editor/actions";
+	buildNativeEdlAssetResolver,
+	materializeLibraryAudioSounds,
+	probeMissingMediaFiles,
+	setProjectFps,
+	toEdlMediaAssets,
+} from "../../editor/actions";
 import { exportErrorMessage } from "../../editor/export-errors";
 import {
 	describeFrameRateCapability,
@@ -220,6 +225,12 @@ export function ExportSheet({ editor, onClose }: ExportSheetProps) {
 		// BEFORE building the EDL, so what preview shows is what export
 		// mixes. Idempotent — projects without leftovers return at once.
 		await materializeLibraryAudioSounds({ editor });
+
+		// A lost custody file keeps its asset metadata row. Probe the backing
+		// files so the resolver below refuses a dead sourceUri and
+		// assertMediaReferencesResolved names the clip instead of the export
+		// dying in native with "Asset loader error".
+		await probeMissingMediaFiles({ assets: editor.media.getAssets() });
 
 		const scene = editor.scenes.getActiveScene();
 		const fpsPreset = FPS_OPTIONS.find((f) => f.id === fpsId)?.fps;
