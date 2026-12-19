@@ -41,6 +41,60 @@ export interface VisualOverlayDrawPlan extends QuadTransformDescriptor {
 	/** Pixel rectangle sampled out of `source`. Equal to the full source for
 	 *  an uncropped element. */
 	sourceRect: VisualOverlaySourceRect;
+	/** Decoded pixel size of `source` (naturalWidth/Height for images, or the
+	 *  registry size for graphics). Needed to draw the whole source with the
+	 *  5-argument `drawImage` and clip to `sourceRect` instead of the
+	 *  9-argument form, which painted zero pixels for SVG data-URL images in
+	 *  the Android WebView (measured 2026-12-19: 0 vs 166685 alpha pixels). */
+	sourcePixelWidth: number;
+	sourcePixelHeight: number;
+}
+
+export interface OverlayDrawGeometry {
+	dx: number;
+	dy: number;
+	dw: number;
+	dh: number;
+	clipX: number;
+	clipY: number;
+	clipW: number;
+	clipH: number;
+}
+
+/** Geometry that paints `plan.sourceRect` into the destination box using the
+ *  5-argument `drawImage(source, dx, dy, dw, dh)` form plus a clip rectangle.
+ *  An uncropped plan is a plain `(x, y, width, height)` draw; a cropped plan
+ *  draws the whole source offset so the kept sub-rectangle fills the box. */
+export function buildOverlayDrawGeometry({
+	plan,
+	x,
+	y,
+}: {
+	plan: VisualOverlayDrawPlan;
+	x: number;
+	y: number;
+}): OverlayDrawGeometry | null {
+	const { sourceRect, sourcePixelWidth, sourcePixelHeight } = plan;
+	if (
+		!(sourceRect.sourceWidth > 0) ||
+		!(sourceRect.sourceHeight > 0) ||
+		!(sourcePixelWidth > 0) ||
+		!(sourcePixelHeight > 0)
+	) {
+		return null;
+	}
+	const fullWidth = plan.width * (sourcePixelWidth / sourceRect.sourceWidth);
+	const fullHeight = plan.height * (sourcePixelHeight / sourceRect.sourceHeight);
+	return {
+		dx: x - (sourceRect.sourceX / sourcePixelWidth) * fullWidth,
+		dy: y - (sourceRect.sourceY / sourcePixelHeight) * fullHeight,
+		dw: fullWidth,
+		dh: fullHeight,
+		clipX: x,
+		clipY: y,
+		clipW: plan.width,
+		clipH: plan.height,
+	};
 }
 
 export function isVisualOverlayNode(node: unknown): node is VisualOverlayNode {
@@ -172,5 +226,7 @@ export function buildVisualOverlayDrawPlan({
 			pixelHeight: pixelSize.height,
 			crop: node.params.crop ?? FULL_CROP,
 		}),
+		sourcePixelWidth: pixelSize.width,
+		sourcePixelHeight: pixelSize.height,
 	};
 }

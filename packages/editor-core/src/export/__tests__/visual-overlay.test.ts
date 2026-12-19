@@ -7,7 +7,10 @@ import { describe, expect, test } from "bun:test";
 import type { CropRect, FramingMode, Transform } from "@/rendering";
 import { StickerNode } from "@/services/renderer/nodes/sticker-node";
 import type { ResolvedVisualSourceNodeState } from "@/services/renderer/nodes/visual-node";
-import { buildVisualOverlayDrawPlan } from "../visual-overlay";
+import {
+	buildOverlayDrawGeometry,
+	buildVisualOverlayDrawPlan,
+} from "../visual-overlay";
 import { isOverlayRenderTrack } from "../overlay-frames";
 
 const identity: Transform = {
@@ -115,6 +118,8 @@ describe("visual overlay draw plan (sticker export)", () => {
 			sourceWidth: 200,
 			sourceHeight: 200,
 		});
+		expect(plan.sourcePixelWidth).toBe(200);
+		expect(plan.sourcePixelHeight).toBe(200);
 		expect(plan.opacity).toBe(1);
 	});
 
@@ -196,6 +201,46 @@ describe("visual overlay draw plan (sticker export)", () => {
 	test("element opacity reaches the canvas draw", () => {
 		const plan = planFor({ node: sticker({ resolved: { opacity: 0.4 } }) });
 		expect(plan?.opacity).toBe(0.4);
+	});
+
+	test("an uncropped plan draws the whole source with the 5-argument geometry at the same destination box", () => {
+		const plan = planFor({ node: sticker() });
+		if (!plan) throw new Error("expected a draw plan");
+		const geometry = buildOverlayDrawGeometry({ plan, x: 0, y: 0 });
+		expect(geometry).toEqual({
+			dx: 0,
+			dy: 0,
+			dw: 1000,
+			dh: 1000,
+			clipX: 0,
+			clipY: 0,
+			clipW: 1000,
+			clipH: 1000,
+		});
+	});
+
+	test("a cropped plan offsets and enlarges the whole source so the clip shows the kept half", () => {
+		// Emoji stickers are SVG images that Android WebView refuses to draw via
+		// the 9-argument source-rect drawImage form. The 5-argument geometry
+		// must still place a cropped source correctly under the clip rectangle.
+		const crop: CropRect = { x: 0.5, y: 0, width: 0.5, height: 1 };
+		const plan = planFor({ node: sticker({ params: { crop } }) });
+		if (!plan) throw new Error("expected a draw plan");
+		// A 100x200 kept half fitted into 1000x1000 renders at 500x1000, so the
+		// full 200x200 source is drawn at 1000x1000 starting 500 px to the left.
+		expect(plan.width).toBe(500);
+		expect(plan.height).toBe(1000);
+		const geometry = buildOverlayDrawGeometry({ plan, x: 260, y: 0 });
+		expect(geometry).toEqual({
+			dx: -240,
+			dy: 0,
+			dw: 1000,
+			dh: 1000,
+			clipX: 260,
+			clipY: 0,
+			clipW: 500,
+			clipH: 1000,
+		});
 	});
 
 	test("a missing asset or a degenerate source produces no plan instead of throwing", () => {
