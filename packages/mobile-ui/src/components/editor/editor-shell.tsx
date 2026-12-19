@@ -70,6 +70,7 @@ import {
 	pickReplacementMedia,
 	applyClipReplacement,
 	isClipMediaMissing,
+	probeMissingMediaFiles,
 	setProjectResolution,
 	setProjectBackground,
 	commitElementTrim,
@@ -364,6 +365,13 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 	 *  successful freeze reports through the chrome strip. */
 	const [freezeBusy, setFreezeBusy] = useState(false);
 	const [freezeError, setFreezeError] = useState<string | null>(null);
+	/** Result of the selected clip's custody-file probe, keyed by media id.
+	 *  A lost backing file keeps its asset metadata row, so `isClipMediaMissing`
+	 *  alone cannot see it; together they drive the "Relink media" label. */
+	const [missingMediaProbe, setMissingMediaProbe] = useState<{
+		mediaId: string;
+		missing: boolean;
+	} | null>(null);
 	/** Reverse Video feedback. Progress is the generator's own frame count, so
 	 *  the label reports real work rather than an indeterminate spinner. */
 	const [reverseBusy, setReverseBusy] = useState(false);
@@ -593,6 +601,40 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 	const selectedFreeze = selectedRef
 		? freezeFrameStateFor({ editor, ref: selectedRef })
 		: null;
+	const selectedMediaId =
+		selectedElement && "mediaId" in selectedElement
+			? selectedElement.mediaId
+			: null;
+	useEffect(() => {
+		let cancelled = false;
+		if (!selectedMediaId) return;
+		const asset = editor.media
+			.getAssets()
+			.find((candidate) => candidate.id === selectedMediaId);
+		// A missing asset ROW is already reported by isClipMediaMissing.
+		if (!asset) return;
+		void probeMissingMediaFiles({ assets: [asset] })
+			.then((missing) => {
+				if (!cancelled) {
+					setMissingMediaProbe({
+						mediaId: selectedMediaId,
+						missing: missing.includes(selectedMediaId),
+					});
+				}
+			})
+			.catch(() => {
+				if (!cancelled) {
+					setMissingMediaProbe({ mediaId: selectedMediaId, missing: false });
+				}
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [editor, selectedMediaId]);
+	const selectedMediaFileMissing =
+		selectedMediaId !== null &&
+		missingMediaProbe?.mediaId === selectedMediaId &&
+		missingMediaProbe.missing;
 	const currentTimeSeconds = useCurrentTimeSeconds();
 	const durationSeconds = useProjectDurationSeconds();
 	const isPlaying = useIsPlaying();
@@ -1018,7 +1060,9 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 							: undefined
 					}
 					replaceLabel={
-						isClipMediaMissing({ editor, ref: selectedRef }) ? "Relink media" : "Replace"
+						isClipMediaMissing({ editor, ref: selectedRef }) || selectedMediaFileMissing
+							? "Relink media"
+							: "Replace"
 					}
 					replacePrompt={replacePromptForPanel}
 					onConfirmReplace={() => {
