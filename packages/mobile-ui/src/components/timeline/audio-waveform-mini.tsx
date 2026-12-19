@@ -3,6 +3,10 @@ import { useEffect, useRef } from "react";
 const BAR_WIDTH = 2;
 const BAR_GAP = 1;
 const BAR_STEP = BAR_WIDTH + BAR_GAP;
+// A WebView canvas wider (or taller) than 65535 px silently paints nothing;
+// an 8-minute clip at 60 px/s on a 3x-DPR phone needs 86406 px. Cap the
+// backing store and scale the 2D context so the CSS width still spans the clip.
+const MAX_CANVAS_BACKING_DIMENSION = 16384;
 
 /**
  * Amplitude waveform for an audio clip — corpus 05 §8 resolves the
@@ -37,12 +41,14 @@ export function AudioWaveformMini({
 		const canvas = canvasRef.current;
 		if (!canvas || widthPx <= 0 || heightPx <= 0) return;
 		const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-		canvas.width = Math.max(1, Math.round(widthPx * dpr));
-		canvas.height = Math.max(1, Math.round(heightPx * dpr));
+		const scaleX = Math.min(dpr, MAX_CANVAS_BACKING_DIMENSION / widthPx);
+		const scaleY = Math.min(dpr, MAX_CANVAS_BACKING_DIMENSION / heightPx);
+		canvas.width = Math.max(1, Math.round(widthPx * scaleX));
+		canvas.height = Math.max(1, Math.round(heightPx * scaleY));
 		const ctx = canvas.getContext("2d");
 		if (!ctx || peaks.length === 0) return;
 
-		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
 		ctx.clearRect(0, 0, widthPx, heightPx);
 		// A dimmed accent tone (canvas can't read CSS custom properties
 		// directly) — visually a lighter, desaturated cyan, distinct enough
