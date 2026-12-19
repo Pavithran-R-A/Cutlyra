@@ -49,6 +49,7 @@ import {
 	renderCaptionToContext,
 } from "@/services/renderer/nodes/caption-node";
 import {
+	buildOverlayDrawGeometry,
 	buildVisualOverlayDrawPlan,
 	isVisualOverlayNode,
 } from "@/export/visual-overlay";
@@ -165,17 +166,31 @@ function drawOverlayNode({
 				ctx.scale(plan.flipX ? -1 : 1, plan.flipY ? -1 : 1);
 				ctx.translate(-plan.centerX, -plan.centerY);
 			}
-			ctx.drawImage(
-				plan.source,
-				plan.sourceRect.sourceX,
-				plan.sourceRect.sourceY,
-				plan.sourceRect.sourceWidth,
-				plan.sourceRect.sourceHeight,
-				x,
-				y,
-				plan.width,
-				plan.height,
-			);
+			// Use the 5-argument drawImage plus a clip rectangle instead of the
+			// 9-argument source-rect form: in the Android WebView the 9-argument
+			// form painted zero pixels for SVG data-URL emoji stickers (measured
+			// 2026-12-19 on QA3: 0 vs 166685 alpha pixels for the same image), so
+			// emoji stickers were missing from exported videos.
+			const geometry = buildOverlayDrawGeometry({ plan, x, y });
+			if (geometry) {
+				ctx.save();
+				ctx.beginPath();
+				ctx.rect(
+					geometry.clipX,
+					geometry.clipY,
+					geometry.clipW,
+					geometry.clipH,
+				);
+				ctx.clip();
+				ctx.drawImage(
+					plan.source,
+					geometry.dx,
+					geometry.dy,
+					geometry.dw,
+					geometry.dh,
+				);
+				ctx.restore();
+			}
 		}
 	}
 	ctx.restore();
