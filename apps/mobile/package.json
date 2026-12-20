@@ -6,7 +6,7 @@
 	"license": "MIT",
 	"type": "module",
 	"scripts": {
-		"build": "vite build && bash scripts/copy-legal-notices.sh",
+		"build": "vite build && bash scripts/copy-legal-notices.sh && bun scripts/write-build-info.mjs",
 		"dev": "vite",
 		"check-types": "tsc --project tsconfig.json --noEmit",
 		"cap:sync": "cap sync",

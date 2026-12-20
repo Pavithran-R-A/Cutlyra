@@ -61,6 +61,8 @@ jobs:
       - name: Sync Capacitor Android project
         run: bunx cap sync android
         working-directory: apps/mobile
+      - name: Verify web bundle freshness (source + Capacitor sync)
+        run: python3 scripts/ci/verify_web_bundle.py sync --require-clean
       - name: Decode Play upload keystore
         env:
           PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
@@ -177,6 +179,11 @@ jobs:
             exit 1
           fi
           sha256sum "$AAB"
+        working-directory: apps/mobile/android
+      - name: Verify Play bundle embedded web identity
+        # Exact product-file match against apps/mobile/www; --allow-pruned-qa is
+        # required because release bundles prune the internal QA payload.
+        run: python3 scripts/ci/verify_web_bundle.py apk app/build/outputs/bundle/release/app-release.aab --require-clean --allow-pruned-qa --asset-prefix base/assets/public/
         working-directory: apps/mobile/android
       - name: Stage Play artifact
         run: |
