@@ -31,7 +31,7 @@ area below is marked INSPECTED with evidence.
 | WebView JS bridge exposure / `allowMixedContent` / asset loader config | Config re-read: `allowMixedContent: false`, local bundled assets only, no remote `url`; Capacitor bridge defaults; `SpikeDiagnosticsPlugin` note above |
 | Manifest permissions, exported components, FileProvider paths | NOT RE-REVIEWED this cycle |
 | Dependency vulnerabilities / third-party notices regeneration | NOT RE-REVIEWED this cycle; offline-audit gate runs in Bun CI |
-| Play policy: target SDK, Data Safety wording, 16 KB ELF, content rating | PARTIAL - privacy policy/readiness docs corrected 2026-12-20 for RECORD_AUDIO voiceover (D-014); owner must redeploy hosted policy and confirm Data Safety; targetSdk 36, 16 KB ELF in CI |
+| Play policy: target SDK, Data Safety wording, 16 KB ELF, content rating | PARTIAL - readiness docs corrected 2026-12-20; live/source privacy policy still omits local voiceover microphone use (D-014, owner must update+redeploy; Bun CI enforces hosted==source); targetSdk 36, 16 KB ELF in CI |
 | Accessibility source + TalkBack flow | NOT RUN |
 | Performance on physical device (D1-D5 prior on a76dae0c; current candidate not remeasured) | PARTIAL |
 | All 12 templates, captions burn-in, SRT/VTT, filters, masks, chroma | PRIOR PHYSICAL EVIDENCE on earlier QA3 builds; not all repeated on 3ecb649e |

@@ -58,7 +58,7 @@
     "Owner-only listening checks (bundled sounds, voiceover, NR A/B, ducking, export cancel+retry)",
     "Owner-only interaction checks (pinch+pan, trim handles, filmstrip feel)",
     "TalkBack acceptance",
-    "Owner must review and redeploy hosted privacy policy and confirm Play Data Safety wording (RECORD_AUDIO local voiceover correction, D-014)",
+    "Owner must update both privacy-policy copies, redeploy hosted policy, and confirm Play Data Safety wording for RECORD_AUDIO local voiceover (D-014)",
     "Production AAB dispatch and Play upload authorization"
   ],
   "next_action": "Open PR for fix/build-hygiene-bundle-identity, verify CI, merge, record main CI; then exercise low-storage behaviour on isolated emulator and complete remaining audits"

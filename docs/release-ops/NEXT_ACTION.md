@@ -21,6 +21,6 @@
    - accessibility source review + TalkBack session.
 5. Owner actions: see `docs/qa/OWNER_PENDING_CHECKS_2026-12-19.md`
    (items 1-7, 11-12, 14-15, 17-19). Do not infer any of them. Owner must
-   also review and redeploy the corrected hosted privacy policy and confirm
-   the Play Data Safety questionnaire wording (D-014, local voiceover
+   also update both privacy-policy copies, redeploy the hosted policy, and
+   confirm the Play Data Safety questionnaire wording (D-014, local voiceover
    microphone use).

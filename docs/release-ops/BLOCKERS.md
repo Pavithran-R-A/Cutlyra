@@ -17,13 +17,15 @@
 3. **Play upload** - not authorized; no upload performed.
 4. **Signing identities** - must not change; existing QA3/Play upload
    configurations preserved.
-5. **Hosted privacy policy + Data Safety wording** - the source policy was
-   corrected on 2026-12-20 to disclose the local-only voiceover microphone
-   use (`RECORD_AUDIO`), replacing the stale statement that no microphone
-   permission is requested. The owner must review and redeploy the hosted
-   policy, and confirm the Play Data Safety questionnaire wording against
-   the shipped permissions (`INTERNET` unused, `CAMERA` declared-unused,
-   `RECORD_AUDIO` local voiceover).
+5. **Hosted privacy policy + Data Safety wording** - the live/source policy
+   and Play readiness permissions predated the voiceover recorder and say no
+   microphone permission is requested, while the shipped app declares
+   `RECORD_AUDIO` for local voiceover. Bun CI enforces that the hosted policy
+   equals the committed source, so the owner must update both policy copies
+   (prepared wording in `DEFECT_LEDGER.md` D-014), redeploy the hosted policy,
+   and confirm the Play Data Safety questionnaire wording against the shipped
+   permissions (`INTERNET` unused, `CAMERA` declared-unused, `RECORD_AUDIO`
+   local voiceover).
 
 ## Owner-only acceptance blockers
 
