@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "updated_at_utc": "2026-12-20T08:30:00Z",
+  "branch": "main",
+  "canonical_commit": "3ecb649e839f9e4d656917f866e644f7db82220f",
+  "pending_pr": "fix/build-hygiene-bundle-identity",
+  "status": "IN PROGRESS",
+  "ci": {
+    "bun_ci_on_canonical": {"run": 50458333792, "conclusion": "success"},
+    "mobile_ci_on_canonical": {"run": 50458333683, "conclusion": "success"},
+    "qa3_build_on_canonical": {
+      "run": 50476650267,
+      "conclusion": "success",
+      "apk_sha256": "240af725d844916c04740c89c0c255e568b2ea484eac290995b4eeccae93f601",
+      "package": "app.cutlyra.editor.qa3",
+      "version_name": "0.1.1",
+      "version_code": 2
+    }
+  },
+  "devices": {
+    "poco": {
+      "serial": "CIUWEMJBPBDUWC7D",
+      "package": "app.cutlyra.editor.qa3",
+      "storage": {"size": "48G", "used": "44G", "free": "3.7-3.8G", "use_percent": 93}
+    },
+    "emulator_cutlyra_ci35": {
+      "serial": "emulator-5554",
+      "api": 35,
+      "packages": ["app.cutlyra.editor", "app.cutlyra.editor.test"],
+      "storage_free": "4.2G",
+      "storage_use_percent": 26
+    }
+  },
+  "completed_this_cycle": [
+    "Physical QA3 retests on 3ecb649e: PR #182 waveform, PR #183 emoji export, animated rocket (evidence audit/qa3-3ecb649e-physical-retests/)",
+    "Emulator debug instrumentation: all 44 classes pass after rebuilding fresh web bundle",
+    "Duplicate Kotlin classes fixed in tracked root build.gradle; root assembleDebugAndroidTest passes locally",
+    "Stale web bundle prevention: build-info stamp + verify_web_bundle.py gate wired into scripts and all release workflows; 13 self-tests pass; verified on rebuilt debug APK and installed emulator package",
+    "Persistent release-ops ledger created"
+  ],
+  "gates": {
+    "source_audit": "PARTIAL - see AUDIT_COVERAGE.md",
+    "unit_and_regression_suites": "PASS on canonical 3ecb649e; rerun required after this PR merges",
+    "android_instrumentation": "PASS 44/44 classes on emulator debug (3ecb649e); CI API35+R8 green on 3ecb649e",
+    "physical_qa3_retests": "PASS for #182/#183/rocket",
+    "gate_d6": "NOT RUN (physical storage unsafe; emulator low-storage exercise pending)",
+    "talkback_accessibility": "NOT RUN (owner/agent session, settings must be restored)",
+    "subjective_audio_listening": "PENDING OWNER",
+    "owner_interaction_feel": "PENDING OWNER",
+    "security_privacy_audit": "PARTIAL - prior docs exist; re-audit pending",
+    "performance_budgets": "PARTIAL - D1-D5 measured on a76dae0c, D6 NOT RUN",
+    "clean_release_equivalent_build": "QA3 on 3ecb649e PASS; production AAB NOT BUILT",
+    "play_upload": "NOT AUTHORIZED"
+  },
+  "blockers": [
+    "Gate D6 on physical POCO unsafe (93% storage used); owner authorization for /data/local/tmp cleanup (~512M) or emulator/secondary device decision",
+    "Owner-only listening checks (bundled sounds, voiceover, NR A/B, ducking, export cancel+retry)",
+    "Owner-only interaction checks (pinch+pan, trim handles, filmstrip feel)",
+    "TalkBack acceptance",
+    "Production AAB dispatch and Play upload authorization"
+  ],
+  "next_action": "Open PR for fix/build-hygiene-bundle-identity, verify CI, merge, record main CI; then exercise low-storage behaviour on isolated emulator and complete remaining audits"
+}
