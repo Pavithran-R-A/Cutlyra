@@ -105,6 +105,19 @@ for entry in \
 	contains "$LISTING" "$entry" || fail "QA3 APK is missing $entry"
 done
 
+# Embedded web bundle identity: the APK's assets/public tree must be an exact
+# copy of apps/mobile/www built from the expected source revision. This is the
+# gate that prevents a stale bundle from being signed or installed.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+PYTHON_BIN="$(command -v python3 || command -v python || true)"
+[ -n "$PYTHON_BIN" ] || fail "python3/python not found for web bundle verification"
+"$PYTHON_BIN" "$REPO_ROOT/scripts/ci/verify_web_bundle.py" apk "$APK" \
+	--mobile-dir "$REPO_ROOT/apps/mobile" \
+	--repo-root "$REPO_ROOT" \
+	--expect-sha "${QA3_SOURCE_SHA:-${GITHUB_SHA:-}}" \
+	|| fail "QA3 APK embedded web bundle does not match apps/mobile/www at the source revision"
+
 echo "$APKSIGNER" >/dev/null
 APK_SHA256=$(sha256sum "$APK" | cut -d' ' -f1)
 echo "$APK_SHA256  $APK" > "$APK_DIR/qa3-apk.sha256"

@@ -21,6 +21,13 @@ Each app is a frontend that calls into Rust. Logic is never duplicated between a
 
 - Read components before using them. They may already apply classes, which affects what you need to pass and how to override them.
 
+## Release operations
+
+Persistent release qualification state, defect ledger, audit coverage and
+release gates live in `docs/release-ops/` (start at
+`docs/release-ops/RELEASE_MISSION.md`). Keep those files current with every
+verified change; do not record unverified claims as PASS.
+
 ## Commit and release attribution
 
 This is an owner-maintained project. Do not append automated agent or AI

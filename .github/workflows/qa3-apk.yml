@@ -150,6 +150,9 @@ jobs:
           bunx cap sync android
         working-directory: apps/mobile
 
+      - name: Verify web bundle freshness (source + Capacitor sync)
+        run: python3 scripts/ci/verify_web_bundle.py sync --require-clean
+
       - name: Cache Gradle
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:

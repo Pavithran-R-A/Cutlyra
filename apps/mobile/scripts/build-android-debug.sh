@@ -15,8 +15,21 @@ bun run build
 echo "==> cap sync android"
 bunx cap sync android
 
+REPO_ROOT="$(cd "$MOBILE_DIR/../.." && pwd)"
+PYTHON_BIN="$(command -v python3 || command -v python)"
+
+# Fail fast if the synced Capacitor assets are stale or built from another
+# revision (the stale-bundle failure mode behind the NoiseReductionPanel
+# test failure on 2026-12-20).
+echo "==> verify web bundle freshness (source + sync)"
+"$PYTHON_BIN" "$REPO_ROOT/scripts/ci/verify_web_bundle.py" sync --mobile-dir "$MOBILE_DIR" --repo-root "$REPO_ROOT"
+
 echo "==> gradlew assembleDebug"
 cd android
 ./gradlew assembleDebug --console=plain
+
+APK="app/build/outputs/apk/debug/app-debug.apk"
+echo "==> verify web bundle identity in debug APK"
+"$PYTHON_BIN" "$REPO_ROOT/scripts/ci/verify_web_bundle.py" apk "$APK" --mobile-dir "$MOBILE_DIR" --repo-root "$REPO_ROOT"
 
 echo "==> APK at: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk"

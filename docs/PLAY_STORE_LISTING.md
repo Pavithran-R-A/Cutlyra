@@ -32,6 +32,7 @@ Privacy by design:
 - No analytics or telemetry
 - No cloud sync
 - No broad photo-library permission
+- Optional voiceover recording asks for microphone permission only when you record; the audio stays on your device
 - Android cloud backup disabled for Cutlyra project/media data
 
 Cutlyra is open-source software. Editing and export are designed to work

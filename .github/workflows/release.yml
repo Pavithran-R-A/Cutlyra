@@ -129,6 +129,9 @@ jobs:
         run: bunx cap sync android
         working-directory: apps/mobile
 
+      - name: Verify web bundle freshness (source + Capacitor sync)
+        run: python3 scripts/ci/verify_web_bundle.py sync --require-clean
+
       - name: Cache Gradle
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
@@ -209,6 +212,10 @@ jobs:
             echo "::error::Internal spike assets leaked into release APK." >&2
             exit 1
           fi
+        working-directory: apps/mobile/android
+
+      - name: Verify release APK embedded web identity
+        run: python3 ../../../scripts/ci/verify_web_bundle.py apk app/build/outputs/apk/release/app-release.apk --require-clean --allow-pruned-qa
         working-directory: apps/mobile/android
 
       - name: Stage release artifact

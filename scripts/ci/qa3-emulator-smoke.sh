@@ -64,6 +64,21 @@ if adb shell pm list packages | grep -qx "package:app.cutlyra.editor"; then
 	echo "SMOKE: distinct uid from production ($qa3_uid/$prod_uid)"
 fi
 
+# 4b. installed web bundle identity: the installed package must embed the same
+#     assets/public tree as the freshly built apps/mobile/www, so this smoke
+#     test (and later instrumentation) cannot target a stale bundle.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+PYTHON_BIN="$(command -v python3 || command -v python || true)"
+[ -n "$PYTHON_BIN" ] || fail "python3/python not found for web bundle verification"
+"$PYTHON_BIN" "$REPO_ROOT/scripts/ci/verify_web_bundle.py" installed "$PACKAGE" \
+	--mobile-dir "$REPO_ROOT/apps/mobile" \
+	--repo-root "$REPO_ROOT" \
+	--expect-sha "${QA3_SOURCE_SHA:-${GITHUB_SHA:-}}" \
+	--adb "$(command -v adb)" \
+	|| fail "installed $PACKAGE web bundle does not match apps/mobile/www at the source revision"
+echo 'SMOKE: installed bundle matches www'
+
 # 5. launch
 adb logcat -c || fail "could not clear logcat"
 adb shell am start -W -n "$ACTIVITY" >/dev/null || fail "FirstRunActivity did not start"

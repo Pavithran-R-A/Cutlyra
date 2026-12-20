@@ -120,6 +120,14 @@ jobs:
         run: bunx cap sync android
         working-directory: apps/mobile
 
+      - name: Verify web bundle freshness (source + Capacitor sync)
+        # Fails closed when the synced assets/public copy is stale, missing or
+        # built from a different revision than the checked-out source.
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/test_verify_web_bundle.py
+          python3 scripts/ci/verify_web_bundle.py sync --require-clean
+
       - name: Cache Gradle
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
@@ -347,6 +355,18 @@ jobs:
           fi
         working-directory: apps/mobile/android
 
+      - name: Verify web bundle identity in debug, QA2 and release artifacts
+        # QA3 is verified inside scripts/ci/qa3-verify-apk.sh. Release artifacts
+        # use --allow-pruned-qa because pruneSpikeAssetsForRelease removes the
+        # internal QA payload on purpose; every product file must still match.
+        run: |
+          set -euo pipefail
+          python3 ../../../scripts/ci/verify_web_bundle.py apk app/build/outputs/apk/debug/app-debug.apk --require-clean
+          python3 ../../../scripts/ci/verify_web_bundle.py apk app/build/outputs/apk/qa/app-qa.apk --require-clean
+          python3 ../../../scripts/ci/verify_web_bundle.py apk app/build/outputs/apk/release/app-release-unsigned.apk --require-clean --allow-pruned-qa
+          python3 ../../../scripts/ci/verify_web_bundle.py apk app/build/outputs/bundle/release/app-release.aab --require-clean --allow-pruned-qa --asset-prefix base/assets/public/
+        working-directory: apps/mobile/android
+
       - name: Stage checksum-verified unsigned release candidate for POCO
         # Stage 17 found an old packaged Vite bundle. Validate the fresh
         # checked-out editor entrypoint against the actual release APK.
@@ -433,6 +453,9 @@ jobs:
           bun run build
           bunx cap sync android
         working-directory: apps/mobile
+
+      - name: Verify web bundle freshness (source + Capacitor sync)
+        run: python3 scripts/ci/verify_web_bundle.py sync --require-clean
 
       - name: Device-isolation guard self-test (dry-run only)
         run: bash apps/mobile/android/scripts/test-device-isolation.sh
@@ -543,6 +566,9 @@ jobs:
           bun run build
           bunx cap sync android
         working-directory: apps/mobile
+
+      - name: Verify web bundle freshness (source + Capacitor sync)
+        run: python3 scripts/ci/verify_web_bundle.py sync --require-clean
 
       - name: Run connected Android instrumentation suite on the R8 test variant
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d

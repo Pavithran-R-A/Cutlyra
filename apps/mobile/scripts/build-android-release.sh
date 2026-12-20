@@ -32,6 +32,12 @@ bun run build
 echo "==> cap sync android"
 bunx cap sync android
 
+REPO_ROOT="$(cd "$MOBILE_DIR/../.." && pwd)"
+PYTHON_BIN="$(command -v python3 || command -v python)"
+
+echo "==> verify web bundle freshness (source + sync)"
+"$PYTHON_BIN" "$REPO_ROOT/scripts/ci/verify_web_bundle.py" sync --mobile-dir "$MOBILE_DIR" --repo-root "$REPO_ROOT"
+
 echo "==> gradlew assembleRelease"
 cd android
 ./gradlew assembleRelease --console=plain
