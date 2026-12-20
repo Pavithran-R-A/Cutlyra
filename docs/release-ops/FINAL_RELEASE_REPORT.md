@@ -4,12 +4,11 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 
 ## Current canonical state
 
-- Branch `main`, canonical commit `5451cef2d586ff74143d74614c286935c171ba5c`
+- Branch `main`, canonical commit `28e31f45f3e77e4130d9a319e40d4f0f53b8a8c4`
   (docs-only ledger + reconciliation; app code last changed in
   `bce72793a2a520be13c09860812209a03ca6a406`).
-- CI on `5451cef2` (current main): Bun CI 50625447481 SUCCESS, Mobile CI
-  50625447516 SUCCESS (all four jobs). CI on `86015093`: Bun 50620140024,
-  Mobile 50620140060 SUCCESS.
+- CI on `28e31f45` (current main): Bun CI 50647225581 SUCCESS, Mobile CI
+  50647225564 SUCCESS (all four jobs).
 - CI on `bce72793` (code canonical): Bun CI 50613966312 SUCCESS, Mobile CI
   50613966315 SUCCESS. PR #184 head CI 50601115476 / 50601115529 and PR
   #185 head CI 50614583982 / 50614584036 all SUCCESS.

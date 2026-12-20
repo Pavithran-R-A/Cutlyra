@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-20T15:23:34Z",
+  "updated_at_utc": "2026-12-20T16:25:37Z",
   "branch": "main",
-  "canonical_commit": "5451cef2d586ff74143d74614c286935c171ba5c",
+  "canonical_commit": "28e31f45f3e77e4130d9a319e40d4f0f53b8a8c4",
   "pending_pr": null,
   "status": "IN PROGRESS",
   "ci": {
     "bun_ci_on_canonical": {
-      "run": 50625447481,
+      "run": 50647225581,
       "conclusion": "success",
-      "note": "docs-only commit (#187 merge + reconciliation)"
+      "note": "hardening PR #188 merge (D-013/D-016/D-017) + reconciliation"
     },
     "mobile_ci_on_canonical": {
-      "run": 50625447516,
+      "run": 50647225564,
       "conclusion": "success",
       "jobs": [
         "Android (debug APK)",
@@ -20,7 +20,7 @@
         "Android instrumentation (API 35 emulator)",
         "Android instrumentation (R8 test variant)"
       ],
-      "note": "docs-only commit (#187 merge + reconciliation)"
+      "note": "hardening PR #188 merge"
     },
     "code_canonical": {
       "commit": "bce72793a2a520be13c09860812209a03ca6a406",
@@ -121,7 +121,8 @@
     "Emulator debug instrumentation 44/44 classes pass on 3ecb649e.",
     "Security re-audit of NativeBridgePlugin, MainActivity, SpikeDiagnosticsPlugin, BackupArchive, MediaPickerIntents, GalleryExportPublisher recorded.",
     "Dependency/licensing: audit-wasm-licenses exit 0; offline-audit clean at source level.",
-    "Code hardening (this cycle): D-017 assetId sanitization in saveGeneratedAudio; D-016 fileFromNativeUri confined to app-private roots; D-013 SpikeDiagnosticsPlugin gated to debuggable builds. Compile verification via CI (no JDK 21 locally)."
+    "Code hardening (this cycle): D-017 assetId sanitization in saveGeneratedAudio; D-016 fileFromNativeUri confined to app-private roots; D-013 SpikeDiagnosticsPlugin gated to debuggable builds. Compile verification via CI (no JDK 21 locally).",
+    "PR #188 merged as 28e31f45: D-013/D-016/D-017 hardening + ledger reconciliation; main CI 50647225581/50647225564 green (all four Mobile jobs)."
   ],
   "gates": {
     "source_audit": "PARTIAL - see AUDIT_COVERAGE.md",
