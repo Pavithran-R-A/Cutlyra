@@ -4,14 +4,19 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 
 ## Current canonical state
 
-- Branch `main`, canonical commit `3ecb649e839f9e4d656917f866e644f7db82220f`
-  (plus the build-hygiene PR described in `RELEASE_STATE.json` once merged).
-- CI on `3ecb649e`: Bun CI 50458333792 SUCCESS, Mobile CI 50458333683
-  SUCCESS (API 35 + R8 instrumentation, debug APK, iOS compile).
-- QA3 (run 50476650267): SHA-256
+- Branch `main`, canonical commit `f2fdd204d732d6d4352be3c57b871e767db6c6c2`
+  (docs-only: regenerated npm notices plus audit ledger; app code and
+  CI configuration last changed in `bce72793a2a520be13c09860812209a03ca6a406`).
+- CI on `bce72793` (code canonical): Bun CI 50613966312 SUCCESS,
+  Mobile CI 50613966315 SUCCESS (debug APK, iOS compile, API 35 + R8
+  instrumentation). PR #184 head CI 50601115476 / 50601115529 and PR #185
+  head CI 50614583982 / 50614584036 all SUCCESS.
+- CI on `f2fdd204` (docs-only): Bun CI 50617000416 and Mobile CI
+  50617000565 triggered; see `RELEASE_STATE.json` for current status.
+- QA3 (run 50476650267, built on `3ecb649e`): SHA-256
   `240af725d844916c04740c89c0c255e568b2ea484eac290995b4eeccae93f601`,
   package `app.cutlyra.editor.qa3` 0.1.1 / 2, installed on POCO and
-  retested physically.
+  retested physically. No app code changed after `3ecb649e`.
 
 ## Verified in this cycle
 
@@ -28,14 +33,26 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
   build scripts and all release workflows; 13 self-tests pass; verified
   against rebuilt debug APK and installed emulator package.
 - Persistent release-ops ledger created under `docs/release-ops/`.
+- PR #184 merged as `bce72793` (Mobile CI and Bun CI green on main).
+- Dependency/licensing audit: npm/Bun notices block was stale (D-015);
+  regenerated in PR #185 (`f2fdd204`) from current `bun.lock`
+  (1152 -> 1171 packages, 0 removed, 19 permissive additions, LGPL
+  groups unchanged). WASM license gate PASS; offline audit clean at
+  source level.
+- Security source re-audit of `NativeBridgePlugin.kt`, `MainActivity`,
+  `SpikeDiagnosticsPlugin`, `BackupArchive`, `MediaPickerIntents`,
+  `GalleryExportPublisher`: no externally reachable exposure found.
+  Hardening notes D-016 and D-017 opened (non-blocking).
 
 ## Not yet satisfied
 
 - Gate D6 (NOT RUN; physical storage 93% used; emulator alternative pending).
 - TalkBack/accessibility acceptance (NOT RUN).
 - Owner subjective listening and interaction checks (PENDING OWNER).
-- Security/privacy, dependency/licensing and performance re-audits on the
-  current candidate (PARTIAL).
+- Performance re-measure on the current candidate (NOT REMEASURED;
+  D1-D5 are from a76dae0c, D6 NOT RUN).
+- D-014 privacy-policy disclosure and hosted policy redeploy (OWNER).
+- Hardening notes D-016/D-017 (non-blocking).
 - Production AAB preparation and Play upload (NOT AUTHORIZED).
 - Two independent final release audits (NOT STARTED).
 
