@@ -32,6 +32,31 @@ allprojects {
     }
 }
 
+// Kotlin stdlib alignment for every module, including the generated
+// :capacitor-cordova-android-plugins library.
+//
+// Since Kotlin 1.8.0 the kotlin-stdlib-jdk7/jdk8 classes are merged into
+// kotlin-stdlib. The generated cordova-plugins module does not apply the
+// Kotlin Gradle plugin, so its androidTest classpath resolved kotlin-stdlib
+// 1.8.22 (via androidx.activity) next to trailing kotlin-stdlib-jdk7/jdk8
+// 1.6.21 (via kotlinx-coroutines-android 1.6.4 / Cordova framework) and the
+// bare root `assembleDebugAndroidTest` task failed with
+// checkDebugAndroidTestDuplicateClasses. The trailing artifacts are empty
+// shims at the project Kotlin version, so aligning them removes the duplicate
+// classes without changing any API. Root build.gradle (not the generated
+// module) is the tracked place for this so `cap sync` cannot undo it.
+subprojects {
+    configurations.configureEach {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == 'org.jetbrains.kotlin' &&
+                    (details.requested.name == 'kotlin-stdlib-jdk7' ||
+                            details.requested.name == 'kotlin-stdlib-jdk8')) {
+                details.useVersion rootProject.ext.kotlinVersion
+            }
+        }
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }
