@@ -66,6 +66,10 @@ Already covered:
     - Never delete owner files to create space. Record D6 as NOT RUN if
       neither alternative is available; it does not block the release by
       itself but must be documented as such.
+    - Agent note 2026-12-20: a controlled low-storage exercise on the
+      isolated emulator (≈10.4 MB free) refused still preparation with a
+      clear storage error, left no export workspace residue, and passed
+      after cleanup. Physical D6 on the POCO remains NOT RUN.
 
 ## F. Release actions (owner authorization only)
 

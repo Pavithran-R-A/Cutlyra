@@ -32,7 +32,7 @@ evidence with a file/measurement; **OWNER** = owner-only.
 | Missing media/relink | Yes | Yes | PASS 5e71cb8d | - |
 | Archive backup/restore | Yes | Yes (GIF backup) | PASS earlier | - |
 | Accessibility / TalkBack | Partial unit labels | Some harness | NOT RUN | OWNER/agent session |
-| Gate D6 10-min export / low storage | Partial reserves | Not yet | NOT RUN | OPEN |
+| Gate D6 10-min export / low storage | Partial reserves | Controlled low-storage still-materialization refusal/cleanup/retry PASS (emulator) | NOT RUN (physical) | 10-min physical D6 and global video-export reserve |
 
 ## Known advertised limitations (do not treat as defects)
 

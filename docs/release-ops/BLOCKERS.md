@@ -7,6 +7,11 @@
    Safe options: owner approves deletion of ~512 M disposable agent
    artifacts in `/data/local/tmp` (not owner media), or D6 is run on an
    emulator/disposable device and recorded as such. Never delete owner files.
+   Partial emulator alternative completed 2026-12-20 on isolated
+   `cutlyra_ci35`: controlled low-storage run refused still preparation with
+   a clear storage error, left no workspace residue, and passed after
+   cleanup. The 10-minute D6 project export on a physical device remains
+   NOT RUN.
 2. **Production AAB dispatch** - `play-bundle.yml` needs explicit owner
    authorization; no dispatch performed.
 3. **Play upload** - not authorized; no upload performed.
@@ -27,7 +32,11 @@
 
 10. R8 instrumentation flakiness is not root-caused; if it recurs, capture
     full logcat / exit-info before further diagnosis.
-11. Low-storage behaviour: only per-feature reserves (still materializer,
+11. Low-storage behaviour: per-feature reserves (still materializer,
     noise reduction, voiceover capture) are present; a global video-export
-    low-storage preflight was not found. Controlled emulator exercise is
-    pending.
+    low-storage preflight was not found. Emulator exercise partial PASS for
+    still materialization; global video-export path pending.
+12. Hardening note: `SpikeDiagnosticsPlugin` is registered in `MainActivity`
+    for every build type (spike assets are pruned from release and its deep
+    link is not externally launchable). Guard/remove for production in a
+    dedicated change if desired; non-blocking.

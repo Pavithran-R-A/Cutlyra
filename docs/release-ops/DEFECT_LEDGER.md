@@ -16,7 +16,8 @@ MONITOR = residual risk with no reproduction.
 | D-009 | Info | First rocket retest export appeared static | Second keyframe interaction did not produce expected motion in first attempt; re-authored two keyframes exported measured motion | No product change; evidence `rocket-centroid.txt` | Centroid (279.7,125.0)@0s -> (649.8,190.8)@1.0s -> (830.0,233.9)@1.5s | CLASSIFIED not a product defect (interaction/method) |
 | D-010 | Blocker | Gate D6 not executed on POCO | Device 93% full; D6 requires safe free storage | No destructive cleanup performed | D6 remains NOT RUN | OPEN (external) |
 | D-011 | Medium | TalkBack acceptance not executed | Requires accessibility session and restored settings | Not run | n/a | OPEN (owner/agent session) |
-| D-012 | Medium | Low-storage export behaviour not qualified on device/emulator | No controlled low-storage run yet | Emulator exercise pending | Source reserves exist for still/NR/voiceover only | OPEN |
+| D-012 | Medium | Low-storage export behaviour not qualified on device/emulator | No controlled low-storage run earlier | Emulator controlled exercise 2026-12-20: still-materialization refused at 10.4 MB free, no residue, retry PASS after cleanup | Evidence in temp `gate-d6-emulator/`; global video-export reserve and physical 10-min project still open | PARTIAL |
+| D-013 | Low | Internal `SpikeDiagnosticsPlugin` registered in `MainActivity` for all build types | Plugin registration was never gated by build type; spike assets pruned from release and deep link not externally launchable | None (hardening; non-blocking) | Manifest/source read 2026-12-20 | OPEN (non-blocking) |
 
 ## Owner-only acceptance items (not defects, tracked separately)
 
