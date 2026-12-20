@@ -1,10 +1,9 @@
 # Next action
 
-PR #184 (`bce72793`, build hygiene + bundle identity) and PR #185
-(`f2fdd204`, regenerated notices + audit ledger) are merged on `main`.
-Main CI on the code canonical `bce72793` is green (Bun 50613966312,
-Mobile 50613966315). CI for the docs-only commit `f2fdd204` is listed in
-`RELEASE_STATE.json`.
+Main is at `5451cef2` (docs-only ledger + reconciliation). Code canonical
+remains `bce72793`. Main CI green: Bun 50625447481, Mobile 50625447516
+(all four jobs). D-013/D-016/D-017 hardening code changes are in progress
+on a feature branch and require CI verification.
 
 ## Engineering remaining
 
@@ -13,13 +12,9 @@ Mobile 50613966315). CI for the docs-only commit `f2fdd204` is listed in
    targets) if not covered by the session.
 3. Performance remeasure on the current candidate where safe; D6 stays
    NOT RUN until the owner decides on device storage.
-4. Re-run the focused JVM unit suite and one instrumentation class on the
-   emulator after the bundle-verifier change if a fresh local build is
-   needed for evidence.
-5. Two independent final release audits (NOT STARTED).
-6. Optional hardening: D-016 (confine `fileFromNativeUri` to custody
-   root), D-017 (sanitize `assetId` in `saveGeneratedAudio`), D-013
-   (register `SpikeDiagnosticsPlugin` only for non-release builds).
+4. Two independent final release audits (NOT STARTED).
+5. D-013/D-016/D-017 hardening: verify CI on the feature branch; rebuild
+   QA3 from current main if the changes ship.
 
 ## Owner actions
 

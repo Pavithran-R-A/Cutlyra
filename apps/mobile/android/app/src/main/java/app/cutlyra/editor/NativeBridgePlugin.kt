@@ -204,6 +204,16 @@ class NativeBridgePlugin : Plugin() {
 			call.reject("saveGeneratedAudio requires {assetId, base64}", "IO_ERROR")
 			return
 		}
+		// D-017: `assetId` becomes a file name under the custody root, so a
+		// value containing path separators or traversal segments could write
+		// outside it. The only legitimate producer is the bundled editor's
+		// content-derived id (hex + hyphens), so reject anything that is not
+		// a safe single path component.
+		if (assetId == "." || assetId == ".." ||
+			!assetId.matches(Regex("^[A-Za-z0-9._-]+$"))) {
+			call.reject("saveGeneratedAudio: invalid assetId", "IO_ERROR")
+			return
+		}
 		val bytes = try {
 			android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
 		} catch (e: IllegalArgumentException) {
@@ -1428,13 +1438,37 @@ class NativeBridgePlugin : Plugin() {
 	 *  `URL(fileURLWithPath:)` consumes. Accepting only the scheme'd form made
 	 *  every raw-path handle fail `generateProxy`/`generateThumbnails` with
 	 *  UNSUPPORTED (caught on the emulator: video import died while image and
-	 *  audio, which skip this path, sailed through). */
+	 *  audio, which skip this path, sailed through).
+	 *
+	 *  D-016: confine access to app-private storage (noBackupFilesDir or
+	 *  cacheDir). The bridge only reads/writes media it owns; an arbitrary
+	 *  absolute path from the local WebView would escape that contract. */
 	private fun fileFromNativeUri(uriString: String): File? {
-		if (uriString.startsWith("/")) return File(uriString)
-		val uri = Uri.parse(uriString)
-		if (uri.scheme != "file") return null
-		val path = uri.path ?: return null
-		return File(path)
+		val file = if (uriString.startsWith("/")) {
+			File(uriString)
+		} else {
+			val uri = Uri.parse(uriString)
+			if (uri.scheme != "file") return null
+			val path = uri.path ?: return null
+			File(path)
+		}
+		val canonical = try { file.canonicalFile } catch (_: Exception) { return null }
+		// Confinement to app-private storage: all legitimate media flows use
+		// noBackupFilesDir (custody) or cacheDir (camera capture / temp).
+		// filesDir/codeCacheDir/externalCacheDir are included defensively so a
+		// valid app-private path is not rejected; arbitrary device paths are.
+		val allowedRoots = listOfNotNull(
+			context.noBackupFilesDir,
+			context.cacheDir,
+			context.filesDir,
+			context.codeCacheDir,
+			context.externalCacheDir,
+		)
+		val confined = allowedRoots.any { root ->
+			val rootPath = try { root.canonicalPath } catch (_: Exception) { return@any false }
+			canonical.path == rootPath || canonical.path.startsWith(rootPath + File.separator)
+		}
+		return if (confined) canonical else null
 	}
 
 	// -- Freeze Frame / GIF export (M10 sprint) -----------------------------

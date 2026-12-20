@@ -4,19 +4,20 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 
 ## Current canonical state
 
-- Branch `main`, canonical commit `f2fdd204d732d6d4352be3c57b871e767db6c6c2`
-  (docs-only: regenerated npm notices plus audit ledger; app code and
-  CI configuration last changed in `bce72793a2a520be13c09860812209a03ca6a406`).
-- CI on `bce72793` (code canonical): Bun CI 50613966312 SUCCESS,
-  Mobile CI 50613966315 SUCCESS (debug APK, iOS compile, API 35 + R8
-  instrumentation). PR #184 head CI 50601115476 / 50601115529 and PR #185
-  head CI 50614583982 / 50614584036 all SUCCESS.
-- CI on `f2fdd204` (docs-only): Bun CI 50617000416 and Mobile CI
-  50617000565 triggered; see `RELEASE_STATE.json` for current status.
+- Branch `main`, canonical commit `5451cef2d586ff74143d74614c286935c171ba5c`
+  (docs-only ledger + reconciliation; app code last changed in
+  `bce72793a2a520be13c09860812209a03ca6a406`).
+- CI on `5451cef2` (current main): Bun CI 50625447481 SUCCESS, Mobile CI
+  50625447516 SUCCESS (all four jobs). CI on `86015093`: Bun 50620140024,
+  Mobile 50620140060 SUCCESS.
+- CI on `bce72793` (code canonical): Bun CI 50613966312 SUCCESS, Mobile CI
+  50613966315 SUCCESS. PR #184 head CI 50601115476 / 50601115529 and PR
+  #185 head CI 50614583982 / 50614584036 all SUCCESS.
 - QA3 (run 50476650267, built on `3ecb649e`): SHA-256
   `240af725d844916c04740c89c0c255e568b2ea484eac290995b4eeccae93f601`,
   package `app.cutlyra.editor.qa3` 0.1.1 / 2, installed on POCO and
-  retested physically. No app code changed after `3ecb649e`.
+  retested physically. No app code changed after `3ecb649e` until the
+  D-013/D-016/D-017 hardening change in this cycle.
 
 ## Verified in this cycle
 

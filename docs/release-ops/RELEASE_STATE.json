@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-20T12:00:00Z",
+  "updated_at_utc": "2026-12-20T15:23:34Z",
   "branch": "main",
-  "canonical_commit": "86015093dccfcdeb1054148755702825a479ee73",
+  "canonical_commit": "5451cef2d586ff74143d74614c286935c171ba5c",
   "pending_pr": null,
   "status": "IN PROGRESS",
   "ci": {
     "bun_ci_on_canonical": {
-      "run": 50620140024,
+      "run": 50625447481,
       "conclusion": "success",
-      "note": "docs-only commit (#186 merge)"
+      "note": "docs-only commit (#187 merge + reconciliation)"
     },
     "mobile_ci_on_canonical": {
-      "run": 50620140060,
+      "run": 50625447516,
       "conclusion": "success",
       "jobs": [
         "Android (debug APK)",
@@ -20,7 +20,7 @@
         "Android instrumentation (API 35 emulator)",
         "Android instrumentation (R8 test variant)"
       ],
-      "note": "docs-only commit (#186 merge)"
+      "note": "docs-only commit (#187 merge + reconciliation)"
     },
     "code_canonical": {
       "commit": "bce72793a2a520be13c09860812209a03ca6a406",
@@ -61,6 +61,23 @@
         "conclusion": "success"
       }
     },
+    "pr187_head_ci": {
+      "commit": "e559e3c5",
+      "bun_ci": {
+        "run": 50622576483,
+        "conclusion": "success"
+      },
+      "mobile_ci": {
+        "run": 50622576467,
+        "conclusion": "success",
+        "jobs": [
+          "Android (debug APK)",
+          "iOS (simulator, unsigned)",
+          "Android instrumentation (API 35 emulator)",
+          "Android instrumentation (R8 test variant)"
+        ]
+      }
+    },
     "qa3_build_on_canonical": {
       "run": 50476650267,
       "built_on_commit": "3ecb649e839f9e4d656917f866e644f7db82220f",
@@ -69,7 +86,7 @@
       "package": "app.cutlyra.editor.qa3",
       "version_name": "0.1.1",
       "version_code": 2,
-      "note": "QA3 signed APK was not rebuilt after bce72793 (build hygiene only; no app code change since 3ecb649e)"
+      "note": "QA3 signed APK not rebuilt after bce72793 (build hygiene only; no app code change since 3ecb649e). Re-evaluate after D-013/D-016/D-017 code changes."
     }
   },
   "devices": {
@@ -95,31 +112,30 @@
     }
   },
   "completed_this_cycle": [
-    "Low-storage emulator exercise: refusal with clear storage error at ~10 MB free, no workspace residue, retry PASS after cleanup",
-    "Physical QA3 retests on 3ecb649e: PR #182 waveform, PR #183 emoji export, animated rocket (evidence audit/qa3-3ecb649e-physical-retests/)",
-    "Emulator debug instrumentation: all 44 classes pass after rebuilding fresh web bundle",
-    "Duplicate Kotlin classes fixed in tracked root build.gradle; root assembleDebugAndroidTest passes locally",
-    "Stale web bundle prevention: build-info stamp + verify_web_bundle.py gate wired into scripts and all release workflows; 15 self-tests pass; verified on rebuilt debug APK and installed emulator package",
-    "Persistent release-ops ledger created",
-    "PR #184 merged as bce72793 (author Pavithran R A, no agent trailers); Mobile CI run 50613966315 and Bun CI run 50613966312 green on main bce72793",
-    "PR #185 merged as f2fdd204: npm/Bun notices inventory regenerated from bun.lock (1152 -> 1171 packages; 0 removed; 19 permissive additions; LGPL groups unchanged), D-015 fixed",
-    "Dependency/licensing audit: audit-wasm-licenses.mjs exit 0 (no missing or review-required licenses); offline-audit.mjs --skip-build-check clean; all five legal files checked in debug APK and release AAB by Mobile CI",
-    "NativeBridgePlugin/MainActivity/SpikeDiagnosticsPlugin/BackupArchive/MediaPickerIntents/GalleryExportPublisher security re-audit recorded; hardening notes D-016 (unconfined raw path in fileFromNativeUri) and D-017 (unsanitized assetId in saveGeneratedAudio), both non-blocking (local bundled WebView only)",
-    "PR #186 merged as 86015093 (release-ops ledger final state); main CI 50620140024 (Bun) and 50620140060 (Mobile, all four jobs) green"
+    "PR #184 merged as bce72793: Kotlin stdlib alignment + build-info stamp and verify_web_bundle.py gate; Mobile CI 50613966315, Bun CI 50613966312 green on main.",
+    "PR #185 merged as f2fdd204: npm/Bun notices regenerated (1152 -> 1171, 0 removed, 19 permissive additions, LGPL unchanged); dependency/licensing audit; security re-audit.",
+    "PR #186 merged as 86015093: release-ops ledger final state; main CI 50620140024/50620140060 green.",
+    "PR #187 merged as 5451cef2: canonical commit record + D-008 expansion; main CI 50625447481/50625447516 green (all four Mobile jobs).",
+    "Low-storage emulator exercise PARTIAL PASS (still-materialization refusal/cleanup/retry on cutlyra_ci35).",
+    "Physical QA3 retests PASS on 3ecb649e: PR #182 waveform, PR #183 emoji export, animated rocket.",
+    "Emulator debug instrumentation 44/44 classes pass on 3ecb649e.",
+    "Security re-audit of NativeBridgePlugin, MainActivity, SpikeDiagnosticsPlugin, BackupArchive, MediaPickerIntents, GalleryExportPublisher recorded.",
+    "Dependency/licensing: audit-wasm-licenses exit 0; offline-audit clean at source level.",
+    "Code hardening (this cycle): D-017 assetId sanitization in saveGeneratedAudio; D-016 fileFromNativeUri confined to app-private roots; D-013 SpikeDiagnosticsPlugin gated to debuggable builds. Compile verification via CI (no JDK 21 locally)."
   ],
   "gates": {
     "source_audit": "PARTIAL - see AUDIT_COVERAGE.md",
-    "unit_and_regression_suites": "PASS in Mobile CI (debug APK job) and Bun CI on PR #184 head and main bce72793",
-    "android_instrumentation": "PASS: PR #184 head 50601115529, main bce72793 50613966315, PR #185 head 50614584036, PR #186 head green, main 86015093 50620140060. One API35 debug run (main f2fdd204 50617000565) crashed in libsfplugin_ccodec (SIGSEGV null ptr) after 36/178 tests; same SHA R8 passed and PR186/main reruns passed - classified emulator platform codec flake (D-008 monitor), not product defect",
+    "unit_and_regression_suites": "PASS in Mobile CI and Bun CI on main 5451cef2 (Bun 50625447481, Mobile 50625447516)",
+    "android_instrumentation": "PASS on main 5451cef2 (run 50625447516, all four jobs). One API35 debug run (main f2fdd204 50617000565) crashed in libsfplugin_ccodec (SIGSEGV null ptr) after 36/178 tests; same SHA R8 passed and reruns passed - classified emulator platform codec flake (D-008 monitor).",
     "physical_qa3_retests": "PASS for #182/#183/rocket on 3ecb649e",
-    "gate_d6": "NOT RUN on physical POCO (storage unsafe); emulator low-storage exercise PARTIAL PASS (still-materialization refusal/cleanup/retry, 2026-12-20)",
+    "gate_d6": "NOT RUN on physical POCO (storage unsafe); emulator low-storage exercise PARTIAL PASS (still-materialization refusal/cleanup/retry, 2026-12-20). 10-min project export not run.",
     "talkback_accessibility": "NOT RUN (owner/agent session, settings must be restored)",
     "subjective_audio_listening": "PENDING OWNER",
     "owner_interaction_feel": "PENDING OWNER",
-    "security_privacy_audit": "Source re-audit done 2026-12-20; hardening notes D-016/D-017 open (non-blocking); D-014 privacy-policy disclosure and hosted redeploy still OPEN - OWNER ACTION",
-    "dependency_licensing": "PASS 2026-12-20: npm notices regenerated (D-015), WASM license gate PASS, offline audit clean at source level",
+    "security_privacy_audit": "Source re-audit done; D-016/D-017 addressed in code (D-017 fixed, D-016 confined); D-014 privacy-policy disclosure and hosted redeploy still OPEN - OWNER ACTION",
+    "dependency_licensing": "PASS 2026-12-20: npm notices regenerated, WASM license gate PASS, offline audit clean at source level",
     "performance_budgets": "PARTIAL - D1-D5 measured on a76dae0c, D6 NOT RUN; not remeasured on current candidate",
-    "clean_release_equivalent_build": "QA3 on 3ecb649e PASS; production AAB NOT BUILT",
+    "clean_release_equivalent_build": "QA3 on 3ecb649e PASS; production AAB NOT BUILT; QA3 rebuild needed after D-013/D-016/D-017 if hardening ships",
     "play_upload": "NOT AUTHORIZED",
     "independent_final_audits": "NOT STARTED (two independent audits required before verdict)"
   },
@@ -132,5 +148,5 @@
     "Two independent final release audits not started",
     "Production AAB dispatch and Play upload authorization"
   ],
-  "next_action": "Owner decisions: D-014 privacy policy update + hosted redeploy, Gate D6 storage decision, and subjective checks. Engineering: TalkBack session, performance remeasure on current candidate, then two independent final audits; production AAB dispatch only after explicit owner authorization."
+  "next_action": "Engineering: TalkBack session, accessibility source review, performance remeasure on current candidate, then two independent final audits. Owner actions: D-014 privacy policy update + hosted redeploy, Gate D6 storage decision, subjective checks. Production AAB dispatch only after explicit owner authorization. Rebuild QA3 from current main if D-013/D-016/D-017 changes ship."
 }

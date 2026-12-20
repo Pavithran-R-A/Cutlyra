@@ -28,12 +28,14 @@ state without new features, without spend, and without touching owner data.
 See `RELEASE_STATE.json` for the machine-readable snapshot and
 `NEXT_ACTION.md` for the exact next actionable step.
 
-- Branch: `main`, canonical commit `3ecb649e839f9e4d656917f866e644f7db82220f`
-  (extended by the build-hygiene PR described in `RELEASE_STATE.json`).
-- Bun CI and Mobile CI are green on `3ecb649e`.
+- Branch: `main`, canonical commit `5451cef2d586ff74143d74614c286935c171ba5c`
+  (docs-only ledger + reconciliation on top of code canonical
+  `bce72793a2a520be13c09860812209a03ca6a406`).
+- Bun CI 50625447481 SUCCESS and Mobile CI 50625447516 SUCCESS (all four
+  jobs) on `5451cef2`.
 - QA3 APK `240af725d844916c04740c89c0c255e568b2ea484eac290995b4eeccae93f601`
-  (run 50476650267) is installed on the POCO and physically retested for
-  PR #182/#183.
+  (run 50476650267, built on `3ecb649e`) is installed on the POCO and
+  physically retested for PR #182/#183.
 - Emulator `cutlyra_ci35` (API 35): all 44 debug instrumentation classes pass.
 
 ## Ledger documents
