@@ -180,6 +180,39 @@ class VerifyWebBundleTest(unittest.TestCase):
             allow_pruned_qa=True,
         )
 
+    def test_cli_accepts_flags_after_mode_and_target(self) -> None:
+        mobile = make_www(self.root)
+        assets = mobile / "android/app/src/main/assets/public"
+        for file in (mobile / "www").rglob("*"):
+            if file.is_file():
+                rel = file.relative_to(mobile / "www")
+                write(assets / rel, file.read_bytes())
+        apk = self.root / "app-debug.apk"
+        make_apk(apk, mobile)
+        mobile_arg = str(mobile)
+        root_arg = str(self.root)
+        self.assertEqual(
+            mod.main(["sync", "--require-clean", "--expect-sha", SHA,
+                      "--mobile-dir", mobile_arg, "--repo-root", root_arg]),
+            0,
+        )
+        self.assertEqual(
+            mod.main(["apk", str(apk), "--require-clean", "--expect-sha", SHA,
+                      "--mobile-dir", mobile_arg, "--repo-root", root_arg]),
+            0,
+        )
+        self.assertEqual(
+            mod.main(["--require-clean", "--expect-sha", SHA,
+                      "--mobile-dir", mobile_arg, "--repo-root", root_arg,
+                      "apk", str(apk)]),
+            0,
+        )
+
+    def test_cli_rejects_apk_without_target(self) -> None:
+        with self.assertRaises(SystemExit) as ctx:
+            mod.main(["apk"])
+        self.assertNotEqual(ctx.exception.code, 0)
+
     def test_release_still_rejects_stale_product_file(self) -> None:
         mobile = make_www(self.root)
         aab = self.root / "app-release.aab"

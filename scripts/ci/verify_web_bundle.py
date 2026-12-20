@@ -341,30 +341,28 @@ def verify_installed(
 
 
 def build_parser() -> argparse.ArgumentParser:
+    # Single flat parser: flags may appear before or after the mode/target, so
+    # every workflow/script invocation form works identically.
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=["source", "sync", "apk", "installed"])
+    parser.add_argument("target", nargs="?", default=None,
+                        help="archive path (apk) or package name (installed)")
     parser.add_argument("--mobile-dir", default=str(DEFAULT_MOBILE_DIR))
     parser.add_argument("--expect-sha", default=None)
     parser.add_argument("--require-clean", action="store_true")
     parser.add_argument("--repo-root", default=str(REPO_ROOT))
-    sub = parser.add_subparsers(dest="mode", required=True)
-
-    sub.add_parser("source")
-    sub.add_parser("sync")
-
-    apk = sub.add_parser("apk")
-    apk.add_argument("archive")
-    apk.add_argument("--asset-prefix", default=DEFAULT_ASSET_PREFIX)
-    apk.add_argument("--allow-pruned-qa", action="store_true")
-
-    installed = sub.add_parser("installed")
-    installed.add_argument("package")
-    installed.add_argument("--serial", default=None)
-    installed.add_argument("--adb", default=None)
+    parser.add_argument("--asset-prefix", default=DEFAULT_ASSET_PREFIX)
+    parser.add_argument("--allow-pruned-qa", action="store_true")
+    parser.add_argument("--serial", default=None)
+    parser.add_argument("--adb", default=None)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.mode in ("apk", "installed") and not args.target:
+        parser.error(f"{args.mode} requires a target argument")
     mobile_dir = Path(args.mobile_dir).resolve()
     repo_root = Path(args.repo_root).resolve()
     expected = resolve_expected_sha(args.expect_sha, repo_root)
@@ -378,20 +376,20 @@ def main(argv: list[str] | None = None) -> int:
         elif args.mode == "apk":
             info = verify_archive(
                 mobile_dir,
-                Path(args.archive).resolve(),
+                Path(args.target).resolve(),
                 expected,
                 args.require_clean,
                 prefix=args.asset_prefix,
                 allow_pruned_qa=args.allow_pruned_qa,
             )
             detail = (
-                f"commit={info['source_commit']} {args.archive} "
+                f"commit={info['source_commit']} {args.target} "
                 f"matches www ({args.asset_prefix})"
             )
         elif args.mode == "installed":
             info = verify_installed(
                 mobile_dir,
-                args.package,
+                args.target,
                 expected,
                 args.require_clean,
                 args.serial,
@@ -399,7 +397,7 @@ def main(argv: list[str] | None = None) -> int:
                 repo_root,
             )
             detail = (
-                f"commit={info['source_commit']} installed {args.package} "
+                f"commit={info['source_commit']} installed {args.target} "
                 f"{info.get('versionName')}/{info.get('versionCode')} "
                 f"lastUpdateTime={info.get('lastUpdateTime')} matches www"
             )
