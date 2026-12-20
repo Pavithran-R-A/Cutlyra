@@ -1,27 +1,65 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-20T11:25:00Z",
+  "updated_at_utc": "2026-12-20T12:00:00Z",
   "branch": "main",
-  "canonical_commit": "f2fdd204d732d6d4352be3c57b871e767db6c6c2",
+  "canonical_commit": "86015093dccfcdeb1054148755702825a479ee73",
   "pending_pr": null,
   "status": "IN PROGRESS",
   "ci": {
-    "bun_ci_on_canonical": {"run": 50617000416, "status": "queued", "note": "docs-only commit (notices + ledger)"},
-    "mobile_ci_on_canonical": {"run": 50617000565, "status": "in_progress", "note": "docs-only commit (notices + ledger)"},
+    "bun_ci_on_canonical": {
+      "run": 50620140024,
+      "conclusion": "success",
+      "note": "docs-only commit (#186 merge)"
+    },
+    "mobile_ci_on_canonical": {
+      "run": 50620140060,
+      "conclusion": "success",
+      "jobs": [
+        "Android (debug APK)",
+        "iOS (simulator, unsigned)",
+        "Android instrumentation (API 35 emulator)",
+        "Android instrumentation (R8 test variant)"
+      ],
+      "note": "docs-only commit (#186 merge)"
+    },
     "code_canonical": {
       "commit": "bce72793a2a520be13c09860812209a03ca6a406",
-      "bun_ci": {"run": 50613966312, "conclusion": "success"},
-      "mobile_ci": {"run": 50613966315, "conclusion": "success", "jobs": ["Android (debug APK)", "iOS (simulator, unsigned)", "Android instrumentation (API 35 emulator)", "Android instrumentation (R8 test variant)"]}
+      "bun_ci": {
+        "run": 50613966312,
+        "conclusion": "success"
+      },
+      "mobile_ci": {
+        "run": 50613966315,
+        "conclusion": "success",
+        "jobs": [
+          "Android (debug APK)",
+          "iOS (simulator, unsigned)",
+          "Android instrumentation (API 35 emulator)",
+          "Android instrumentation (R8 test variant)"
+        ]
+      }
     },
     "pr184_head_ci": {
       "commit": "cdc9fb35c7145cf66d7f3c40c87c352a038b68cf",
-      "bun_ci": {"run": 50601115476, "conclusion": "success"},
-      "mobile_ci": {"run": 50601115529, "conclusion": "success"}
+      "bun_ci": {
+        "run": 50601115476,
+        "conclusion": "success"
+      },
+      "mobile_ci": {
+        "run": 50601115529,
+        "conclusion": "success"
+      }
     },
     "pr185_head_ci": {
       "commit": "db5f0112148f7fbdaa8ac41b8a18c24a0b3b111c",
-      "bun_ci": {"run": 50614583982, "conclusion": "success"},
-      "mobile_ci": {"run": 50614584036, "conclusion": "success"}
+      "bun_ci": {
+        "run": 50614583982,
+        "conclusion": "success"
+      },
+      "mobile_ci": {
+        "run": 50614584036,
+        "conclusion": "success"
+      }
     },
     "qa3_build_on_canonical": {
       "run": 50476650267,
@@ -38,12 +76,20 @@
     "poco": {
       "serial": "CIUWEMJBPBDUWC7D",
       "package": "app.cutlyra.editor.qa3",
-      "storage": {"size": "48G", "used": "44G", "free": "3.7-3.8G", "use_percent": 93}
+      "storage": {
+        "size": "48G",
+        "used": "44G",
+        "free": "3.7-3.8G",
+        "use_percent": 93
+      }
     },
     "emulator_cutlyra_ci35": {
       "serial": "emulator-5554",
       "api": 35,
-      "packages": ["app.cutlyra.editor", "app.cutlyra.editor.test"],
+      "packages": [
+        "app.cutlyra.editor",
+        "app.cutlyra.editor.test"
+      ],
       "storage_free": "4.2G",
       "storage_use_percent": 26
     }
@@ -58,12 +104,13 @@
     "PR #184 merged as bce72793 (author Pavithran R A, no agent trailers); Mobile CI run 50613966315 and Bun CI run 50613966312 green on main bce72793",
     "PR #185 merged as f2fdd204: npm/Bun notices inventory regenerated from bun.lock (1152 -> 1171 packages; 0 removed; 19 permissive additions; LGPL groups unchanged), D-015 fixed",
     "Dependency/licensing audit: audit-wasm-licenses.mjs exit 0 (no missing or review-required licenses); offline-audit.mjs --skip-build-check clean; all five legal files checked in debug APK and release AAB by Mobile CI",
-    "NativeBridgePlugin/MainActivity/SpikeDiagnosticsPlugin/BackupArchive/MediaPickerIntents/GalleryExportPublisher security re-audit recorded; hardening notes D-016 (unconfined raw path in fileFromNativeUri) and D-017 (unsanitized assetId in saveGeneratedAudio), both non-blocking (local bundled WebView only)"
+    "NativeBridgePlugin/MainActivity/SpikeDiagnosticsPlugin/BackupArchive/MediaPickerIntents/GalleryExportPublisher security re-audit recorded; hardening notes D-016 (unconfined raw path in fileFromNativeUri) and D-017 (unsanitized assetId in saveGeneratedAudio), both non-blocking (local bundled WebView only)",
+    "PR #186 merged as 86015093 (release-ops ledger final state); main CI 50620140024 (Bun) and 50620140060 (Mobile, all four jobs) green"
   ],
   "gates": {
     "source_audit": "PARTIAL - see AUDIT_COVERAGE.md",
     "unit_and_regression_suites": "PASS in Mobile CI (debug APK job) and Bun CI on PR #184 head and main bce72793",
-    "android_instrumentation": "PASS: PR #184 head run 50601115529 (API35 + R8), main bce72793 run 50613966315 (API35 + R8), PR #185 head run 50614584036; local emulator debug 44/44 classes on 3ecb649e",
+    "android_instrumentation": "PASS: PR #184 head 50601115529, main bce72793 50613966315, PR #185 head 50614584036, PR #186 head green, main 86015093 50620140060. One API35 debug run (main f2fdd204 50617000565) crashed in libsfplugin_ccodec (SIGSEGV null ptr) after 36/178 tests; same SHA R8 passed and PR186/main reruns passed - classified emulator platform codec flake (D-008 monitor), not product defect",
     "physical_qa3_retests": "PASS for #182/#183/rocket on 3ecb649e",
     "gate_d6": "NOT RUN on physical POCO (storage unsafe); emulator low-storage exercise PARTIAL PASS (still-materialization refusal/cleanup/retry, 2026-12-20)",
     "talkback_accessibility": "NOT RUN (owner/agent session, settings must be restored)",
