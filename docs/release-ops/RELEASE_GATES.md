@@ -19,7 +19,7 @@ here overrides the owner-authorization rules.
 | 12 | TalkBack and accessibility acceptance completed | NOT RUN | Owner/agent session required; settings must be restored |
 | 13 | Audio quality and interaction acceptance completed | PENDING OWNER | Objective audio evidence exists; subjective listening pending |
 | 14 | Performance and memory budgets satisfied | PARTIAL | D1-D5 measured on a76dae0c; D6 not run; current candidate not re-profiled |
-| 15 | Security and privacy audit passed | PARTIAL | Manifest/FileProvider/WebView config re-read this cycle (see `AUDIT_COVERAGE.md`); `SpikeDiagnosticsPlugin` registered in all builds (hardening note); Data Safety wording and dependency/licensing re-check pending |
+| 15 | Security and privacy audit passed | PARTIAL | Manifest/FileProvider/WebView config re-read; privacy policy corrected in source for local voiceover microphone use (D-014); owner must redeploy hosted policy and confirm Data Safety; `SpikeDiagnosticsPlugin` hardening note; dependency/licensing re-check pending |
 | 16 | Dependency and licensing review completed | PARTIAL | Prior notices generation; not re-run this cycle |
 | 17 | Clean release-equivalent build validated | PARTIAL | QA3 on 3ecb649e built+retested; production AAB not built (owner authorization) |
 | 18 | Production artifact preparation completed | NOT STARTED | Requires owner authorization for `play-bundle.yml` |

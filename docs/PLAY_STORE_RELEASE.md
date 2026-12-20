@@ -19,7 +19,7 @@ distribution may continue separately.
 - `CAMERA` is declared for a built-but-unreachable capture path; v0.1.0's UI
   exposes only Photo Picker / SAF import, so no runtime permission is requested
   and there is no in-app camera capture (matching the privacy policy)
-- No `RECORD_AUDIO` in v0.1.0 because no microphone recorder is implemented
+- `RECORD_AUDIO` is declared now because the optional voiceover recorder shipped after v0.1.0; it is requested only at the point of use (pressing Record) and recordings stay local (correction 2026-12-20)
 - No account, ads, analytics, telemetry, crash-reporting SDK, or cloud sync
 - FileProvider exposes only `cacheDir/camera-capture/`
 - Privacy policy text is reachable from the normal Projects screen
@@ -235,7 +235,8 @@ Expected Gradle output:
 - Accounts: **No**
 - User-selected media/project processing is local-only
 - No camera data collected; the `CAMERA` permission is declared but never
-  requested at runtime because v0.1.0 has no in-app camera capture
+  requested at runtime because the app has no in-app camera capture
+- Microphone/voiceover audio is processed locally only and never transmitted
 
 **Ads:** No.
 
@@ -243,13 +244,14 @@ Expected Gradle output:
 
 **Account deletion:** not applicable; no accounts exist.
 
-**Permissions:** declared by Cutlyra: `INTERNET` and a
-`CAMERA` that is never requested at runtime (v0.1.0 has no in-app camera
-capture). Platform libraries additionally contribute the normal
+**Permissions:** declared by Cutlyra: `INTERNET` (unused), `CAMERA`
+(declared, never requested at runtime; no in-app camera capture), and
+`RECORD_AUDIO` (requested only when the user starts a voiceover recording;
+audio stays local). Platform libraries additionally contribute the normal
 `ACCESS_NETWORK_STATE` / `WAKE_LOCK` entries seen in a merged install. No
-broad media/storage, microphone, location, contacts, SMS, call log, or phone
-permission — see `CUTLYRA-RC2-INSTALL-SAFETY-VERDICT.md` for the observed
-installed-permission list of a build made from this exact `main`.
+broad media/storage, location, contacts, SMS, call log, or phone permission.
+See `RELEASE_QUALIFICATION_2026-12-09.md` for the observed installed-permission
+list of the QA3 build.
 
 **Target audience:** general-purpose creative/video-editing tool, not designed
 specifically for children. The account owner must answer Google's exact

@@ -17,26 +17,33 @@
 3. **Play upload** - not authorized; no upload performed.
 4. **Signing identities** - must not change; existing QA3/Play upload
    configurations preserved.
+5. **Hosted privacy policy + Data Safety wording** - the source policy was
+   corrected on 2026-12-20 to disclose the local-only voiceover microphone
+   use (`RECORD_AUDIO`), replacing the stale statement that no microphone
+   permission is requested. The owner must review and redeploy the hosted
+   policy, and confirm the Play Data Safety questionnaire wording against
+   the shipped permissions (`INTERNET` unused, `CAMERA` declared-unused,
+   `RECORD_AUDIO` local voiceover).
 
 ## Owner-only acceptance blockers
 
-5. Subjective listening checks: bundled sounds preview, voiceover playback,
+6. Subjective listening checks: bundled sounds preview, voiceover playback,
    noise-reduction A/B, ducking audibility.
-6. Interaction feel: pinch zoom + lift-one-finger pan, trim handles,
+7. Interaction feel: pinch zoom + lift-one-finger pan, trim handles,
    filmstrip visual feel.
-7. Export cancel + retry UI journey on device.
-8. Speed-ramp + volume-keyframe UI journey.
-9. TalkBack pass (accessibility acceptance) with system settings restored.
+8. Export cancel + retry UI journey on device.
+9. Speed-ramp + volume-keyframe UI journey.
+10. TalkBack pass (accessibility acceptance) with system settings restored.
 
 ## Residual engineering monitoring
 
-10. R8 instrumentation flakiness is not root-caused; if it recurs, capture
+11. R8 instrumentation flakiness is not root-caused; if it recurs, capture
     full logcat / exit-info before further diagnosis.
-11. Low-storage behaviour: per-feature reserves (still materializer,
+12. Low-storage behaviour: per-feature reserves (still materializer,
     noise reduction, voiceover capture) are present; a global video-export
     low-storage preflight was not found. Emulator exercise partial PASS for
     still materialization; global video-export path pending.
-12. Hardening note: `SpikeDiagnosticsPlugin` is registered in `MainActivity`
+13. Hardening note: `SpikeDiagnosticsPlugin` is registered in `MainActivity`
     for every build type (spike assets are pruned from release and its deep
     link is not externally launchable). Guard/remove for production in a
     dedicated change if desired; non-blocking.

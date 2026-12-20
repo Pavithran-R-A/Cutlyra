@@ -39,10 +39,10 @@ signing credentials.
 - Do not reuse versionCode 1 for any new upload (Play rejects equal/lower versionCodes).
 
 ### 1.4 Production permissions and privacy declarations
-- Permissions: `INTERNET`, `CAMERA` (declared, never requested at runtime), `android.hardware.camera required="false"`.
-- No `READ_MEDIA_*`, `READ_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`, `RECORD_AUDIO`, location, contacts, SMS, call log, phone.
-- Privacy policy hosted at `https://site-dcfc842ddace4944a7faea3dcc59ff84.freebuff.page/privacy-policy` (production, verified 200, no auth, digest `b295e1c8…a3bd50`); in-app privacy screen concordant.
-- Data Safety: no off-device collection, no sharing, no sale, no accounts; camera optional/user-initiated; local-only media processing.
+- Permissions: `INTERNET` (unused by the shipped app), `CAMERA` (declared, never requested at runtime), `RECORD_AUDIO` (requested only at the point of use by the optional voiceover recorder in the Audio panel; recordings stay in app-private storage and are never transmitted), `android.hardware.camera required="false"`, `android.hardware.microphone required="false"`.
+- No `READ_MEDIA_*`, `READ_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`, location, contacts, SMS, call log, phone.
+- Privacy policy hosted at `https://site-dcfc842ddace4944a7faea3dcc59ff84.freebuff.page/privacy-policy` (production, verified 200, no auth, digest `b295e1c8…a3bd50`); in-app privacy screen concordant. **Correction 2026-12-20:** the policy source predated the voiceover recorder and stated that no microphone permission is requested. Both policy source copies (`apps/web/public/privacy-policy.html`, `hosting/privacy-policy/public/privacy-policy.html`) are corrected in source; the owner must review and redeploy the hosted policy and re-check the Data Safety wording before submission.
+- Data Safety: no off-device collection, no sharing, no sale, no accounts; camera optional/user-initiated; microphone (voiceover) optional/user-initiated and processed locally only; local-only media processing. Confirm the final questionnaire wording against the shipped permissions.
 - Support email: **HUMAN INPUT — real verified contact required** (still outstanding; blocks submission).
 
 ### 1.5 Signed release R8 qualification
