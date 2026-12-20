@@ -10,8 +10,8 @@ here overrides the owner-authorization rules.
 | 3 | Zero unresolved critical/high defects | PASS (known) | No open critical/high beyond external blockers; D-006/D-007 in PR |
 | 4 | No release-blocking functional/security/data-loss defect | PARTIAL | Security/privacy re-audit pending |
 | 5 | No hidden/unjustified skipped tests | PASS | No test weakened/skipped in this cycle; all 44 instrumented classes pass on emulator debug |
-| 6 | Mandatory unit/integration/regression suites passing | PASS on 3ecb649e | Bun CI 50458333792; Mobile CI 50458333683 green; rerun required after PR merge |
-| 7 | Mandatory Android instrumentation passing | PASS on 3ecb649e | CI API35 + R8 jobs green; local emulator debug 44/44 classes |
+| 6 | Mandatory unit/integration/regression suites passing | PASS on 5451cef2 | Bun CI 50625447481; Mobile CI 50625447516 green (all four jobs) |
+| 7 | Mandatory Android instrumentation passing | PASS on 5451cef2 | CI API35 + R8 jobs green (run 50625447516); local emulator debug 44/44 classes |
 | 8 | All shipped features covered by acceptance evidence | PARTIAL | `FEATURE_TEST_MATRIX.md`; owner-only items outstanding; not all journeys repeated on 3ecb649e |
 | 9 | All supported export paths qualified | PARTIAL | Export matrix, templates, still hardening pass earlier QA3; D6 not run; 4K unqualified (safe refusal) |
 | 10 | Physical-device requirements satisfied | PARTIAL | Key physical retests PASS on 3ecb649e; D6 and owner session pending |

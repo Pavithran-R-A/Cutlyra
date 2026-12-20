@@ -1,6 +1,7 @@
 package app.cutlyra.editor;
 
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.net.Uri;
 import android.os.Bundle;
 
@@ -15,7 +16,11 @@ public class MainActivity extends BridgeActivity {
         // for free via CAPBridgedPlugin's Objective-C runtime reflection).
         registerPlugin(NativeBridgePlugin.class);
         // Cutlyra M1 spike ONLY — see SpikeDiagnosticsPlugin.java's header.
-        registerPlugin(SpikeDiagnosticsPlugin.class);
+        // Gated to debuggable builds (D-013): spike assets are pruned from
+        // release and the plugin is not part of the product surface.
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            registerPlugin(SpikeDiagnosticsPlugin.class);
+        }
         super.onCreate(savedInstanceState);
     }
 
@@ -29,6 +34,10 @@ public class MainActivity extends BridgeActivity {
         // pre-existing M3 setting) is what makes onNewIntent fire on the
         // already-running Activity instead of recreating it. Mirrors
         // SceneDelegate.swift's `navigateToSpikeHarness()` on iOS.
+        // D-013: spike deep link only acts in debuggable builds.
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+            return;
+        }
         Uri data = intent.getData();
         if (data != null && "cutlyra-spike".equals(data.getScheme()) && getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().post(() ->
