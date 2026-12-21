@@ -243,7 +243,7 @@ export function VolumeKeyframeEditor({ editor, elementRef, element, onClose }: V
 	const canRedo = editor.command.canRedo();
 
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Volume" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			<p className="cc-sheet-title">Volume</p>
 			<p className="cc-panel-note">
 				Tap the graph to add a keyframe, drag one to move it, or add one at the playhead.

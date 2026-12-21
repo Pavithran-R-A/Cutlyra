@@ -52,7 +52,7 @@ export function AdjustPanel({ editor, elementRef, element, onClose }: AdjustPane
 	}, [editor, elementRef.trackId, elementRef.elementId]);
 
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Adjust" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			{!effect && <p className="cc-panel-note">Setting up adjustments…</p>}
 			{effect &&
 				SLIDERS.map((slider) => (

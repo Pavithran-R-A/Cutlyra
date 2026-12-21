@@ -53,7 +53,7 @@ export function TextPanel({ editor, elementRef, element, onClose, onAddText }: T
 			: DEFAULT_TEXT_SHADOW.blurPercent;
 
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Text" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			<button type="button" className="cc-panel-actions__btn" onClick={onAddText}>
 				<Plus size={20} strokeWidth={CC_ICON_STROKE} />
 				<span>Add text</span>

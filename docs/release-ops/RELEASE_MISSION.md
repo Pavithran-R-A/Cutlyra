@@ -28,15 +28,18 @@ state without new features, without spend, and without touching owner data.
 See `RELEASE_STATE.json` for the machine-readable snapshot and
 `NEXT_ACTION.md` for the exact next actionable step.
 
-- Branch: `main`, canonical commit `28e31f45f3e77e4130d9a319e40d4f0f53b8a8c4`
-  (docs-only ledger + reconciliation on top of code canonical
-  `bce72793a2a520be13c09860812209a03ca6a406`).
-- Bun CI 50647225581 SUCCESS and Mobile CI 50647225564 SUCCESS (all four
-  jobs) on `28e31f45`.
-- QA3 APK `240af725d844916c04740c89c0c255e568b2ea484eac290995b4eeccae93f601`
+- Branch: `main`, code canonical `df9009d0e3f99c08e157a3a345098da481bb8e6d`
+  (PR #192 D-018 backup extension validation on PR #191 `850eb642`
+  D-012 export storage preflight).
+- Main CI on `df9009d0`: Bun 50725012742, Mobile 50725012777. PR heads
+  green: #191 Bun 50721757889 / Mobile 50721757903; #192 Bun 50722376838
+  / Mobile 50722376821.
+- QA3 APK on record `240af725d844916c04740c89c0c255e568b2ea484eac290995b4eeccae93f601`
   (run 50476650267, built on `3ecb649e`) is installed on the POCO and
-  physically retested for PR #182/#183.
-- Emulator `cutlyra_ci35` (API 35): all 44 debug instrumentation classes pass.
+  physically retested for PR #182/#183; it predates later code changes and
+  must be rebuilt from final main.
+- Emulator `cutlyra_ci35` (API 35): all 44 debug instrumentation classes pass
+  (debug build on `3ecb649e`).
 
 ## Ledger documents
 

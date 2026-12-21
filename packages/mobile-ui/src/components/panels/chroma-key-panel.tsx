@@ -70,7 +70,7 @@ export function ChromaKeyPanel({
 		typeof effect?.params.keyColor === "string" ? effect.params.keyColor : DEFAULT_CHROMA_KEY.keyColor;
 
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Chroma key" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			{!effect && <p className="cc-panel-note">Setting up the chroma key…</p>}
 			{effect && (
 				<>

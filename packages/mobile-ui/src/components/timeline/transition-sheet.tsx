@@ -97,7 +97,7 @@ export function TransitionSheet({
 	const [applyToAll, setApplyToAll] = useState(false);
 
 	return (
-		<PanelSheet onScrimClick={onClose}>
+		<PanelSheet label="Transition" onScrimClick={onClose}>
 			<div className="cc-sheet-header-group">
 				<div className="cc-sheet-header">
 					<span style={{ flex: 1, fontSize: "var(--cc-text-title)" }}>

@@ -5,6 +5,8 @@ import { cn } from "../lib/cn";
 interface PanelSheetProps {
 	children: ReactNode;
 	header?: ReactNode;
+	/** Accessible name of the modal dialog (announced by TalkBack/VoiceOver). */
+	label: string;
 	onScrimClick?: () => void;
 	/** A running export must not be hidden by hardware Back. */
 	blocksBack?: boolean;
@@ -30,7 +32,7 @@ interface PanelSheetProps {
  * Verified in-browser this session — do not "fix" this into
  * `position: absolute` without re-checking that assumption.
  */
-export function PanelSheet({ children, header, onScrimClick, blocksBack = false, className }: PanelSheetProps) {
+export function PanelSheet({ children, header, label, onScrimClick, blocksBack = false, className }: PanelSheetProps) {
 	const dismissRef = useRef(onScrimClick);
 	const blocksBackRef = useRef(blocksBack);
 	dismissRef.current = onScrimClick;
@@ -42,7 +44,7 @@ export function PanelSheet({ children, header, onScrimClick, blocksBack = false,
 	return (
 		<>
 			<div className="cc-sheet-scrim" onClick={onScrimClick} aria-hidden="true" />
-			<div className={cn("cc-sheet", className)} role="dialog" aria-modal="true">
+			<div className={cn("cc-sheet", className)} role="dialog" aria-modal="true" aria-label={label}>
 				{header}
 				<div className="cc-sheet__body">{children}</div>
 			</div>

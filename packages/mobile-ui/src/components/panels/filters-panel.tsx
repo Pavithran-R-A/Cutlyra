@@ -37,7 +37,7 @@ export function FiltersPanel({ editor, elementRef, element, onClose }: FiltersPa
 	const intensity = typeof rawIntensity === "number" ? rawIntensity : 100;
 
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Filters" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			{!effect && <p className="cc-panel-note">Setting up filters…</p>}
 			{effect && (
 				<>

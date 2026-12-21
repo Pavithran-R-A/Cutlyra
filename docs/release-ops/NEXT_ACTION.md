@@ -1,20 +1,25 @@
 # Next action
 
-Main is at `d171db06` (docs-only ledger update, PR #189). Code canonical
-is `28e31f45` (PR #188: D-013/D-016/D-017 hardening). CI green on
-`28e31f45`: Bun 50647225581, Mobile 50647225564 (all four jobs).
+Main is at `df9009d0` (code canonical: PR #191 D-012 export storage
+preflight `850eb642`, PR #192 D-018 backup extension validation
+`df9009d0`). Main CI on `df9009d0`: Bun 50725012742, Mobile 50725012777.
+A docs-only ledger PR follows and moves main HEAD without app code change.
 
 ## Engineering remaining
 
-1. TalkBack/accessibility session (save and restore device settings).
-2. Performance remeasure on the current candidate where safe; D6 stays
+1. Confirm main CI green on `df9009d0` (all four Mobile jobs).
+2. Rebuild QA3 from final main (`gh workflow run qa3-apk.yml --ref main`),
+   verify artifact SHA-256, source SHA, package, signer and web bundle
+   identity, then install with device-scoped `adb install -r` only if
+   storage/device safety allows (preserve `firstInstallTime`, all 7
+   packages).
+3. Repeat key physical retests on the new QA3 (waveform, emoji export,
+   animated rocket; plus a low-storage refusal check if storage allows).
+4. TalkBack/accessibility session (save and restore device settings); fix
+   D-020 (dialog accessible name) when touching a11y code.
+5. Performance remeasure on the current candidate where safe; D6 stays
    NOT RUN until the owner decides on device storage.
-3. Rebuild QA3 from `28e31f45` (the signed QA3 on record is from
-   `3ecb649e`, before the native hardening) and install with device-scoped
-   `adb install -r` only if storage/device safety allows.
-4. Two independent final release audits (NOT STARTED).
-5. Accessibility source review: completed 2026-12-20 (no unlabeled
-   icon-only buttons found in reviewed components; TalkBack still NOT RUN).
+6. Two independent final release audits (NOT STARTED as independent).
 
 ## Owner actions
 

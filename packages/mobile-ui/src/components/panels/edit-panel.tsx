@@ -174,7 +174,7 @@ export function EditPanel({
 	const cropH = typeof element.params["crop.height"] === "number" ? element.params["crop.height"] : 1;
 
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Edit" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			{replacePrompt && (
 				<div className="cc-replace-prompt" role="alert">
 					<p className="cc-replace-prompt__text">{replacePrompt.message}</p>

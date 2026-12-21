@@ -30,9 +30,9 @@ evidence with a file/measurement; **OWNER** = owner-only.
 | Export settings/progress/cancel/retry/gallery | Yes | Yes | PASS Gates A-C on a76dae0c; emoji exports 3ecb649e | OWNER cancel+retry UI; strict during-finalization retry unexercised |
 | Save/close/reopen/migration/crash recovery | Yes | Partial | PASS earlier | - |
 | Missing media/relink | Yes | Yes | PASS 5e71cb8d | - |
-| Archive backup/restore | Yes | Yes (GIF backup) | PASS earlier | - |
-| Accessibility / TalkBack | Partial unit labels | Some harness | NOT RUN | OWNER/agent session |
-| Gate D6 10-min export / low storage | Partial reserves | Controlled low-storage still-materialization refusal/cleanup/retry PASS (emulator) | NOT RUN (physical) | 10-min physical D6 and global video-export reserve |
+| Archive backup/restore | Yes (23 backup tests incl. D-018 extension + malformed manifest) | Yes (GIF backup + crafted-archive rejection `BackupArchiveSecurityInstrumentedTest`) | PASS earlier | D-019 residual: import buffers all entries in memory |
+| Accessibility / TalkBack | Partial unit labels | Some harness | NOT RUN | OWNER/agent session; D-020 dialog accessible name open (low) |
+| Gate D6 10-min export / low storage | Global video-export preflight D-012 added (PR #191) | Controlled low-storage still-materialization refusal/cleanup/retry PASS (emulator); `ExportStoragePreflightInstrumentedTest` (refusal, no residue, retry) PASS in CI API35 + R8 | NOT RUN (physical) | 10-min physical D6 not run; QA3 rebuild pending |
 
 ## Known advertised limitations (do not treat as defects)
 

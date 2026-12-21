@@ -52,7 +52,7 @@ export function StickersPanel({ editor, onClose, onInserted }: StickersPanelProp
 	}, [activeCategory]);
 
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Stickers" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			<ChipRow
 				chips={CATEGORIES.map((c) => ({ id: c, label: STICKER_CATEGORIES[c] }))}
 				activeIds={[activeCategory]}

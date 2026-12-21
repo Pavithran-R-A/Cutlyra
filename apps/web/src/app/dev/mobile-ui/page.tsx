@@ -218,6 +218,7 @@ export default function MobileUiHarnessPage() {
 				{sheetOpen === "effects" && (
 					<div style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
 						<PanelSheet
+							label="Effects"
 							onScrimClick={() => setSheetOpen(null)}
 							header={
 								<SheetHeader
@@ -244,6 +245,7 @@ export default function MobileUiHarnessPage() {
 				{sheetOpen === "captions" && (
 					<div style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
 						<PanelSheet
+							label="Captions styles"
 							onScrimClick={() => setSheetOpen(null)}
 							header={
 								<SheetHeader

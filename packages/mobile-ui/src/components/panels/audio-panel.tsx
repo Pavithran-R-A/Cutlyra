@@ -119,7 +119,7 @@ export function AudioPanel({ editor, onClose, onInserted }: AudioPanelProps) {
 	const voiceoverBusy = voiceover.phase === "starting" || voiceover.phase === "saving";
 	const busy = importing || insertingId !== null || recording || voiceoverBusy;
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Audio" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			{/* Voiceover: the take is captured by the native recorder into
 			    media custody and inserted as a real audio clip. */}
 			{recording ? (

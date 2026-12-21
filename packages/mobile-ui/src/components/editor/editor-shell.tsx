@@ -1227,7 +1227,7 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 			)}
 
 			{activeSheet === "ratio" && (
-				<PanelSheet onScrimClick={closeSheet} header={<SheetHeader onClose={closeSheet} />}>
+				<PanelSheet label="Aspect ratio" onScrimClick={closeSheet} header={<SheetHeader onClose={closeSheet} />}>
 					<p className="cc-sheet-title">Aspect ratio</p>
 					<p className="cc-hint" style={{ marginBottom: 10, fontSize: 12, opacity: 0.72 }}>
 						Changes the canvas frame. For a selected video or image, use Edit → Framing to choose Fit
@@ -1258,7 +1258,7 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 			)}
 
 			{activeSheet === "background" && (
-				<PanelSheet onScrimClick={closeSheet} header={<SheetHeader onClose={closeSheet} />}>
+				<PanelSheet label="Background" onScrimClick={closeSheet} header={<SheetHeader onClose={closeSheet} />}>
 					<p className="cc-sheet-title">Background</p>
 					{/* Real blurred video behind the clip, rendered by the same engine
 					    path in preview and native export. Intensity is the engine's
@@ -1319,7 +1319,7 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 			)}
 
 			{activeSheet === "transcript" && (
-				<PanelSheet onScrimClick={closeSheet} header={<SheetHeader onClose={closeSheet} />}>
+				<PanelSheet label="Transcript" onScrimClick={closeSheet} header={<SheetHeader onClose={closeSheet} />}>
 					<p className="cc-sheet-title">Transcript</p>
 					<p className="cc-panel-note">
 						Transcript editing is not in Cutlyra yet — use Captions for on-device
@@ -1421,7 +1421,7 @@ export function EditorShell({ className, onBack, bootstrap }: EditorShellProps) 
 
 function PanelSelectPrompt({ onClose, message }: { onClose: () => void; message?: string }) {
 	return (
-		<PanelSheet onScrimClick={onClose}>
+		<PanelSheet label="Selection required" onScrimClick={onClose}>
 			<p className="cc-panel-note">{message ?? "Select a text, sticker, or overlay element first."}</p>
 		</PanelSheet>
 	);

@@ -41,7 +41,7 @@ interface KeyframeGraphSheetProps {
  */
 export function KeyframeGraphSheet({ current, segmentLabel, onSelect, onClose }: KeyframeGraphSheetProps) {
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Graph" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			<p className="cc-sheet-title">Graph</p>
 			{segmentLabel ? (
 				<p className="cc-panel-note">

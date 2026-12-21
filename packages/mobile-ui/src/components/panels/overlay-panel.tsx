@@ -35,7 +35,7 @@ export function OverlayPanel({ editor, elementRef, element, onClose, onAddOverla
 	const blendMode = element && typeof element.params.blendMode === "string" ? element.params.blendMode : "normal";
 
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Overlay" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			<button type="button" className="cc-panel-actions__btn" onClick={onAddOverlay}>
 				<Layers size={20} strokeWidth={CC_ICON_STROKE} />
 				<span>Add overlay</span>
