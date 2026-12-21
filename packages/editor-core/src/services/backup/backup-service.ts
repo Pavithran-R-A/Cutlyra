@@ -612,9 +612,9 @@ export async function verifyArchiveIntegrity({
 			message: "Archive is missing manifest.json",
 		});
 	}
-	const manifest = validateManifest(
-		JSON.parse(new TextDecoder().decode(manifestBytes)),
-	);
+	// parseManifest wraps malformed JSON in a CORRUPT_ARCHIVE BackupError,
+	// so a damaged manifest never escapes as a raw SyntaxError.
+	const manifest = parseManifest(manifestBytes);
 
 	for (const project of manifest.projects) {
 		await verifyEntry({
