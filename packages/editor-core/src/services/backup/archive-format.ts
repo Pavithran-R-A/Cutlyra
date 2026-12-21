@@ -60,6 +60,14 @@ const CRC_TABLE = (() => {
 /** The CRC-32 initial register value (0xFFFFFFFF) before folding. */
 const CRC_INIT = 0xffffffff;
 
+// Hard limits for untrusted archive import (D-019), kept consistent with
+// BackupArchive.kt. Enforced against ACTUAL bytes where the reader decodes.
+export const MAX_ENTRY_COUNT = 100_000;
+export const MAX_ENTRY_BYTES = 4 * 1024 * 1024 * 1024;
+export const MAX_TOTAL_BYTES = 16 * 1024 * 1024 * 1024;
+export const MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
+export const MAX_PROJECT_JSON_BYTES = 64 * 1024 * 1024;
+
 export function crc32({ bytes, seed = 0 }: { bytes: Uint8Array; seed?: number }): number {
 	let crc = (seed ^ -1) >>> 0;
 	for (let i = 0; i < bytes.length; i++) {
@@ -357,9 +365,16 @@ export function readZip(archive: Uint8Array): Map<string, Uint8Array> {
 	}
 
 	const count = view.getUint16(eocdOffset + 10, true);
+	if (count > MAX_ENTRY_COUNT) {
+		throw new BackupError({
+			code: "CORRUPT_ARCHIVE",
+			message: `Archive has too many entries (limit ${MAX_ENTRY_COUNT})`,
+		});
+	}
 	let ptr = view.getUint32(eocdOffset + 16, true);
 
 	const out = new Map<string, Uint8Array>();
+	let totalBytes = 0;
 	for (let i = 0; i < count; i++) {
 		if (view.getUint32(ptr, true) !== ZIP_CENTRAL_SIG) {
 			throw new BackupError({
@@ -377,6 +392,25 @@ export function readZip(archive: Uint8Array): Map<string, Uint8Array> {
 		const name = new TextDecoder().decode(
 			archive.subarray(ptr + 46, ptr + 46 + nameLen),
 		);
+		if (out.has(name)) {
+			throw new BackupError({
+				code: "CORRUPT_ARCHIVE",
+				message: `Duplicate archive entry: ${name}`,
+			});
+		}
+		if (compSize > MAX_ENTRY_BYTES) {
+			throw new BackupError({
+				code: "CORRUPT_ARCHIVE",
+				message: `Archive entry ${name} exceeds the per-entry size limit`,
+			});
+		}
+		if (totalBytes > MAX_TOTAL_BYTES - compSize) {
+			throw new BackupError({
+				code: "CORRUPT_ARCHIVE",
+				message: `Archive exceeds the total uncompressed size limit`,
+			});
+		}
+		totalBytes += compSize;
 		ptr += 46 + nameLen + extraLen + commentLen;
 
 		if (method !== METHOD_STORE) {
@@ -443,6 +477,12 @@ export function buildManifestJson(): string {
 
 /** Parses + structurally validates manifest.json. Never trusts the input. */
 export function parseManifest(bytes: Uint8Array): ArchiveManifest {
+	if (bytes.byteLength > MAX_MANIFEST_BYTES) {
+		throw new BackupError({
+			code: "CORRUPT_ARCHIVE",
+			message: `Archive manifest is too large (limit ${MAX_MANIFEST_BYTES} bytes)`,
+		});
+	}
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(new TextDecoder().decode(bytes));
@@ -487,7 +527,7 @@ function toArchivedFileEntry(value: unknown): ArchivedFileEntry {
 	if (typeof value.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(value.sha256)) {
 		manifestFail(`file ${JSON.stringify(value.path)} has malformed sha256`);
 	}
-	if (typeof value.sizeBytes !== "number" || value.sizeBytes < 0) {
+	if (typeof value.sizeBytes !== "number" || value.sizeBytes < 0 || value.sizeBytes > MAX_ENTRY_BYTES) {
 		manifestFail(`file ${JSON.stringify(value.path)} has bad sizeBytes`);
 	}
 	if (
@@ -667,7 +707,7 @@ function toArchivedProject(value: unknown): ArchivedProject {
 	if (typeof entry.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(entry.sha256)) {
 		manifestFail("projectEntry has malformed sha256");
 	}
-	if (typeof entry.sizeBytes !== "number" || entry.sizeBytes < 0) {
+	if (typeof entry.sizeBytes !== "number" || entry.sizeBytes < 0 || entry.sizeBytes > MAX_PROJECT_JSON_BYTES) {
 		manifestFail("projectEntry has bad sizeBytes");
 	}
 	if (!Array.isArray(value.assets)) manifestFail("project assets must be an array");

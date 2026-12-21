@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.io.EOFException
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -59,6 +60,25 @@ object BackupArchive {
 	private const val STAGING_SUBDIR = "restore-staging"
 	private const val FORMAT = "cutlyra-backup"
 	private const val FORMAT_VERSION = 1
+
+	// Hard limits for untrusted archive import (D-019). Checked against ACTUAL
+	// decompressed bytes while streaming, not ZIP metadata.
+	// Rationale: 100k entries bounds map work; 4 GiB/entry allows a long source
+	// video; 16 GiB total bounds aggregate pressure; 16 MiB manifest and 64 MiB
+	// project.json are generous caps for small JSON payloads.
+	internal const val MAX_ENTRY_COUNT: Int = 100_000
+	internal const val MAX_ENTRY_BYTES: Long = 4L * 1024L * 1024L * 1024L
+	internal const val MAX_TOTAL_BYTES: Long = 16L * 1024L * 1024L * 1024L
+	internal const val MAX_MANIFEST_BYTES: Long = 16L * 1024L * 1024L
+	internal const val MAX_PROJECT_JSON_BYTES: Long = 64L * 1024L * 1024L
+
+	data class Limits(
+		val maxEntryCount: Int = MAX_ENTRY_COUNT,
+		val maxEntryBytes: Long = MAX_ENTRY_BYTES,
+		val maxTotalBytes: Long = MAX_TOTAL_BYTES,
+		val maxManifestBytes: Long = MAX_MANIFEST_BYTES,
+		val maxProjectJsonBytes: Long = MAX_PROJECT_JSON_BYTES,
+	)
 
 	// ---------------------------------------------------------------------
 	// Export
@@ -282,49 +302,100 @@ object BackupArchive {
 	 * code `CORRUPT_ARCHIVE` on any integrity failure (nothing committed) or
 	 * `UNSUPPORTED_FORMAT` for an unknown formatVersion.
 	 */
-	fun import(context: Context, sourceUri: Uri): ImportResult {
+	fun import(context: Context, sourceUri: Uri, limits: Limits = Limits()): ImportResult {
 		val custodyRoot = context.noBackupFilesDir
 		val staging = File(custodyRoot, "${STAGING_SUBDIR}/${UUID.randomUUID()}")
 		staging.mkdirs()
 		try {
-			val entries = LinkedHashMap<String, ByteArray>()
+			// Phase 1: stream every entry to disk with bounded buffers, enforcing
+			// entry-count, per-entry, and aggregate size caps against ACTUAL
+			// decompressed bytes (never ZIP metadata alone). Reject duplicates
+			// and unsafe paths before any extraction.
+			val staged = LinkedHashMap<String, File>()
+			var entryCount = 0
+			var totalBytes = 0L
 			val input = context.contentResolver.openInputStream(sourceUri)
 				?: throw ArchiveException("IO_ERROR", "contentResolver.openInputStream returned null for $sourceUri")
 			input.use { stream ->
 				ZipInputStream(stream.buffered()).use { zip ->
 					while (true) {
 						val entry = zip.nextEntry ?: break
-						if (entry.isDirectory) continue
-						entries[entry.name] = zip.readBytes()
+						if (entry.isDirectory) { zip.closeEntry(); continue }
+						val name = entry.name
+						verifySafePath(name)
+						if (name.isEmpty()) {
+							throw ArchiveException("CORRUPT_ARCHIVE", "Empty archive entry name")
+						}
+						if (staged.containsKey(name)) {
+							throw ArchiveException("CORRUPT_ARCHIVE", "Duplicate archive entry: $name")
+						}
+						entryCount++
+						if (entryCount > limits.maxEntryCount) {
+							throw ArchiveException("CORRUPT_ARCHIVE", "Archive has too many entries (limit ${limits.maxEntryCount})")
+						}
+						val stagedFile = File(staging, "entry-$entryCount")
+						var entryBytes = 0L
+						FileOutputStream(stagedFile).use { out ->
+							val buffer = ByteArray(COPY_BUFFER_BYTES)
+							while (true) {
+								val read = zip.read(buffer)
+								if (read == -1) break
+								if (entryBytes > limits.maxEntryBytes - read) {
+									throw ArchiveException("CORRUPT_ARCHIVE", "Archive entry $name exceeds the per-entry size limit")
+								}
+								val newEntryBytes = entryBytes + read
+								if (totalBytes > limits.maxTotalBytes - newEntryBytes) {
+									throw ArchiveException("CORRUPT_ARCHIVE", "Archive exceeds the total uncompressed size limit")
+								}
+								out.write(buffer, 0, read)
+								entryBytes = newEntryBytes
+							}
+						}
+						if (totalBytes > limits.maxTotalBytes - entryBytes) {
+							throw ArchiveException("CORRUPT_ARCHIVE", "Archive exceeds the total uncompressed size limit")
+						}
+						totalBytes += entryBytes
+						if (totalBytes > limits.maxTotalBytes) {
+							throw ArchiveException("CORRUPT_ARCHIVE", "Archive exceeds the total uncompressed size limit")
+						}
+						staged[name] = stagedFile
+						zip.closeEntry()
 					}
 				}
 			}
 
-			val manifestBytes = entries[MANIFEST_ENTRY]
+			// Phase 2: manifest (size-capped, parsed from staged file).
+			val manifestFile = staged[MANIFEST_ENTRY]
 				?: throw ArchiveException("CORRUPT_ARCHIVE", "Archive is missing manifest.json")
+			if (manifestFile.length() > limits.maxManifestBytes) {
+				throw ArchiveException("CORRUPT_ARCHIVE", "Archive manifest is too large")
+			}
+			val manifestBytes = manifestFile.readBytes()
 			val manifest = JSONObject(String(manifestBytes, Charsets.UTF_8))
 			validateManifest(manifest)
 
-			// Verify every declared data entry's SHA-256 before writing.
 			val projects = manifest.getJSONArray("projects")
 			if (projects.length() != 1) {
 				throw ArchiveException("UNSUPPORTED_FORMAT", "Expected exactly one project per archive")
 			}
 			val project = projects.getJSONObject(0)
 			val projectEntry = project.getJSONObject("projectEntry")
-			verifyEntry(entries, projectEntry.getString("path"), projectEntry.getString("sha256"), projectEntry.getLong("sizeBytes"))
-			val projectJson = String(entries[projectEntry.getString("path")]!!, Charsets.UTF_8)
+			val projectPath = projectEntry.getString("path")
+			verifySafePath(projectPath)
+			val projectStaged = staged[projectPath]
+				?: throw ArchiveException("CORRUPT_ARCHIVE", "Archive is missing declared entry $projectPath")
+			val expectedProjectSha = projectEntry.getString("sha256")
+			val expectedProjectSize = projectEntry.getLong("sizeBytes")
+			verifyStagedFile(projectStaged, projectPath, expectedProjectSha, expectedProjectSize, limits.maxProjectJsonBytes)
+			val projectJson = String(projectStaged.readBytes(), Charsets.UTF_8)
 
-			// Extract media to staging under FRESH names. Nothing is moved into
-			// final custody until EVERY entry has verified, so a failure on a
-			// later entry cannot leave orphan media behind.
+			// Phase 3: verify + extract media. Nothing moves into final custody
+			// until EVERY entry has verified, so a later failure cannot leave
+			// orphan media behind.
 			val mediaDir = File(custodyRoot, "media")
 			if (!mediaDir.exists()) mediaDir.mkdirs()
 			val restored = mutableListOf<RestoredFile>()
 			val pendingMoves = mutableListOf<Pair<File, File>>()
-			// GIF frames land in their own directory per asset under FRESH names
-			// (`gif/<uuid>/frame-NNN.png`), so a restore overwrites nothing and
-			// the restored metadata can point at the extracted files.
 			val gifDirs = HashMap<String, String>()
 			val gifTargetDirs = LinkedHashSet<String>()
 			val seenGifFrames = HashSet<String>()
@@ -337,8 +408,10 @@ object BackupArchive {
 					val f = files.getJSONObject(j)
 					val role = f.getString("role")
 					val path = f.getString("path")
-					verifyEntry(entries, path, f.getString("sha256"), f.getLong("sizeBytes"))
-					val bytes = entries[path]!!
+					verifySafePath(path)
+					val stagedFile = staged[path]
+						?: throw ArchiveException("CORRUPT_ARCHIVE", "Archive is missing declared entry $path")
+					verifyStagedFile(stagedFile, path, f.getString("sha256"), f.getLong("sizeBytes"))
 					val sha = f.getString("sha256")
 					if (role == "gif") {
 						val frameIndex = if (f.has("frameIndex")) f.optInt("frameIndex", -1) else -1
@@ -357,9 +430,7 @@ object BackupArchive {
 						val dir = gifDirs.getOrPut(assetId) { "gif/${UUID.randomUUID()}" }
 						gifTargetDirs.add(dir)
 						val gifFileName = "frame-%03d.png".format(frameIndex)
-						val staged = File(staging, UUID.randomUUID().toString())
-						staged.writeBytes(bytes)
-						pendingMoves.add(staged to File(custodyRoot, "$dir/$gifFileName"))
+						pendingMoves.add(stagedFile to File(custodyRoot, "$dir/$gifFileName"))
 						restored.add(
 							RestoredFile(assetId, role, "$dir/$gifFileName", sha, frameIndex),
 						)
@@ -372,9 +443,7 @@ object BackupArchive {
 							)
 						}
 						val newFileName = "${UUID.randomUUID()}$ext"
-						val staged = File(staging, newFileName)
-						staged.writeBytes(bytes)
-						pendingMoves.add(staged to File(mediaDir, newFileName))
+						pendingMoves.add(stagedFile to File(mediaDir, newFileName))
 						restored.add(RestoredFile(assetId, role, "media/$newFileName", sha))
 					}
 				}
@@ -388,10 +457,10 @@ object BackupArchive {
 					throw ArchiveException("IO_ERROR", "Could not create the GIF frame directory $dir")
 				}
 			}
-			for ((staged, dest) in pendingMoves) {
-				if (!staged.renameTo(dest)) {
-					staged.copyTo(dest, overwrite = true)
-					staged.delete()
+			for ((src, dest) in pendingMoves) {
+				if (!src.renameTo(dest)) {
+					src.copyTo(dest, overwrite = true)
+					src.delete()
 				}
 			}
 
@@ -399,9 +468,6 @@ object BackupArchive {
 		} catch (e: ArchiveException) {
 			throw e
 		} catch (e: java.util.zip.ZipException) {
-			// A damaged/tampered container surfaces as an inflate or entry-name
-			// failure; report it as damage rather than an I/O fault, and never
-			// echo the raw decoder message to the user.
 			throw ArchiveException("CORRUPT_ARCHIVE", "Archive is damaged and could not be read", e)
 		} catch (e: EOFException) {
 			throw ArchiveException("CORRUPT_ARCHIVE", "Archive is truncated and could not be read", e)
@@ -413,7 +479,6 @@ object BackupArchive {
 			throw ArchiveException("IO_ERROR", "Archive import failed", e)
 		} finally {
 			staging.deleteRecursively()
-			// Best-effort cleanup of any orphaned staging dirs from a prior crash.
 			File(custodyRoot, STAGING_SUBDIR).listFiles()?.forEach { it.deleteRecursively() }
 		}
 	}
@@ -511,20 +576,44 @@ object BackupArchive {
 		return Pair(digest.digest().joinToString("") { "%02x".format(it) }, size)
 	}
 
-	private fun verifyEntry(entries: Map<String, ByteArray>, path: String, expectedSha: String, expectedSize: Long) {
+	private fun verifyStagedFile(
+		file: File,
+		path: String,
+		expectedSha: String,
+		expectedSize: Long,
+		maxBytes: Long = MAX_ENTRY_BYTES,
+	) {
 		verifySafePath(path)
-		val bytes = entries[path]
-			?: throw ArchiveException("CORRUPT_ARCHIVE", "Archive is missing declared entry $path")
-		if (bytes.size.toLong() != expectedSize) {
+		if (expectedSize < 0 || expectedSize > maxBytes) {
 			throw ArchiveException(
 				"CORRUPT_ARCHIVE",
-				"Size mismatch for $path: manifest says $expectedSize, archive holds ${bytes.size}",
+				"Archive entry $path declares an unsupported size",
 			)
 		}
-		val actual = sha256Hex(bytes)
+		val actualSize = file.length()
+		if (actualSize != expectedSize) {
+			throw ArchiveException(
+				"CORRUPT_ARCHIVE",
+				"Size mismatch for $path: manifest says $expectedSize, archive holds $actualSize",
+			)
+		}
+		val actual = sha256HexFile(file)
 		if (actual != expectedSha) {
 			throw ArchiveException("CORRUPT_ARCHIVE", "SHA-256 mismatch for $path: archive is corrupt or tampered")
 		}
+	}
+
+	private fun sha256HexFile(file: File): String {
+		val digest = MessageDigest.getInstance("SHA-256")
+		FileInputStream(file).use { input ->
+			val buffer = ByteArray(COPY_BUFFER_BYTES)
+			while (true) {
+				val read = input.read(buffer)
+				if (read == -1) break
+				digest.update(buffer, 0, read)
+			}
+		}
+		return digest.digest().joinToString("") { "%02x".format(it) }
 	}
 
 	private fun validateManifest(m: JSONObject) {
@@ -554,9 +643,28 @@ object BackupArchive {
 			extension.startsWith(".") &&
 			extension.none { it == '/' || it == '\\' || it == '\u0000' }
 
-	private fun verifySafePath(path: String) {
+	internal fun verifySafePath(path: String) {
 		// Zip-slip guard: reject any path that could escape the extraction root.
-		if (path.contains("..") || path.startsWith("/") || path.contains("\\") || path.contains("\u0000")) {
+		if (path.isEmpty()) {
+			throw ArchiveException("CORRUPT_ARCHIVE", "Unsafe archive path rejected: $path")
+		}
+		if (path.length > 4096) {
+			throw ArchiveException("CORRUPT_ARCHIVE", "Unsafe archive path rejected: $path")
+		}
+		if (path.contains("\u0000") || path.contains("\\") || path.startsWith("/")) {
+			throw ArchiveException("CORRUPT_ARCHIVE", "Unsafe archive path rejected: $path")
+		}
+		if (Regex("^[A-Za-z]:").containsMatchIn(path)) {
+			throw ArchiveException("CORRUPT_ARCHIVE", "Unsafe archive path rejected: $path")
+		}
+		val segments = path.split("/")
+		for (segment in segments) {
+			if (segment == "." || segment == "..") {
+				throw ArchiveException("CORRUPT_ARCHIVE", "Unsafe archive path rejected: $path")
+			}
+		}
+		// Reject traversal even when not a clean segment ("a/../b").
+		if (path.contains("..")) {
 			throw ArchiveException("CORRUPT_ARCHIVE", "Unsafe archive path rejected: $path")
 		}
 	}
