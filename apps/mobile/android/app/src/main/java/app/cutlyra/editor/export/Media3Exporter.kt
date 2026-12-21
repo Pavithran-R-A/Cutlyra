@@ -203,8 +203,34 @@ object Media3Exporter {
                 override fun isCancelled(): Boolean =
                     prepareCancelled || session.isCancelled
             }
-            prepareExecutor.execute {
-                val rendered = try {
+            			prepareExecutor.execute {
+				// Global free-storage admission BEFORE any render, still or encode
+				// work: the export must refuse with one clear message when the
+				// device cannot hold the estimated output, its Gallery copy and
+				// the shared reserve (see ExportStoragePreflight).
+				val storageRefusal = runCatching {
+					val expectedStorage = ExportOutputVerifier.expectedFor(edl)
+					val freeBytes = ExportStoragePreflight.availableBytes(outputFile)
+					val requiredBytes = ExportStoragePreflight.requiredBytes(
+						bitrateBitsPerSecond = edl.output.bitrate,
+						durationUs = maxOf(
+							expectedStorage.visualEndUs,
+							expectedStorage.audioEndUs,
+						),
+					)
+					ExportStoragePreflight.refusalMessage(freeBytes, requiredBytes)?.also { message ->
+						android.util.Log.w(
+							"cutlyra-export",
+							"storage preflight refused export: free=$freeBytes " +
+								"required=$requiredBytes ($message)",
+						)
+					}
+				}.getOrNull()
+				if (storageRefusal != null) {
+					mainHandler.post { finish(session, Event.Error(storageRefusal)) }
+					return@execute
+				}
+				val rendered = try {
                     ProcessedAudioExport.renderForEdl(
                         context = context,
                         edl = edl,
