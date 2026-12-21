@@ -7,7 +7,12 @@ emulator/CI evidence — physical observation only.
 
 Rules: no uninstall/clear-data/downgrade of installed apps; device-scoped
 `adb install -r` only; never delete owner media; Gate D6 stays NOT RUN if
-storage is unsafe (current device: ~3.8 GB free / 92% used, 2026-12-20).
+storage is unsafe (current device: 3.7–3.8 GB free / 93% used, 2026-12-20).
+
+Note 2026-12-21: signed QA3 on record was built on `3ecb649e`; code
+canonical is now `28e31f45` (D-013/D-016/D-017 native hardening). A QA3
+rebuild from `28e31f45` is required before repeating physical retests on
+the hardened build.
 
 ## A. Listening (owner only, ~5 min)
 

@@ -126,7 +126,8 @@
     "Code hardening (this cycle): D-017 assetId sanitization in saveGeneratedAudio; D-016 fileFromNativeUri confined to app-private roots; D-013 SpikeDiagnosticsPlugin gated to debuggable builds. Compile verification via CI (no JDK 21 locally).",
     "PR #188 merged as 28e31f45: D-013/D-016/D-017 hardening + ledger reconciliation; main CI 50647225581/50647225564 green (all four Mobile jobs).",
     "PR #189 merged as d171db06: canonical 28e31f45 record; PR CI green after infra reruns (Bun 50650176675, Mobile 50650176626 all four jobs).",
-    "Accessibility source review 2026-12-20: reviewed buttons in packages/mobile-ui and apps/mobile/src; every button checked has a visible text label or aria-label; no unlabeled icon-only button found. TalkBack session still NOT RUN."
+    "Accessibility source review 2026-12-20: reviewed buttons in packages/mobile-ui and apps/mobile/src; every button checked has a visible text label or aria-label; no unlabeled icon-only button found. TalkBack session still NOT RUN.",
+    "Audit passes 2026-12-21 (release agent, two separate scopes): (A) security/privacy/licensing/ledger honesty confirmed D-013/D-016/D-017 in code, manifest exposure, D-014 still open, no skipped tests found; (B) functional quality/test integrity/accessibility/QA3 provenance confirmed docs honestly report NOT GO and QA3 on 3ecb649e predates hardening. Not an independent third-party audit."
   ],
   "gates": {
     "source_audit": "PARTIAL - see AUDIT_COVERAGE.md",
@@ -142,7 +143,7 @@
     "performance_budgets": "PARTIAL - D1-D5 measured on a76dae0c, D6 NOT RUN; not remeasured on current candidate",
     "clean_release_equivalent_build": "QA3 on 3ecb649e PASS; production AAB NOT BUILT; signed QA3 on record predates D-013/D-016/D-017 (28e31f45) - rebuild QA3 from 28e31f45 for final physical verification",
     "play_upload": "NOT AUTHORIZED",
-    "independent_final_audits": "NOT STARTED (two independent audits required before verdict)"
+    "independent_final_audits": "PARTIAL - two separate audit passes by the release agent on 2026-12-21 (security/ledger; functional/quality); both confirm NOT RELEASE READY; independent third-party audit not performed"
   },
   "blockers": [
     "Gate D6 on physical POCO unsafe (93% storage used); owner authorization for /data/local/tmp cleanup (~512M) or emulator/secondary device decision",

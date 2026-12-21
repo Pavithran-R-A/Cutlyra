@@ -24,8 +24,8 @@ here overrides the owner-authorization rules.
 | 16 | Dependency and licensing review completed | PASS (source level) | Notices regenerated 2026-12-20 (D-015); `audit-wasm-licenses.mjs` exit 0; `offline-audit.mjs --skip-build-check` exit 0 with known-gap warnings only |
 | 17 | Clean release-equivalent build validated | PARTIAL | QA3 on 3ecb649e built+retested; production AAB not built (owner authorization) |
 | 18 | Production artifact preparation completed | NOT STARTED | Requires owner authorization for `play-bundle.yml` |
-| 19 | QA documentation synchronized | PARTIAL | Release-ops ledger synchronized to `d171db06`/`28e31f45`; consolidated checklist still carries 2026-12-17/19 hashes in body (history preserved) |
-| 20 | Two independent final release audits completed | NOT STARTED | Required at the end, after gates close and owner blockers resolve |
+| 19 | QA documentation synchronized | PARTIAL | Release-ops ledger synchronized to `d171db06`/`28e31f45`; consolidated checklist and owner checklist carry a 2026-12-21 reconciliation note at the top (older hashes kept as history) |
+| 20 | Two independent final release audits completed | PARTIAL | Two separate audit passes run 2026-12-21 by the release agent: (A) security/privacy/licensing/ledger honesty, (B) functional quality/test integrity/accessibility/QA3 provenance. Both confirm NOT RELEASE READY. Not an independent third-party audit |
 
 Verdict: **IN PROGRESS** (not release ready; not really blocked on
 engineering only - several owner/external requirements remain).
