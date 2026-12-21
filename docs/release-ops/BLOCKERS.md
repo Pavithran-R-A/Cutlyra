@@ -45,7 +45,8 @@
     noise reduction, voiceover capture) are present; a global video-export
     low-storage preflight was not found. Emulator exercise partial PASS for
     still materialization; global video-export path pending.
-13. Hardening note: `SpikeDiagnosticsPlugin` is registered in `MainActivity`
-    for every build type (spike assets are pruned from release and its deep
-    link is not externally launchable). Guard/remove for production in a
-    dedicated change if desired; non-blocking.
+13. Hardening items D-013 (debug-only `SpikeDiagnosticsPlugin` registration
+    and deep link), D-016 (confined `fileFromNativeUri`) and D-017
+    (`assetId` validation) are fixed in `28e31f45`. QA3 was built on
+    `3ecb649e`, before this change: rebuild QA3 from `28e31f45` if physical
+    verification of the hardened build is needed.

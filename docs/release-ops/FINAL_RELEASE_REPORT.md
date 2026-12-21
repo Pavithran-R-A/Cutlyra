@@ -4,11 +4,12 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 
 ## Current canonical state
 
-- Branch `main`, canonical commit `28e31f45f3e77e4130d9a319e40d4f0f53b8a8c4`
-  (docs-only ledger + reconciliation; app code last changed in
-  `bce72793a2a520be13c09860812209a03ca6a406`).
-- CI on `28e31f45` (current main): Bun CI 50647225581 SUCCESS, Mobile CI
-  50647225564 SUCCESS (all four jobs).
+- Branch `main`, HEAD `d171db063783ef832aebea9e549c22c927758015` (docs-only
+  PR #189); code canonical commit `28e31f45f3e77e4130d9a319e40d4f0f53b8a8c4`
+  (PR #188: D-013/D-016/D-017 hardening + ledger reconciliation).
+- CI on `28e31f45`: Bun CI 50647225581 SUCCESS, Mobile CI 50647225564
+  SUCCESS (all four jobs). PR #189 CI: Bun 50650176675 and Mobile
+  50650176626 SUCCESS after external infra reruns.
 - CI on `bce72793` (code canonical): Bun CI 50613966312 SUCCESS, Mobile CI
   50613966315 SUCCESS. PR #184 head CI 50601115476 / 50601115529 and PR
   #185 head CI 50614583982 / 50614584036 all SUCCESS.
@@ -42,7 +43,15 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 - Security source re-audit of `NativeBridgePlugin.kt`, `MainActivity`,
   `SpikeDiagnosticsPlugin`, `BackupArchive`, `MediaPickerIntents`,
   `GalleryExportPublisher`: no externally reachable exposure found.
-  Hardening notes D-016 and D-017 opened (non-blocking).
+  Hardening D-013 (debug-only spike plugin/deep link), D-016 (confined
+  `fileFromNativeUri`) and D-017 (`assetId` validation) fixed in PR #188
+  (`28e31f45`), CI-verified on API 35 and R8.
+- PR #189 merged as `d171db06` (docs-only canonical record). PR CI green
+  after two external infra failures (GitHub 403, HuggingFace 429).
+- Accessibility source review 2026-12-20: buttons in `packages/mobile-ui`
+  and `apps/mobile/src` reviewed; every button checked has a visible text
+  label or an `aria-label`. No unlabeled icon-only button found.
+  TalkBack session NOT RUN.
 
 ## Not yet satisfied
 
@@ -52,7 +61,8 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 - Performance re-measure on the current candidate (NOT REMEASURED;
   D1-D5 are from a76dae0c, D6 NOT RUN).
 - D-014 privacy-policy disclosure and hosted policy redeploy (OWNER).
-- Hardening notes D-016/D-017 (non-blocking).
+- QA3 rebuild from `28e31f45` (the signed QA3 on record was built on
+  `3ecb649e`, before the D-013/D-016/D-017 native hardening).
 - Production AAB preparation and Play upload (NOT AUTHORIZED).
 - Two independent final release audits (NOT STARTED).
 
