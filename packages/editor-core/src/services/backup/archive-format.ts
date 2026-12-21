@@ -136,6 +136,22 @@ export function assertSafeArchivePath(path: string): void {
 	}
 }
 
+/**
+ * File extensions are appended to generated media file names during restore.
+ * A crafted manifest must not be able to smuggle path separators or an
+ * absolute path through this field (the same zip-slip class as entry paths).
+ * The writer emits only a leading dot plus 1-5 characters, so a 16-character
+ * bound keeps every legitimate archive readable.
+ */
+export function isSafeExtension(extension: string): boolean {
+	return (
+		extension.length >= 2 &&
+		extension.length <= 16 &&
+		extension.startsWith(".") &&
+		!/[/\\\0]/.test(extension)
+	);
+}
+
 // ---------------------------------------------------------------------------
 // ZIP writer (streaming, data descriptors, STORE)
 // ---------------------------------------------------------------------------
@@ -482,8 +498,8 @@ function toArchivedFileEntry(value: unknown): ArchivedFileEntry {
 	) {
 		manifestFail(`file ${JSON.stringify(value.path)} has an unknown role`);
 	}
-	if (typeof value.extension !== "string") {
-		manifestFail(`file ${JSON.stringify(value.path)} is missing extension`);
+	if (typeof value.extension !== "string" || !isSafeExtension(value.extension)) {
+		manifestFail(`file ${JSON.stringify(value.path)} has a malformed extension`);
 	}
 	const role = value.role;
 	const frameIndex = optionalNumber({

@@ -365,6 +365,12 @@ object BackupArchive {
 						)
 					} else {
 						val ext = f.optString("extension", ".bin")
+						if (!isSafeExtension(ext)) {
+							throw ArchiveException(
+								"CORRUPT_ARCHIVE",
+								"Unsafe archive file extension rejected",
+							)
+						}
 						val newFileName = "${UUID.randomUUID()}$ext"
 						val staged = File(staging, newFileName)
 						staged.writeBytes(bytes)
@@ -535,6 +541,18 @@ object BackupArchive {
 			throw ArchiveException("CORRUPT_ARCHIVE", "Invalid archive manifest: projects must be an array")
 		}
 	}
+
+	/**
+	 * The manifest `extension` is appended to a generated media file name during
+	 * import. A crafted archive must not be able to turn it into an absolute
+	 * path or a directory escape (path separators / NUL). Legitimate archives
+	 * carry a leading dot plus at most a few characters (writer caps at 6); the
+	 * 16-character bound keeps older unusual extensions readable.
+	 */
+	internal fun isSafeExtension(extension: String): Boolean =
+		extension.length in 2..16 &&
+			extension.startsWith(".") &&
+			extension.none { it == '/' || it == '\\' || it == '\u0000' }
 
 	private fun verifySafePath(path: String) {
 		// Zip-slip guard: reject any path that could escape the extraction root.

@@ -617,6 +617,61 @@ describe("project backup archive (GitHub #35)", () => {
 		).not.toThrow();
 	});
 
+	it("rejects a crafted manifest whose file extension is path-like", () => {
+		const sha = "a".repeat(64);
+		const manifest = {
+			format: "cutlyra-backup",
+			formatVersion: 1,
+			appVersion: "test",
+			createdAt: "2026-01-01T00:00:00Z",
+			projects: [
+				{
+					id: "p",
+					name: "P",
+					projectEntry: {
+						path: "data/p/project.json",
+						sha256: sha,
+						sizeBytes: 2,
+					},
+					assets: [
+						{
+							id: "a1",
+							name: "clip.mp4",
+							type: "video",
+							sizeBytes: 1,
+							lastModified: 0,
+							files: [
+								{
+									role: "proxy",
+									path: "data/p/media/a1/proxy.mp4",
+									sha256: sha,
+									sizeBytes: 1,
+									extension: "/../files/evil",
+								},
+							],
+						},
+					],
+				},
+			],
+		};
+		expect(() => archiveFormat.validateManifest(manifest)).toThrow(BackupError);
+		for (const bad of ["", ".", "mp4", ".a/b", ".a\\b", ".a\0b"]) {
+			expect(archiveFormat.isSafeExtension(bad)).toBe(false);
+		}
+		for (const good of [".mp4", ".webm", ".m4a", ".jpg"]) {
+			expect(archiveFormat.isSafeExtension(good)).toBe(true);
+		}
+	});
+
+	it("reports malformed manifest JSON as CORRUPT_ARCHIVE from verifyArchiveIntegrity", async () => {
+		const writer = new archiveFormat.ZipWriter();
+		writer.addEntry({ path: "manifest.json", data: bytesOf("not json") });
+		const archive = writer.finalize();
+		await expect(
+			backup.verifyArchiveIntegrity({ archive }),
+		).rejects.toMatchObject({ code: "CORRUPT_ARCHIVE" });
+	});
+
 	it("round-trips through the raw ZIP writer/reader byte-for-byte", async () => {
 		const writer = new archiveFormat.ZipWriter();
 		const payload = new Uint8Array(1000).map((_, i) => i % 251);
