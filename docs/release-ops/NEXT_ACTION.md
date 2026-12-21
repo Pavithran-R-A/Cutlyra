@@ -1,20 +1,20 @@
 # Next action
 
-Main is at `5451cef2` (docs-only ledger + reconciliation). Code canonical
-remains `bce72793`. Main CI green: Bun 50625447481, Mobile 50625447516
-(all four jobs). D-013/D-016/D-017 hardening code changes are in progress
-on a feature branch and require CI verification.
+Main is at `d171db06` (docs-only ledger update, PR #189). Code canonical
+is `28e31f45` (PR #188: D-013/D-016/D-017 hardening). CI green on
+`28e31f45`: Bun 50647225581, Mobile 50647225564 (all four jobs).
 
 ## Engineering remaining
 
 1. TalkBack/accessibility session (save and restore device settings).
-2. Accessibility source review (`contentDescription`, focus order, touch
-   targets) if not covered by the session.
-3. Performance remeasure on the current candidate where safe; D6 stays
+2. Performance remeasure on the current candidate where safe; D6 stays
    NOT RUN until the owner decides on device storage.
+3. Rebuild QA3 from `28e31f45` (the signed QA3 on record is from
+   `3ecb649e`, before the native hardening) and install with device-scoped
+   `adb install -r` only if storage/device safety allows.
 4. Two independent final release audits (NOT STARTED).
-5. D-013/D-016/D-017 hardening: verify CI on the feature branch; rebuild
-   QA3 from current main if the changes ship.
+5. Accessibility source review: completed 2026-12-20 (no unlabeled
+   icon-only buttons found in reviewed components; TalkBack still NOT RUN).
 
 ## Owner actions
 

@@ -1,5 +1,7 @@
 # Consolidated release acceptance checklist — 2026-12-14 (reconciled)
 
+Reconciled 2026-12-21: current release state lives in `docs/release-ops/RELEASE_STATE.json`. Main HEAD `d171db06` (docs-only PR #189); code canonical `28e31f45` (PR #188: D-013/D-016/D-017 hardening; CI Bun 50647225581, Mobile 50647225564 green). Signed QA3 on record is built on `3ecb649e`, before that hardening; rebuild QA3 from `28e31f45` for final physical verification. Verdict remains NOT GO (owner blockers open). Older hashes below are history.
+
 Reconciled 2026-12-17. Latest main `6197e6e2` (docs-only on `919b2b8b`; CI on `6197e6e2`: Mobile CI 49846986746 SUCCESS, Bun CI 49846986793 SUCCESS). Latest verified code `919b2b8b` (PR #179 merged; CI on `6197e6e2` above; PR/merge CI on `919b2b8b`: Bun CI 49835292898 SUCCESS, Mobile CI 49835292801 SUCCESS after one rerun of the R8 job). First R8 attempt crashed
 with SIGSEGV in the emulator's platform codec (`libsfplugin_ccodec.so`,
 `HGraphicBufferSourceWrapper::onInputBufferEmptied`, Surface teardown), not

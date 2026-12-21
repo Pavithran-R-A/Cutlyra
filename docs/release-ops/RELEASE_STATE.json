@@ -1,8 +1,10 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-20T16:25:37Z",
+  "updated_at_utc": "2026-12-21T02:14:21Z",
   "branch": "main",
   "canonical_commit": "28e31f45f3e77e4130d9a319e40d4f0f53b8a8c4",
+  "main_head": "d171db063783ef832aebea9e549c22c927758015",
+  "main_head_note": "docs-only PR #189 (canonical record update); CI 50712476769 (Bun) / 50712476994 (Mobile) in progress at update time",
   "pending_pr": null,
   "status": "IN PROGRESS",
   "ci": {
@@ -122,23 +124,26 @@
     "Security re-audit of NativeBridgePlugin, MainActivity, SpikeDiagnosticsPlugin, BackupArchive, MediaPickerIntents, GalleryExportPublisher recorded.",
     "Dependency/licensing: audit-wasm-licenses exit 0; offline-audit clean at source level.",
     "Code hardening (this cycle): D-017 assetId sanitization in saveGeneratedAudio; D-016 fileFromNativeUri confined to app-private roots; D-013 SpikeDiagnosticsPlugin gated to debuggable builds. Compile verification via CI (no JDK 21 locally).",
-    "PR #188 merged as 28e31f45: D-013/D-016/D-017 hardening + ledger reconciliation; main CI 50647225581/50647225564 green (all four Mobile jobs)."
+    "PR #188 merged as 28e31f45: D-013/D-016/D-017 hardening + ledger reconciliation; main CI 50647225581/50647225564 green (all four Mobile jobs).",
+    "PR #189 merged as d171db06: canonical 28e31f45 record; PR CI green after infra reruns (Bun 50650176675, Mobile 50650176626 all four jobs).",
+    "Accessibility source review 2026-12-20: reviewed buttons in packages/mobile-ui and apps/mobile/src; every button checked has a visible text label or aria-label; no unlabeled icon-only button found. TalkBack session still NOT RUN.",
+    "Audit passes 2026-12-21 (release agent, two separate scopes): (A) security/privacy/licensing/ledger honesty confirmed D-013/D-016/D-017 in code, manifest exposure, D-014 still open, no skipped tests found; (B) functional quality/test integrity/accessibility/QA3 provenance confirmed docs honestly report NOT GO and QA3 on 3ecb649e predates hardening. Not an independent third-party audit."
   ],
   "gates": {
     "source_audit": "PARTIAL - see AUDIT_COVERAGE.md",
-    "unit_and_regression_suites": "PASS in Mobile CI and Bun CI on main 5451cef2 (Bun 50625447481, Mobile 50625447516)",
-    "android_instrumentation": "PASS on main 5451cef2 (run 50625447516, all four jobs). One API35 debug run (main f2fdd204 50617000565) crashed in libsfplugin_ccodec (SIGSEGV null ptr) after 36/178 tests; same SHA R8 passed and reruns passed - classified emulator platform codec flake (D-008 monitor).",
+    "unit_and_regression_suites": "PASS in Mobile CI and Bun CI on main 28e31f45 (Bun 50647225581, Mobile 50647225564)",
+    "android_instrumentation": "PASS on main 28e31f45 (run 50647225564, all four jobs). Earlier D-008 monitor: one API35 debug run on f2fdd204 (50617000565) crashed in libsfplugin_ccodec after 36/178 tests; same SHA R8 passed and reruns passed - classified emulator platform codec flake.",
     "physical_qa3_retests": "PASS for #182/#183/rocket on 3ecb649e",
     "gate_d6": "NOT RUN on physical POCO (storage unsafe); emulator low-storage exercise PARTIAL PASS (still-materialization refusal/cleanup/retry, 2026-12-20). 10-min project export not run.",
     "talkback_accessibility": "NOT RUN (owner/agent session, settings must be restored)",
     "subjective_audio_listening": "PENDING OWNER",
     "owner_interaction_feel": "PENDING OWNER",
-    "security_privacy_audit": "Source re-audit done; D-016/D-017 addressed in code (D-017 fixed, D-016 confined); D-014 privacy-policy disclosure and hosted redeploy still OPEN - OWNER ACTION",
+    "security_privacy_audit": "Source re-audit done; D-013 (debug-gated SpikeDiagnosticsPlugin), D-016 (confined fileFromNativeUri), D-017 (assetId validation) fixed in 28e31f45 and CI-verified; D-014 privacy-policy disclosure and hosted redeploy still OPEN - OWNER ACTION",
     "dependency_licensing": "PASS 2026-12-20: npm notices regenerated, WASM license gate PASS, offline audit clean at source level",
     "performance_budgets": "PARTIAL - D1-D5 measured on a76dae0c, D6 NOT RUN; not remeasured on current candidate",
-    "clean_release_equivalent_build": "QA3 on 3ecb649e PASS; production AAB NOT BUILT; QA3 rebuild needed after D-013/D-016/D-017 if hardening ships",
+    "clean_release_equivalent_build": "QA3 on 3ecb649e PASS; production AAB NOT BUILT; signed QA3 on record predates D-013/D-016/D-017 (28e31f45) - rebuild QA3 from 28e31f45 for final physical verification",
     "play_upload": "NOT AUTHORIZED",
-    "independent_final_audits": "NOT STARTED (two independent audits required before verdict)"
+    "independent_final_audits": "PARTIAL - two separate audit passes by the release agent on 2026-12-21 (security/ledger; functional/quality); both confirm NOT RELEASE READY; independent third-party audit not performed"
   },
   "blockers": [
     "Gate D6 on physical POCO unsafe (93% storage used); owner authorization for /data/local/tmp cleanup (~512M) or emulator/secondary device decision",
