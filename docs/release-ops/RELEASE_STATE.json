@@ -1,86 +1,84 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-21T02:14:21Z",
+  "updated_at_utc": "2026-12-21T04:05:00Z",
   "branch": "main",
-  "canonical_commit": "28e31f45f3e77e4130d9a319e40d4f0f53b8a8c4",
-  "main_head": "d171db063783ef832aebea9e549c22c927758015",
-  "main_head_note": "docs-only PR #189 (canonical record update); CI 50712476769 (Bun) / 50712476994 (Mobile) in progress at update time",
+  "canonical_commit": "df9009d0e3f99c08e157a3a345098da481bb8e6d",
+  "code_canonical_commit": "df9009d0e3f99c08e157a3a345098da481bb8e6d",
+  "main_head_note": "PR #191 (D-012 global video-export low-storage preflight, 850eb642) and PR #192 (D-018 backup manifest extension validation, df9009d0) merged; main CI Bun 50725012742 / Mobile 50725012777 triggered on df9009d0. A docs-only ledger PR follows and will move main HEAD without app code change.",
   "pending_pr": null,
   "status": "IN PROGRESS",
   "ci": {
     "bun_ci_on_canonical": {
-      "run": 50647225581,
-      "conclusion": "success",
-      "note": "hardening PR #188 merge (D-013/D-016/D-017) + reconciliation"
+      "run": 50725012742,
+      "conclusion": "in_progress",
+      "note": "on df9009d0 (PR #191 + #192 squash merges)"
     },
     "mobile_ci_on_canonical": {
-      "run": 50647225564,
-      "conclusion": "success",
+      "run": 50725012777,
+      "conclusion": "in_progress",
       "jobs": [
         "Android (debug APK)",
         "iOS (simulator, unsigned)",
         "Android instrumentation (API 35 emulator)",
         "Android instrumentation (R8 test variant)"
       ],
-      "note": "hardening PR #188 merge"
+      "note": "on df9009d0 (PR #191 + #192 squash merges)"
     },
-    "code_canonical": {
-      "commit": "bce72793a2a520be13c09860812209a03ca6a406",
+    "pr191_head_ci": {
+      "commit": "692f16f54f6285e41eb3c07797e53652a5170f96",
       "bun_ci": {
-        "run": 50613966312,
+        "run": 50721757889,
         "conclusion": "success"
       },
       "mobile_ci": {
-        "run": 50613966315,
+        "run": 50721757903,
         "conclusion": "success",
         "jobs": [
-          "Android (debug APK)",
-          "iOS (simulator, unsigned)",
-          "Android instrumentation (API 35 emulator)",
-          "Android instrumentation (R8 test variant)"
+          "Android (debug APK) pass 5m3s",
+          "iOS (simulator, unsigned) pass 2m21s",
+          "Android instrumentation (API 35 emulator) pass 21m17s",
+          "Android instrumentation (R8 test variant) pass 16m11s"
         ]
       }
     },
-    "pr184_head_ci": {
-      "commit": "cdc9fb35c7145cf66d7f3c40c87c352a038b68cf",
+    "pr192_head_ci": {
+      "commit": "1fcfb92d",
       "bun_ci": {
-        "run": 50601115476,
+        "run": 50722376838,
         "conclusion": "success"
       },
       "mobile_ci": {
-        "run": 50601115529,
-        "conclusion": "success"
-      }
-    },
-    "pr185_head_ci": {
-      "commit": "db5f0112148f7fbdaa8ac41b8a18c24a0b3b111c",
-      "bun_ci": {
-        "run": 50614583982,
-        "conclusion": "success"
-      },
-      "mobile_ci": {
-        "run": 50614584036,
-        "conclusion": "success"
-      }
-    },
-    "pr187_head_ci": {
-      "commit": "e559e3c5",
-      "bun_ci": {
-        "run": 50622576483,
-        "conclusion": "success"
-      },
-      "mobile_ci": {
-        "run": 50622576467,
+        "run": 50722376821,
         "conclusion": "success",
         "jobs": [
-          "Android (debug APK)",
-          "iOS (simulator, unsigned)",
-          "Android instrumentation (API 35 emulator)",
-          "Android instrumentation (R8 test variant)"
+          "Android (debug APK) pass 5m23s",
+          "iOS (simulator, unsigned) pass 1m40s",
+          "Android instrumentation (API 35 emulator) pass 17m16s",
+          "Android instrumentation (R8 test variant) pass 15m18s"
         ]
       }
     },
-    "qa3_build_on_canonical": {
+    "earlier_on_ef5611ba": {
+      "bun_ci": {
+        "run": 50713325662,
+        "conclusion": "success"
+      },
+      "mobile_ci": {
+        "run": 50713325679,
+        "conclusion": "success"
+      }
+    },
+    "hardening_28e31f45": {
+      "bun_ci": {
+        "run": 50647225581,
+        "conclusion": "success"
+      },
+      "mobile_ci": {
+        "run": 50647225564,
+        "conclusion": "success"
+      }
+    },
+    "qa3_build_on_record": {
       "run": 50476650267,
       "built_on_commit": "3ecb649e839f9e4d656917f866e644f7db82220f",
       "conclusion": "success",
@@ -88,19 +86,28 @@
       "package": "app.cutlyra.editor.qa3",
       "version_name": "0.1.1",
       "version_code": 2,
-      "note": "QA3 signed APK not rebuilt after bce72793 (build hygiene only; no app code change since 3ecb649e). Re-evaluate after D-013/D-016/D-017 code changes."
+      "note": "QA3 on record predates D-013/D-016/D-017 (28e31f45), D-012 preflight (850eb642) and D-018 backup extension validation (df9009d0). Rebuild from final main required for physical retest of the current candidate."
+    },
+    "qa3_rebuild_on_final_main": {
+      "status": "NOT DISPATCHED",
+      "note": "Dispatch qa3-apk.yml --ref main only after main CI is green on the exact SHA; verify artifact SHA-256, source SHA, package, signer and web bundle identity before any device install."
     }
   },
   "devices": {
     "poco": {
       "serial": "CIUWEMJBPBDUWC7D",
       "package": "app.cutlyra.editor.qa3",
+      "installed_build": "3ecb649e (run 50476650267)",
+      "last_update_time": "2026-12-19 16:10:14",
+      "first_install_time_preserved": "2026-11-18 20:03:45",
+      "cutlyra_packages": 7,
       "storage": {
         "size": "48G",
-        "used": "44G",
-        "free": "3.7-3.8G",
+        "used": "45953028 KB",
+        "free": "3764740 KB",
         "use_percent": 93
-      }
+      },
+      "accessibility_settings": "restored (accessibility_enabled=0, touch_exploration_enabled=0, service eu.darken.sdmse/...AutomationService)"
     },
     "emulator_cutlyra_ci35": {
       "serial": "emulator-5554",
@@ -114,36 +121,35 @@
     }
   },
   "completed_this_cycle": [
-    "PR #184 merged as bce72793: Kotlin stdlib alignment + build-info stamp and verify_web_bundle.py gate; Mobile CI 50613966315, Bun CI 50613966312 green on main.",
-    "PR #185 merged as f2fdd204: npm/Bun notices regenerated (1152 -> 1171, 0 removed, 19 permissive additions, LGPL unchanged); dependency/licensing audit; security re-audit.",
-    "PR #186 merged as 86015093: release-ops ledger final state; main CI 50620140024/50620140060 green.",
-    "PR #187 merged as 5451cef2: canonical commit record + D-008 expansion; main CI 50625447481/50625447516 green (all four Mobile jobs).",
-    "Low-storage emulator exercise PARTIAL PASS (still-materialization refusal/cleanup/retry on cutlyra_ci35).",
-    "Physical QA3 retests PASS on 3ecb649e: PR #182 waveform, PR #183 emoji export, animated rocket.",
-    "Emulator debug instrumentation 44/44 classes pass on 3ecb649e.",
-    "Security re-audit of NativeBridgePlugin, MainActivity, SpikeDiagnosticsPlugin, BackupArchive, MediaPickerIntents, GalleryExportPublisher recorded.",
-    "Dependency/licensing: audit-wasm-licenses exit 0; offline-audit clean at source level.",
-    "Code hardening (this cycle): D-017 assetId sanitization in saveGeneratedAudio; D-016 fileFromNativeUri confined to app-private roots; D-013 SpikeDiagnosticsPlugin gated to debuggable builds. Compile verification via CI (no JDK 21 locally).",
-    "PR #188 merged as 28e31f45: D-013/D-016/D-017 hardening + ledger reconciliation; main CI 50647225581/50647225564 green (all four Mobile jobs).",
-    "PR #189 merged as d171db06: canonical 28e31f45 record; PR CI green after infra reruns (Bun 50650176675, Mobile 50650176626 all four jobs).",
-    "Accessibility source review 2026-12-20: reviewed buttons in packages/mobile-ui and apps/mobile/src; every button checked has a visible text label or aria-label; no unlabeled icon-only button found. TalkBack session still NOT RUN.",
-    "Audit passes 2026-12-21 (release agent, two separate scopes): (A) security/privacy/licensing/ledger honesty confirmed D-013/D-016/D-017 in code, manifest exposure, D-014 still open, no skipped tests found; (B) functional quality/test integrity/accessibility/QA3 provenance confirmed docs honestly report NOT GO and QA3 on 3ecb649e predates hardening. Not an independent third-party audit."
+    "Verified main ef5611ba green: Bun CI 50713325662, Mobile CI 50713325679 (all four jobs).",
+    "PR #191 (692f16f5) merged as 850eb642: D-012 global video-export low-storage preflight (ExportStoragePreflight.kt) in Media3Exporter.start prepare path; JVM ExportStoragePreflightTest + instrumentation ExportStoragePreflightInstrumentedTest (fake low-space refusal, no output residue, retry succeeds). PR CI green: Bun 50721757889, Mobile 50721757903 (API35 21m17s, R8 16m11s, debug APK, iOS).",
+    "PR #192 (1fcfb92d) merged as df9009d0: D-018 backup manifest extension validation (isSafeExtension in archive-format.ts and BackupArchive.kt); restore rejects path-like/absolute extension as CORRUPT_ARCHIVE before writing; verifyArchiveIntegrity uses parseManifest so malformed manifest JSON is CORRUPT_ARCHIVE. Tests: editor-core backup suite 23 pass locally (incl. new cases); JVM BackupArchiveExtensionTest; instrumentation BackupArchiveSecurityInstrumentedTest (crafted archive, no file written). PR CI green: Bun 50722376838, Mobile 50722376821 (API35 17m16s, R8 15m18s, debug APK, iOS).",
+    "Persistence/backup audit 2026-12-21: reviewed packages/editor-core/src/services/backup/*, services/storage/* (service.ts, indexeddb-adapter, opfs-adapter, quota), apps/mobile/src/app/backup.ts and BackupArchive.kt import/export. Found D-018 (fixed) and D-019 residual (import buffers all entries in memory; no per-entry or total size cap - MONITOR).",
+    "Accessibility source re-check 2026-12-21: ProgressOverlay has role=alertdialog + aria-label + visible Cancel text; PanelSheet dialog (packages/mobile-ui/src/components/panel-sheet.tsx:45) has role=dialog aria-modal=true but no accessible name (D-020, low, OPEN - recorded, not fixed this cycle).",
+    "D-014 verification: RECORD_AUDIO is requested only when voiceover recording starts (NativeBridgePlugin.kt:90,273,304); takes are stored under context.noBackupFilesDir/generated (VoiceoverRecorder.kt:78,312); no network transmission. Policy source/live text unchanged; owner update + redeploy still required.",
+    "Earlier cycle (kept as history): PR #188 merged as 28e31f45 (D-013/D-016/D-017), PR #189 d171db06, PR #190 ef5611ba; accessibility source review; two audit passes by the release agent (not independent third-party)."
   ],
+  "defects_this_cycle": {
+    "D-012": "FIXED in 850eb642 (PR #191): global video-export low-storage preflight before encoding. Required bytes = ceil((video bitrate + 192 kbps audio) x compressed duration) x 2 peak copies (temp output + Gallery copy on /data) + shared 16 MiB reserve. Refusal posts a clear storage error; no encoder start; instrumentation test proves refusal, no residue, retry success. Physical 10-min D6 still NOT RUN.",
+    "D-018": "FIXED in df9009d0 (PR #192): manifest extension must be a leading dot + 1-15 safe chars (no /, \\, NUL) in both TS validator and Kotlin importer.",
+    "D-019": "MONITOR: BackupArchive.import reads every archive entry into an in-memory map (entries[entry.name] = zip.readBytes()) with no size cap; a very large or zip-bomb archive could OOM. No reproduction; candidate for a future streaming refactor.",
+    "D-020": "OPEN (low, a11y): PanelSheet dialog lacks an accessible name; TalkBack announces an unnamed dialog. Fix: add label prop passed from each sheet title. Not fixed this cycle."
+  },
   "gates": {
-    "source_audit": "PARTIAL - see AUDIT_COVERAGE.md",
-    "unit_and_regression_suites": "PASS in Mobile CI and Bun CI on main 28e31f45 (Bun 50647225581, Mobile 50647225564)",
-    "android_instrumentation": "PASS on main 28e31f45 (run 50647225564, all four jobs). Earlier D-008 monitor: one API35 debug run on f2fdd204 (50617000565) crashed in libsfplugin_ccodec after 36/178 tests; same SHA R8 passed and reruns passed - classified emulator platform codec flake.",
-    "physical_qa3_retests": "PASS for #182/#183/rocket on 3ecb649e",
-    "gate_d6": "NOT RUN on physical POCO (storage unsafe); emulator low-storage exercise PARTIAL PASS (still-materialization refusal/cleanup/retry, 2026-12-20). 10-min project export not run.",
-    "talkback_accessibility": "NOT RUN (owner/agent session, settings must be restored)",
+    "source_audit": "PARTIAL - see AUDIT_COVERAGE.md (persistence/backup/storage now inspected 2026-12-21)",
+    "unit_and_regression_suites": "PASS on df9009d0 (Bun 50725012742, Mobile 50725012777) once verified; PR #191 and #192 heads both fully green",
+    "android_instrumentation": "PASS on main df9009d0 (run 50725012777) once verified; PR heads green incl. new ExportStoragePreflightInstrumentedTest and BackupArchiveSecurityInstrumentedTest. D-008 emulator/R8 flake monitored; no recurrence on PR #191/#192 runs.",
+    "physical_qa3_retests": "PASS for #182/#183/rocket on 3ecb649e only; NOT REPEATED on current candidate (QA3 rebuild pending)",
+    "gate_d6": "NOT RUN on physical POCO (93% used, ~3.76 GB free). Emulator low-storage exercise PARTIAL PASS (still materialization, 2026-12-20). Global video-export preflight now covered by JVM + instrumentation tests (2026-12-21). 10-min project export not run.",
+    "talkback_accessibility": "NOT RUN (owner/agent session, settings must be restored). D-020 open.",
     "subjective_audio_listening": "PENDING OWNER",
     "owner_interaction_feel": "PENDING OWNER",
-    "security_privacy_audit": "Source re-audit done; D-013 (debug-gated SpikeDiagnosticsPlugin), D-016 (confined fileFromNativeUri), D-017 (assetId validation) fixed in 28e31f45 and CI-verified; D-014 privacy-policy disclosure and hosted redeploy still OPEN - OWNER ACTION",
-    "dependency_licensing": "PASS 2026-12-20: npm notices regenerated, WASM license gate PASS, offline audit clean at source level",
+    "security_privacy_audit": "Source re-audit done; D-013/D-016/D-017 fixed in 28e31f45; D-018 fixed in df9009d0; D-014 privacy-policy disclosure + hosted redeploy still OPEN - OWNER ACTION",
+    "dependency_licensing": "PASS 2026-12-20 (source level)",
     "performance_budgets": "PARTIAL - D1-D5 measured on a76dae0c, D6 NOT RUN; not remeasured on current candidate",
-    "clean_release_equivalent_build": "QA3 on 3ecb649e PASS; production AAB NOT BUILT; signed QA3 on record predates D-013/D-016/D-017 (28e31f45) - rebuild QA3 from 28e31f45 for final physical verification",
+    "clean_release_equivalent_build": "QA3 on 3ecb649e exists but predates later code changes; production AAB NOT BUILT; rebuild QA3 from final main",
     "play_upload": "NOT AUTHORIZED",
-    "independent_final_audits": "PARTIAL - two separate audit passes by the release agent on 2026-12-21 (security/ledger; functional/quality); both confirm NOT RELEASE READY; independent third-party audit not performed"
+    "independent_final_audits": "PARTIAL - two separate audit passes by the release agent on 2026-12-21; independent third-party audit not performed"
   },
   "blockers": [
     "Gate D6 on physical POCO unsafe (93% storage used); owner authorization for /data/local/tmp cleanup (~512M) or emulator/secondary device decision",
@@ -154,5 +160,5 @@
     "Two independent final release audits not started",
     "Production AAB dispatch and Play upload authorization"
   ],
-  "next_action": "Engineering: TalkBack session, accessibility source review, performance remeasure on current candidate, then two independent final audits. Owner actions: D-014 privacy policy update + hosted redeploy, Gate D6 storage decision, subjective checks. Production AAB dispatch only after explicit owner authorization. Rebuild QA3 from current main if D-013/D-016/D-017 changes ship."
+  "next_action": "Verify main CI green on df9009d0, dispatch QA3 rebuild on main, verify artifact identity, install with device-scoped adb install -r only if storage allows, repeat physical retests on the new QA3. Then merge docs ledger PR; TalkBack session; performance remeasure; two independent final audits. Owner: D-014 policy update + redeploy, Gate D6 storage decision, subjective checks, AAB/Play authorization."
 }
