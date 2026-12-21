@@ -99,7 +99,7 @@ export function EqPanel({ editor, elementRef, element, onClose }: EqPanelProps) 
 	const activePresetId = eqPresetId(current);
 
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Equalizer" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			<p className="cc-sheet-title">Equalizer</p>
 			<p className="cc-panel-note">
 				Three-band EQ applied in preview and export.

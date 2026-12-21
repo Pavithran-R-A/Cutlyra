@@ -160,7 +160,7 @@ export function NoiseReductionPanel({
 	);
 
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Noise reduction" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			<p className="cc-sheet-title">Noise reduction</p>
 			<p className="cc-panel-note">
 				Cuts steady background noise (hiss, fans, hum) from this clip. Applied

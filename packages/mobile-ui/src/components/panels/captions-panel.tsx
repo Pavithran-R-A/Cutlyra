@@ -213,7 +213,7 @@ export function CaptionsPanel({ editor, onClose, onInserted, selectedCaption }: 
 	};
 
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Captions" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			<p className="cc-panel-note">
 				Generate transcribes audio from your whole timeline on this device (zero
 				network, zero cloud) — every clip and voiceover, with trims respected.

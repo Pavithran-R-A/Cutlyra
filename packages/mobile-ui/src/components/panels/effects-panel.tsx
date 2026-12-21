@@ -44,7 +44,7 @@ export function EffectsPanel({ editor, elementRef, element, onClose }: EffectsPa
 	const activeDefinition = activeEffect ? effectsRegistry.get(activeEffect.type) : null;
 
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Effects" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			<ThumbnailGrid
 				items={catalog.map((def) => ({ id: def.type, label: def.name }))}
 				selectedId={activeEffect?.type ?? null}

@@ -57,7 +57,7 @@ export function TemplatesPanel({ onClose, onApply }: TemplatesPanelProps) {
 
 	if (selected) {
 		return (
-			<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+			<PanelSheet label={selected.name} onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 				<div className="cc-template-detail">
 					<div
 						className="cc-template-preview"
@@ -158,7 +158,7 @@ export function TemplatesPanel({ onClose, onApply }: TemplatesPanelProps) {
 	}
 
 	return (
-		<PanelSheet onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
+		<PanelSheet label="Templates" onScrimClick={onClose} header={<SheetHeader onClose={onClose} />}>
 			<ChipRow
 				chips={CATEGORY_CHIPS}
 				activeIds={[category]}
