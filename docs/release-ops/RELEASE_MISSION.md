@@ -28,16 +28,27 @@ state without new features, without spend, and without touching owner data.
 See `RELEASE_STATE.json` for the machine-readable snapshot and
 `NEXT_ACTION.md` for the exact next actionable step.
 
-- Branch: `main`, code canonical `df9009d0e3f99c08e157a3a345098da481bb8e6d`
-  (PR #192 D-018 backup extension validation on PR #191 `850eb642`
-  D-012 export storage preflight).
-- Main CI on `df9009d0`: Bun 50725012742, Mobile 50725012777. PR heads
-  green: #191 Bun 50721757889 / Mobile 50721757903; #192 Bun 50722376838
-  / Mobile 50722376821.
-- QA3 APK on record `240af725d844916c04740c89c0c255e568b2ea484eac290995b4eeccae93f601`
-  (run 50476650267, built on `3ecb649e`) is installed on the POCO and
-  physically retested for PR #182/#183; it predates later code changes and
-  must be rebuilt from final main.
+- Branch: `main`, code canonical `122b34fd0f60a4728cde87abca610256aa78a43a`
+  (PR #194 D-019 streaming backup import with resource caps on PR #193
+  `53e30eae` D-020 accessible dialog names, PR #192 `df9009d0` D-018
+  backup extension validation and PR #191 `850eb642` D-012 export storage
+  preflight).
+- Main CI on `122b34fd`: Bun 50976012204, Mobile 50976012233 (all four
+  jobs green). Earlier `53e30eae` green (Bun 50760698344 / Mobile
+  50760698611); `df9009d0` green (Bun 50725012742 / Mobile 50725012777).
+  PR #194 head green: Bun 50971637858 / Mobile 50971637757.
+- QA3 run 50769848276 on `53e30eae`: SHA-256
+  `7e82c2c4dd86c96390bbd94f7f57d42a5b4ffb38833eaa2967e0c9f1bf2db368`,
+  package `app.cutlyra.editor.qa3`, signer and web bundle identity
+  verified. Installation on the POCO is PENDING OWNER DEVICE APPROVAL
+  (`INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`); the POCO
+  still runs QA3 `3ecb649e` (run 50476650267, SHA-256
+  `240af725d844916c04740c89c0c255e568b2ea484eac290995b4eeccae93f601`).
+  QA3 run 50980823043 on `122b34fd` succeeded: SHA-256
+  `65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d`,
+  package `app.cutlyra.editor.qa3`, signer and web bundle identity
+  verified, emulator smoke passed. Installation still needs owner device
+  approval.
 - Emulator `cutlyra_ci35` (API 35): all 44 debug instrumentation classes pass
   (debug build on `3ecb649e`).
 
