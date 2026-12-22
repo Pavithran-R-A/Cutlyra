@@ -9,10 +9,22 @@ Rules: no uninstall/clear-data/downgrade of installed apps; device-scoped
 `adb install -r` only; never delete owner media; Gate D6 stays NOT RUN if
 storage is unsafe (current device: 3.7–3.8 GB free / 93% used, 2026-12-20).
 
-Note 2026-12-21: signed QA3 on record was built on `3ecb649e`; code
-canonical is now `28e31f45` (D-013/D-016/D-017 native hardening). A QA3
-rebuild from `28e31f45` is required before repeating physical retests on
-the hardened build.
+Note 2026-12-22: code canonical is now `122b34fd` (PR #194 D-019
+streaming backup import with resource caps on PR #193 `53e30eae` D-020,
+PR #192 `df9009d0` D-018, PR #191 `850eb642` D-012, PR #188 `28e31f45`
+D-013/D-016/D-017). Main CI on `122b34fd`: Bun 50976012204, Mobile
+50976012233 green. QA3 run 50769848276 on `53e30eae` (SHA-256
+`7e82c2c4dd86c96390bbd94f7f57d42a5b4ffb38833eaa2967e0c9f1bf2db368`,
+signer and web bundle verified) could not install on the POCO:
+device-scoped `adb install -r` returned
+`INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`. Installation
+is PENDING OWNER DEVICE APPROVAL; pending status, not a product failure.
+Do not retry or change device security settings until the owner approves
+the device-side prompt. The POCO still runs QA3 `3ecb649e`. Fresh QA3 run
+50980823043 on `122b34fd` succeeded (SHA-256
+`65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d`,
+package `app.cutlyra.editor.qa3`, signer and web bundle verified, emulator
+smoke passed); installation on the POCO also awaits owner device approval.
 
 ## A. Listening (owner only, ~5 min)
 

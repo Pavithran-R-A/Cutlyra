@@ -1,28 +1,67 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-21T04:05:00Z",
+  "updated_at_utc": "2026-12-22T05:40:00Z",
   "branch": "main",
-  "canonical_commit": "df9009d0e3f99c08e157a3a345098da481bb8e6d",
-  "code_canonical_commit": "df9009d0e3f99c08e157a3a345098da481bb8e6d",
-  "main_head_note": "PR #191 (D-012 global video-export low-storage preflight, 850eb642) and PR #192 (D-018 backup manifest extension validation, df9009d0) merged; main CI Bun 50725012742 / Mobile 50725012777 triggered on df9009d0. A docs-only ledger PR follows and will move main HEAD without app code change.",
+  "canonical_commit": "122b34fd0f60a4728cde87abca610256aa78a43a",
+  "code_canonical_commit": "122b34fd0f60a4728cde87abca610256aa78a43a",
+  "main_head_note": "PR #194 (D-019 streaming backup import with resource caps, 122b34fd) on top of PR #193 (D-020 accessible dialog names, 53e30eae), PR #192 (D-018 backup manifest extension validation, df9009d0) and PR #191 (D-012 global video-export low-storage preflight, 850eb642). Main CI Bun 50976012204 / Mobile 50976012233 on 122b34fd. QA3 run 50980823043 on 122b34fd succeeded and is identity-verified; POCO installation PENDING OWNER DEVICE APPROVAL. A docs-only ledger PR follows and will move main HEAD without app code change.",
   "pending_pr": null,
   "status": "IN PROGRESS",
   "ci": {
     "bun_ci_on_canonical": {
-      "run": 50725012742,
-      "conclusion": "in_progress",
-      "note": "on df9009d0 (PR #191 + #192 squash merges)"
+      "run": 50976012204,
+      "conclusion": "success",
+      "note": "on 122b34fd (PR #194 squash merge); invariants ubuntu/macos/windows pass"
     },
     "mobile_ci_on_canonical": {
-      "run": 50725012777,
-      "conclusion": "in_progress",
+      "run": 50976012233,
+      "conclusion": "success",
       "jobs": [
-        "Android (debug APK)",
-        "iOS (simulator, unsigned)",
-        "Android instrumentation (API 35 emulator)",
-        "Android instrumentation (R8 test variant)"
+        "Android (debug APK) pass 5m1s",
+        "iOS (simulator, unsigned) pass 2m46s",
+        "Android instrumentation (API 35 emulator) pass 23m0s",
+        "Android instrumentation (R8 test variant) pass 20m16s"
       ],
-      "note": "on df9009d0 (PR #191 + #192 squash merges)"
+      "note": "on 122b34fd (PR #194 squash merge)"
+    },
+    "df9009d0_verified": {
+      "commit": "df9009d0e3f99c08e157a3a345098da481bb8e6d",
+      "bun_ci": {
+        "run": 50725012742,
+        "conclusion": "success"
+      },
+      "mobile_ci": {
+        "run": 50725012777,
+        "conclusion": "success",
+        "jobs": [
+          "Android (debug APK)",
+          "iOS (simulator, unsigned)",
+          "Android instrumentation (API 35 emulator)",
+          "Android instrumentation (R8 test variant)"
+        ]
+      }
+    },
+    "pr193_head_ci": {
+      "commit": "538d2654",
+      "bun_ci": {
+        "run": 50726596874,
+        "conclusion": "success",
+        "jobs": [
+          "invariants (ubuntu-latest) pass 2m42s",
+          "invariants (macos-latest) pass 7m5s",
+          "invariants (windows-latest) pass 7m15s"
+        ]
+      },
+      "mobile_ci": {
+        "run": 50726597020,
+        "conclusion": "success",
+        "jobs": [
+          "Android (debug APK) pass 4m51s",
+          "iOS (simulator, unsigned) pass 2m7s",
+          "Android instrumentation (API 35 emulator) pass 21m32s",
+          "Android instrumentation (R8 test variant) pass 22m24s"
+        ]
+      }
     },
     "pr191_head_ci": {
       "commit": "692f16f54f6285e41eb3c07797e53652a5170f96",
@@ -86,11 +125,63 @@
       "package": "app.cutlyra.editor.qa3",
       "version_name": "0.1.1",
       "version_code": 2,
-      "note": "QA3 on record predates D-013/D-016/D-017 (28e31f45), D-012 preflight (850eb642) and D-018 backup extension validation (df9009d0). Rebuild from final main required for physical retest of the current candidate."
+      "note": "QA3 on record predates D-013/D-016/D-017 (28e31f45), D-012 preflight (850eb642), D-018 backup extension validation (df9009d0) and D-020 accessible dialog names (53e30eae). Rebuild from final main required for physical retest of the current candidate."
     },
     "qa3_rebuild_on_final_main": {
-      "status": "NOT DISPATCHED",
-      "note": "Dispatch qa3-apk.yml --ref main only after main CI is green on the exact SHA; verify artifact SHA-256, source SHA, package, signer and web bundle identity before any device install."
+      "status": "SUCCESS - built and identity-verified on 122b34fd; installation on POCO PENDING OWNER DEVICE APPROVAL",
+      "run": 50980823043,
+      "source_commit": "122b34fd0f60a4728cde87abca610256aa78a43a",
+      "conclusion": "success",
+      "apk_sha256": "65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d",
+      "package": "app.cutlyra.editor.qa3",
+      "signer_verified": true,
+      "web_bundle_identity_verified": true,
+      "emulator_smoke": "passed (install, launch, coexist)",
+      "install_on_poco": "PENDING OWNER DEVICE APPROVAL - not attempted after the 50769848276 install was canceled by the user"
+    },
+    "53e30eae_verified": {
+      "commit": "53e30eae07f57272865e4b5a0252b60f8c7ac877",
+      "bun_ci": {
+        "run": 50760698344,
+        "conclusion": "success"
+      },
+      "mobile_ci": {
+        "run": 50760698611,
+        "conclusion": "success"
+      }
+    },
+    "pr194_head_ci": {
+      "commit": "515b44d1",
+      "bun_ci": {
+        "run": 50971637858,
+        "conclusion": "success",
+        "jobs": [
+          "invariants (ubuntu-latest) pass",
+          "invariants (macos-latest) pass",
+          "invariants (windows-latest) pass"
+        ]
+      },
+      "mobile_ci": {
+        "run": 50971637757,
+        "conclusion": "success",
+        "jobs": [
+          "Android (debug APK) pass 5m33s",
+          "iOS (simulator, unsigned) pass 2m1s",
+          "Android instrumentation (API 35 emulator) pass 17m57s",
+          "Android instrumentation (R8 test variant) pass 20m43s"
+        ]
+      }
+    },
+    "qa3_build_run_50769848276": {
+      "run": 50769848276,
+      "source_commit": "53e30eae07f57272865e4b5a0252b60f8c7ac877",
+      "conclusion": "success",
+      "apk_sha256": "7e82c2c4dd86c96390bbd94f7f57d42a5b4ffb38833eaa2967e0c9f1bf2db368",
+      "package": "app.cutlyra.editor.qa3",
+      "signer_verified": true,
+      "web_bundle_identity_verified": true,
+      "install_on_poco": "PENDING OWNER DEVICE APPROVAL - device-scoped adb install -r returned INSTALL_FAILED_USER_RESTRICTED: Install canceled by user. Do not retry until the owner approves the prompt.",
+      "note": "Built before D-019 merge (source 53e30eae); POCO still runs 3ecb649e."
     }
   },
   "devices": {
@@ -107,7 +198,9 @@
         "free": "3764740 KB",
         "use_percent": 93
       },
-      "accessibility_settings": "restored (accessibility_enabled=0, touch_exploration_enabled=0, service eu.darken.sdmse/...AutomationService)"
+      "accessibility_settings": "restored (accessibility_enabled=0, touch_exploration_enabled=0, service eu.darken.sdmse/...AutomationService)",
+      "install_pending": "PENDING OWNER DEVICE APPROVAL for QA3 run 50769848276; device-scoped adb install -r returned INSTALL_FAILED_USER_RESTRICTED: Install canceled by user. Do not retry or change device security settings. Installed build remains 3ecb649e.",
+      "storage_note": "93% used, ~3.6 GB free; Gate D6 stays NOT RUN. No owner files deleted."
     },
     "emulator_cutlyra_ci35": {
       "serial": "emulator-5554",
@@ -124,34 +217,41 @@
     "Verified main ef5611ba green: Bun CI 50713325662, Mobile CI 50713325679 (all four jobs).",
     "PR #191 (692f16f5) merged as 850eb642: D-012 global video-export low-storage preflight (ExportStoragePreflight.kt) in Media3Exporter.start prepare path; JVM ExportStoragePreflightTest + instrumentation ExportStoragePreflightInstrumentedTest (fake low-space refusal, no output residue, retry succeeds). PR CI green: Bun 50721757889, Mobile 50721757903 (API35 21m17s, R8 16m11s, debug APK, iOS).",
     "PR #192 (1fcfb92d) merged as df9009d0: D-018 backup manifest extension validation (isSafeExtension in archive-format.ts and BackupArchive.kt); restore rejects path-like/absolute extension as CORRUPT_ARCHIVE before writing; verifyArchiveIntegrity uses parseManifest so malformed manifest JSON is CORRUPT_ARCHIVE. Tests: editor-core backup suite 23 pass locally (incl. new cases); JVM BackupArchiveExtensionTest; instrumentation BackupArchiveSecurityInstrumentedTest (crafted archive, no file written). PR CI green: Bun 50722376838, Mobile 50722376821 (API35 17m16s, R8 15m18s, debug APK, iOS).",
+    "Main df9009d0 verified green: Bun 50725012742, Mobile 50725012777 (all four jobs).",
+    "PR #193 (b8468fd -> 538d2654) merged as 53e30eae: D-020 accessible dialog names. PanelSheet requires a label prop mapped to aria-label; all 25 call sites pass their sheet title (tool panels, aspect ratio, background, transcript, transition sheet, template detail/list, selection prompt, web demo harness). New panel-sheet.test.tsx (2 pass) and full mobile-ui suite locally 258 pass; tsc exit 0. First CI run failed because two apps/web demo-harness call sites were missed; fixed in 538d2654; PR CI green: Bun 50726596874, Mobile 50726597020 (API35 21m32s, R8 22m24s, debug APK, iOS).",
     "Persistence/backup audit 2026-12-21: reviewed packages/editor-core/src/services/backup/*, services/storage/* (service.ts, indexeddb-adapter, opfs-adapter, quota), apps/mobile/src/app/backup.ts and BackupArchive.kt import/export. Found D-018 (fixed) and D-019 residual (import buffers all entries in memory; no per-entry or total size cap - MONITOR).",
-    "Accessibility source re-check 2026-12-21: ProgressOverlay has role=alertdialog + aria-label + visible Cancel text; PanelSheet dialog (packages/mobile-ui/src/components/panel-sheet.tsx:45) has role=dialog aria-modal=true but no accessible name (D-020, low, OPEN - recorded, not fixed this cycle).",
+    "Accessibility source re-check 2026-12-21: ProgressOverlay has role=alertdialog + aria-label + visible Cancel text; PanelSheet dialog now has aria-label = sheet title (D-020 fixed in 53e30eae).",
     "D-014 verification: RECORD_AUDIO is requested only when voiceover recording starts (NativeBridgePlugin.kt:90,273,304); takes are stored under context.noBackupFilesDir/generated (VoiceoverRecorder.kt:78,312); no network transmission. Policy source/live text unchanged; owner update + redeploy still required.",
-    "Earlier cycle (kept as history): PR #188 merged as 28e31f45 (D-013/D-016/D-017), PR #189 d171db06, PR #190 ef5611ba; accessibility source review; two audit passes by the release agent (not independent third-party)."
+    "Earlier cycle (kept as history): PR #188 merged as 28e31f45 (D-013/D-016/D-017), PR #189 d171db06, PR #190 ef5611ba; accessibility source review; two audit passes by the release agent (not independent third-party).",
+    "D-019 reproduced from audit: BackupArchive.import buffered every entry in memory via zip.readBytes() with no cap. Fixed in PR #194 (squash 122b34fd): streaming import to staging files with 64 KiB buffer, original-byte caps (100k entries, 4 GiB/entry, 16 GiB total, 16 MiB manifest, 64 MiB project.json), duplicate/unsafe-path rejection, manifest appVersion/createdAt required (TS parity), staged-file streaming hash, staging cleanup. TS readZip/parseManifest/toArchived* caps aligned. Local backup suite 31 pass; tsc no errors in touched files; JVM BackupArchiveLimitsJvmTest; instrumentation BackupArchiveImportLimitsTest (10 cases). PR #194 CI green: Bun 50971637858, Mobile 50971637757 (API35 17m57s, R8 20m43s, debug APK, iOS).",
+    "Main 122b34fd verified green: Bun 50976012204, Mobile 50976012233 (all four jobs: debug APK 5m1s, iOS 2m46s, API35 23m0s, R8 20m16s).",
+    "QA3 run 50769848276 on 53e30eae succeeded: SHA-256 7e82c2c4dd86c96390bbd94f7f57d42a5b4ffb38833eaa2967e0c9f1bf2db368, package app.cutlyra.editor.qa3, signer and web bundle identity verified. POCO device-scoped adb install -r failed with INSTALL_FAILED_USER_RESTRICTED: Install canceled by user; recorded as PENDING OWNER DEVICE APPROVAL, not retried.",
+    "QA3 run 50980823043 on 122b34fd succeeded: SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d, package app.cutlyra.editor.qa3, signer verified (13:45:73:61:F9:F4:05:14:7C:8A:DA:63:DE:9C:4E:E8:76:81:63:83:F4:03:FF:AB:9A:FD:29:32:4C:E2:F7:CF), web bundle identity verified, emulator smoke passed. Installation on POCO awaits owner device approval."
   ],
   "defects_this_cycle": {
     "D-012": "FIXED in 850eb642 (PR #191): global video-export low-storage preflight before encoding. Required bytes = ceil((video bitrate + 192 kbps audio) x compressed duration) x 2 peak copies (temp output + Gallery copy on /data) + shared 16 MiB reserve. Refusal posts a clear storage error; no encoder start; instrumentation test proves refusal, no residue, retry success. Physical 10-min D6 still NOT RUN.",
     "D-018": "FIXED in df9009d0 (PR #192): manifest extension must be a leading dot + 1-15 safe chars (no /, \\, NUL) in both TS validator and Kotlin importer.",
-    "D-019": "MONITOR: BackupArchive.import reads every archive entry into an in-memory map (entries[entry.name] = zip.readBytes()) with no size cap; a very large or zip-bomb archive could OOM. No reproduction; candidate for a future streaming refactor.",
-    "D-020": "OPEN (low, a11y): PanelSheet dialog lacks an accessible name; TalkBack announces an unnamed dialog. Fix: add label prop passed from each sheet title. Not fixed this cycle."
+    "D-019": "FIXED in 122b34fd (PR #194): BackupArchive.import streams entries to staging files with a 64 KiB buffer and enforces actual-decompressed-byte caps (100,000 entries, 4 GiB/entry, 16 GiB total, 16 MiB manifest, 64 MiB project.json) with overflow-safe arithmetic; rejects duplicate/unsafe paths and malformed metadata before extraction; requires appVersion/createdAt (consistent with TS); hashes staged files by streaming; cleans staging on failure/cancel. TS archive-format.ts enforces the same caps. Tests: local backup suite 31 pass; JVM BackupArchiveLimitsJvmTest; instrumentation BackupArchiveImportLimitsTest (10 cases). CI green on PR #194 and main.",
+    "D-020": "FIXED in 53e30eae (PR #193): PanelSheet required label prop mapped to aria-label; all 25 call sites labelled with the sheet title; panel-sheet.test.tsx asserts accessible name and modal state."
   },
   "gates": {
     "source_audit": "PARTIAL - see AUDIT_COVERAGE.md (persistence/backup/storage now inspected 2026-12-21)",
-    "unit_and_regression_suites": "PASS on df9009d0 (Bun 50725012742, Mobile 50725012777) once verified; PR #191 and #192 heads both fully green",
-    "android_instrumentation": "PASS on main df9009d0 (run 50725012777) once verified; PR heads green incl. new ExportStoragePreflightInstrumentedTest and BackupArchiveSecurityInstrumentedTest. D-008 emulator/R8 flake monitored; no recurrence on PR #191/#192 runs.",
-    "physical_qa3_retests": "PASS for #182/#183/rocket on 3ecb649e only; NOT REPEATED on current candidate (QA3 rebuild pending)",
-    "gate_d6": "NOT RUN on physical POCO (93% used, ~3.76 GB free). Emulator low-storage exercise PARTIAL PASS (still materialization, 2026-12-20). Global video-export preflight now covered by JVM + instrumentation tests (2026-12-21). 10-min project export not run.",
-    "talkback_accessibility": "NOT RUN (owner/agent session, settings must be restored). D-020 open.",
+    "unit_and_regression_suites": "PASS on 122b34fd (Bun 50976012204, Mobile 50976012233); PR #194 head green (Bun 50971637858, Mobile 50971637757); earlier 53e30eae and df9009d0 green",
+    "android_instrumentation": "PASS on main 122b34fd (run 50976012233, API35 23m0s + R8 20m16s); PR #194 head green incl. BackupArchiveImportLimitsTest; earlier PR #191/#192/#193 heads green",
+    "physical_qa3_retests": "PASS for #182/#183/rocket on 3ecb649e only; QA3 run 50980823043 on 122b34fd built+identity-verified (emulator smoke passed), POCO install PENDING OWNER DEVICE APPROVAL; earlier run 50769848276 also pending owner approval",
+    "gate_d6": "NOT RUN on physical POCO (93% used, ~3.6 GB free). Emulator low-storage exercise PARTIAL PASS (still materialization, 2026-12-20). Global video-export preflight covered by JVM + instrumentation tests (PR #191). 10-min project export not run.",
+    "talkback_accessibility": "NOT RUN (owner/agent session, settings must be restored). Source-level dialog name fixed (D-020 in 53e30eae); TalkBack acceptance still pending.",
     "subjective_audio_listening": "PENDING OWNER",
     "owner_interaction_feel": "PENDING OWNER",
-    "security_privacy_audit": "Source re-audit done; D-013/D-016/D-017 fixed in 28e31f45; D-018 fixed in df9009d0; D-014 privacy-policy disclosure + hosted redeploy still OPEN - OWNER ACTION",
+    "security_privacy_audit": "Source re-audit done; D-013/D-016/D-017 fixed in 28e31f45; D-018 fixed in df9009d0; D-019 fixed in 122b34fd (bounded streaming import); D-014 privacy-policy disclosure + hosted redeploy still OPEN - OWNER ACTION",
     "dependency_licensing": "PASS 2026-12-20 (source level)",
     "performance_budgets": "PARTIAL - D1-D5 measured on a76dae0c, D6 NOT RUN; not remeasured on current candidate",
-    "clean_release_equivalent_build": "QA3 on 3ecb649e exists but predates later code changes; production AAB NOT BUILT; rebuild QA3 from final main",
+    "clean_release_equivalent_build": "QA3 on 3ecb649e exists; QA3 run 50769848276 (53e30eae) and run 50980823043 (122b34fd, SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d) built+identity-verified; POCO install PENDING OWNER DEVICE APPROVAL; production AAB NOT BUILT",
     "play_upload": "NOT AUTHORIZED",
     "independent_final_audits": "PARTIAL - two separate audit passes by the release agent on 2026-12-21; independent third-party audit not performed"
   },
   "blockers": [
+    "QA3 installation on POCO PENDING OWNER DEVICE APPROVAL (run 50769848276 canceled by user; do not retry or change device settings until owner approves)",
     "Gate D6 on physical POCO unsafe (93% storage used); owner authorization for /data/local/tmp cleanup (~512M) or emulator/secondary device decision",
     "Owner-only listening checks (bundled sounds, voiceover, NR A/B, ducking, export cancel+retry)",
     "Owner-only interaction checks (pinch+pan, trim handles, filmstrip feel)",
@@ -160,5 +260,5 @@
     "Two independent final release audits not started",
     "Production AAB dispatch and Play upload authorization"
   ],
-  "next_action": "Verify main CI green on df9009d0, dispatch QA3 rebuild on main, verify artifact identity, install with device-scoped adb install -r only if storage allows, repeat physical retests on the new QA3. Then merge docs ledger PR; TalkBack session; performance remeasure; two independent final audits. Owner: D-014 policy update + redeploy, Gate D6 storage decision, subjective checks, AAB/Play authorization."
+  "next_action": "QA3 run 50980823043 on 122b34fd is built and identity-verified; do not retry POCO installation until the owner approves the device-side prompt (run 50769848276 earlier returned INSTALL_FAILED_USER_RESTRICTED: Install canceled by user). After owner approval, repeat physical retests on the new QA3; merge this docs ledger PR; TalkBack session; performance remeasure; two independent final audits. Owner: QA3 install approval, D-014 policy update + redeploy, Gate D6 storage decision, subjective checks, AAB/Play authorization. No production AAB or Play upload."
 }

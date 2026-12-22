@@ -4,21 +4,33 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 
 ## Current canonical state
 
-- Branch `main`, code canonical `df9009d0e3f99c08e157a3a345098da481bb8e6d`
-  (PR #192: D-018 backup manifest extension validation on top of PR #191:
-  D-012 global video-export low-storage preflight `850eb642`).
-- CI on `df9009d0`: Bun CI 50725012742, Mobile CI 50725012777 (status in
-  `RELEASE_STATE.json`). PR heads fully green:
-  PR #191 Bun 50721757889 / Mobile 50721757903 (API35 21m17s, R8 16m11s);
-  PR #192 Bun 50722376838 / Mobile 50722376821 (API35 17m16s, R8 15m18s).
+- Branch `main`, code canonical `122b34fd0f60a4728cde87abca610256aa78a43a`
+  (PR #194: D-019 streaming backup import with resource caps on PR #193:
+  D-020 accessible dialog names `53e30eae` on PR #192: D-018 backup
+  manifest extension validation `df9009d0` on PR #191: D-012 global
+  video-export low-storage preflight `850eb642`).
+- CI on `122b34fd`: Bun CI 50976012204, Mobile CI 50976012233 (all four
+  Mobile jobs green). PR #194 head green: Bun 50971637858 / Mobile
+  50971637757 (API35 17m57s, R8 20m43s, debug APK, iOS). Earlier
+  `53e30eae` green: Bun 50760698344 / Mobile 50760698611; `df9009d0`
+  green: Bun 50725012742 / Mobile 50725012777.
+- QA3 run 50769848276 on `53e30eae`: SHA-256
+  `7e82c2c4dd86c96390bbd94f7f57d42a5b4ffb38833eaa2967e0c9f1bf2db368`,
+  package `app.cutlyra.editor.qa3`, signer and web bundle identity
+  verified. Installation on the POCO is PENDING OWNER DEVICE APPROVAL:
+  device-scoped `adb install -r` returned
+  `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`. Do not retry
+  or change device security settings. The POCO still runs QA3 `3ecb649e`
+  (run 50476650267, SHA-256
+  `240af725d844916c04740c89c0c255e568b2ea484eac290995b4eeccae93f601`).
+  QA3 run 50980823043 on `122b34fd` succeeded: SHA-256
+  `65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d`,
+  package `app.cutlyra.editor.qa3`, signer and web bundle identity
+  verified, emulator smoke (install, launch, coexist) passed. Installation
+  on the POCO still needs owner device approval.
 - Previous: main `ef5611ba` Bun 50713325662 / Mobile 50713325679 SUCCESS;
   `d171db06` docs-only on code canonical `28e31f45` (Bun 50647225581,
   Mobile 50647225564).
-- QA3 on record (run 50476650267, built on `3ecb649e`): SHA-256
-  `240af725d844916c04740c89c0c255e568b2ea484eac290995b4eeccae93f601`,
-  package `app.cutlyra.editor.qa3` 0.1.1 / 2, installed on POCO and
-  retested physically for PR #182/#183/rocket. It predates
-  D-013/D-016/D-017, D-012 and D-018. QA3 rebuild from final main pending.
 
 ## Verified in this cycle
 
@@ -38,9 +50,31 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
   manifest JSON is `CORRUPT_ARCHIVE`. Local backup suite 23 pass;
   `tsc --noEmit` exit 0; JVM `BackupArchiveExtensionTest`; instrumentation
   `BackupArchiveSecurityInstrumentedTest` green on CI API35 and R8.
+- D-019 streaming backup import with resource caps (PR #194 -> `122b34fd`):
+  `BackupArchive.import` streams each entry to a staging file with a
+  64 KiB buffer instead of buffering all entries in memory. Caps are
+  enforced on ACTUAL decompressed bytes with overflow-safe arithmetic:
+  100,000 entries, 4 GiB per entry, 16 GiB total, 16 MiB manifest,
+  64 MiB project.json. Duplicate/unsafe paths and malformed metadata are
+  rejected before extraction; manifest `appVersion`/`createdAt` are
+  required (consistent with TS); staged files are hashed by streaming;
+  staging is cleaned on rejection/cancellation/I/O. TS `archive-format.ts`
+  enforces the same caps in `readZip`/`parseManifest`/`toArchived*`.
+  Local backup suite 31 pass; `tsc --noEmit` no errors in touched files;
+  JVM `BackupArchiveLimitsJvmTest`; instrumentation
+  `BackupArchiveImportLimitsTest` (malformed manifest JSON, malformed
+  metadata, oversized manifest, oversized project.json, oversized entry,
+  too many entries, aggregate limit, path traversal, valid normal import,
+  valid at limit) green on CI API35 and R8.
+- D-020 accessible dialog names (PR #193 -> `53e30eae`): `PanelSheet`
+  requires a `label` prop mapped to `aria-label`; all 25 call sites pass
+  the sheet title. New `panel-sheet.test.tsx` 2 pass; `mobile-ui` suite
+  258 pass locally; `tsc --noEmit` exit 0. First CI run failed because two
+  `apps/web` demo-harness call sites were missed; fixed in the same PR
+  (`538d2654`), then all checks green.
 - Persistence/backup/storage source audit 2026-12-21 recorded in
   `AUDIT_COVERAGE.md`; residual D-019 (import buffers all entries in
-  memory, no cap) and D-020 (PanelSheet dialog accessible name) recorded.
+  memory, no cap) recorded; D-020 fixed in `53e30eae`.
 - D-014 behavior verified: `RECORD_AUDIO` requested only when voiceover
   recording starts; takes in app-private `noBackupFilesDir/generated`; no
   network.
@@ -54,11 +88,14 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 
 - Gate D6 (NOT RUN; physical storage 93% used; emulator alternative
   partial only).
-- TalkBack/accessibility acceptance (NOT RUN); D-020 low a11y item open.
+- TalkBack/accessibility acceptance (NOT RUN); D-020 fixed in code.
 - Owner subjective listening and interaction checks (PENDING OWNER).
 - Performance re-measure on the current candidate (NOT REMEASURED).
 - D-014 privacy-policy disclosure and hosted policy redeploy (OWNER).
-- QA3 rebuild from final main and physical retests on the new build.
+- QA3 installation on the POCO is PENDING OWNER DEVICE APPROVAL for both
+  run 50769848276 (`53e30eae`) and run 50980823043 (`122b34fd`); physical
+  retests on the new build are blocked until the owner approves the
+  device-side install prompt.
 - Production AAB preparation and Play upload (NOT AUTHORIZED).
 - Two independent final release audits (NOT STARTED as independent).
 

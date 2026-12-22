@@ -43,13 +43,16 @@
 11. R8 instrumentation flakiness (D-008) is not root-caused; no recurrence
     on PR #191/#192 API35 or R8 runs. If it recurs, capture full logcat /
     exit-info before diagnosis.
-12. Backup import memory use (D-019): `BackupArchive.import` buffers every
-    archive entry in memory without a cap; a very large or zip-bomb archive
-    could OOM. Candidate for a streaming refactor with size limits.
-13. Accessibility (D-020, low): `PanelSheet` dialog lacks an accessible name
-    (TalkBack announces an unnamed dialog). Planned fix: optional `label`
-    prop passed from each sheet title.
-14. QA3 on the POCO is still the `3ecb649e` build (run 50476650267), which
-    predates D-013/D-016/D-017 (`28e31f45`), D-012 preflight (`850eb642`)
-    and D-018 (`df9009d0`). Rebuild QA3 from final main, verify artifact
-    identity, and repeat physical retests on the new build.
+12. QA3 installation on the POCO is PENDING OWNER DEVICE APPROVAL. The
+    earlier QA3 run 50769848276 (source `53e30eae`, SHA-256
+    `7e82c2c4dd86c96390bbd94f7f57d42a5b4ffb38833eaa2967e0c9f1bf2db368`,
+    package `app.cutlyra.editor.qa3`, signer and web bundle verified) could
+    not install: device-scoped `adb install -r` returned
+    `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`. Do not retry
+    or change device security settings until the owner approves the prompt.
+    The POCO still runs the older `3ecb649e` build. A fresh QA3 run
+    50980823043 on new main `122b34fd` (including D-019) succeeded (SHA-256
+    `65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d`,
+    package `app.cutlyra.editor.qa3`, signer and web bundle verified);
+    physical retests wait for owner installation approval. D-019
+    and D-020 are fixed in code; TalkBack acceptance remains pending.
