@@ -4,11 +4,13 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 
 ## Current canonical state
 
-- Branch `main`, code canonical `122b34fd0f60a4728cde87abca610256aa78a43a`
-  (PR #194: D-019 streaming backup import with resource caps on PR #193:
-  D-020 accessible dialog names `53e30eae` on PR #192: D-018 backup
-  manifest extension validation `df9009d0` on PR #191: D-012 global
-  video-export low-storage preflight `850eb642`).
+- Branch `main`, HEAD `4d56c60e5135906ed19dc13b86fa1924259abf25`
+  (PR #196: D-014 privacy policy disclosure + production redeploy, docs-only,
+  on code canonical `122b34fd0f60a4728cde87abca610256aa78a43a` = PR #194:
+  D-019 streaming backup import with resource caps on PR #193: D-020
+  accessible dialog names `53e30eae` on PR #192: D-018 backup manifest
+  extension validation `df9009d0` on PR #191: D-012 global video-export
+  low-storage preflight `850eb642`).
 - CI on `122b34fd`: Bun CI 50976012204, Mobile CI 50976012233 (all four
   Mobile jobs green). PR #194 head green: Bun 50971637858 / Mobile
   50971637757 (API35 17m57s, R8 20m43s, debug APK, iOS). Earlier
@@ -26,8 +28,11 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
   QA3 run 50980823043 on `122b34fd` succeeded: SHA-256
   `65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d`,
   package `app.cutlyra.editor.qa3`, signer and web bundle identity
-  verified, emulator smoke (install, launch, coexist) passed. Installation
-  on the POCO still needs owner device approval.
+  verified, emulator smoke (install, launch, coexist) passed. Installed on
+  the POCO 2026-12-22 via device-scoped `adb install -r` (Success);
+  version 0.1.1 (versionCode 2); app data preserved (firstInstallTime
+  2026-11-18 20:03:45 unchanged); lastUpdateTime 2026-12-22 20:26:22;
+  launch smoke passed (MainActivity resumed, no crash/ANR in logcat).
 - Previous: main `ef5611ba` Bun 50713325662 / Mobile 50713325679 SUCCESS;
   `d171db06` docs-only on code canonical `28e31f45` (Bun 50647225581,
   Mobile 50647225564).
@@ -91,11 +96,13 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 - TalkBack/accessibility acceptance (NOT RUN); D-020 fixed in code.
 - Owner subjective listening and interaction checks (PENDING OWNER).
 - Performance re-measure on the current candidate (NOT REMEASURED).
-- D-014 privacy-policy disclosure and hosted policy redeploy (OWNER).
-- QA3 installation on the POCO is PENDING OWNER DEVICE APPROVAL for both
-  run 50769848276 (`53e30eae`) and run 50980823043 (`122b34fd`); physical
-  retests on the new build are blocked until the owner approves the
-  device-side install prompt.
+- D-014: policy source + production hosted policy updated and deployed
+  2026-12-22 (live SHA-256 `b8d3dd08...edb91` matches source); Play Data
+  Safety wording confirmation remains (OWNER).
+- QA3 installation on the POCO COMPLETED 2026-12-22 for run 50980823043
+  (`122b34fd`, SHA-256 `65c2ab0d...6da02d`); device-scoped `adb install -r`
+  returned Success; data preserved; launch smoke passed. Key physical
+  retests on the new build remain to be run.
 - Production AAB preparation and Play upload (NOT AUTHORIZED).
 - Two independent final release audits (NOT STARTED as independent).
 

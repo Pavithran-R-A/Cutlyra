@@ -28,7 +28,7 @@ state without new features, without spend, and without touching owner data.
 See `RELEASE_STATE.json` for the machine-readable snapshot and
 `NEXT_ACTION.md` for the exact next actionable step.
 
-- Branch: `main`, code canonical `122b34fd0f60a4728cde87abca610256aa78a43a`
+- Branch: `main`, HEAD `4d56c60e5135906ed19dc13b86fa1924259abf25` (docs-only D-014 policy PR #196 on code canonical `122b34fd0f60a4728cde87abca610256aa78a43a`)
   (PR #194 D-019 streaming backup import with resource caps on PR #193
   `53e30eae` D-020 accessible dialog names, PR #192 `df9009d0` D-018
   backup extension validation and PR #191 `850eb642` D-012 export storage
