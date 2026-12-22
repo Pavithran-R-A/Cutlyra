@@ -626,6 +626,12 @@ object BackupArchive {
 				"Archive format version ${m.optInt("formatVersion")} is not supported (expected $FORMAT_VERSION)",
 			)
 		}
+		if (m.opt("appVersion") !is String) {
+			throw ArchiveException("CORRUPT_ARCHIVE", "Invalid archive manifest: missing appVersion")
+		}
+		if (m.opt("createdAt") !is String) {
+			throw ArchiveException("CORRUPT_ARCHIVE", "Invalid archive manifest: missing createdAt")
+		}
 		if (!m.has("projects") || m.get("projects") !is JSONArray) {
 			throw ArchiveException("CORRUPT_ARCHIVE", "Invalid archive manifest: projects must be an array")
 		}
