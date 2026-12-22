@@ -5,7 +5,7 @@ Deploys the **committed** standalone policy at
 has a stable public `https://` URL that needs no account, no login and no
 database.
 
-## Production address — use this one (verified 2026-10-29)
+## Production address — use this one (verified 2026-12-22)
 
 ```
 https://site-dcfc842ddace4944a7faea3dcc59ff84.freebuff.page/privacy-policy
@@ -16,10 +16,10 @@ https://site-dcfc842ddace4944a7faea3dcc59ff84.freebuff.page/privacy-policy
   redirect**.
 - Verified from two vantage points: a direct `curl` and an external fetch.
 - Response body SHA-256
-  `b295e1c873a000fadf0b7ca799e0d1e8520577d174406c8f4b14acfaf2a3bd50`
+  `b8d3dd087e49fb13cb480514c6183fe443f10c679c62ff4f1ffc762fb36edb91`
   equals the SHA-256 of the committed git blob for
   `apps/web/public/privacy-policy.html` — source, bundle and edge all agree.
-- Serves the **29 October 2026** revision (the camera-permission disclosure).
+- Serves the **22 December 2026** revision (microphone-permission disclosure + date).
 - `/` issues a `301` to `/privacy-policy.html`, which the platform rewrites to
   `/privacy-policy`. Either address works; `/privacy-policy` is the canonical one.
 
@@ -33,10 +33,8 @@ https://site-835c83d428b64a81980da726f9591268.freebuff.page/privacy-policy
 ```
 
 Kept published as a fallback: production was promoted only after it passed the
-same verification, so the original deployment was never torn down first. It
-still serves the older **4 October 2026** revision and is therefore **not** the
-address to give Play Console. Either republish it from the current bundle or
-unpublish it once the owner is satisfied — production is the canonical URL.
+same verification, so the original deployment was never torn down first. It now serves the same **22 December 2026** revision and is kept published as a fallback; production remains the canonical URL.
+
 
 Site id `1ed8e244-6839-4026-a5c3-54950fdfa004` ("Cutlyra Privacy Policy").
 The URL is a `freebuff.page` host owned by this Cutlyra site — no other
