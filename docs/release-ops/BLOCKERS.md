@@ -18,15 +18,14 @@
 3. **Play upload** - not authorized; no upload performed.
 4. **Signing identities** - must not change; existing QA3/Play upload
    configurations preserved.
-5. **Hosted privacy policy + Data Safety wording** - the live/source policy
-   and Play readiness permissions predated the voiceover recorder and say no
-   microphone permission is requested, while the shipped app declares
-   `RECORD_AUDIO` for local voiceover (verified: only requested when
-   recording starts; audio stored in app-private `noBackupFilesDir/generated`;
-   never transmitted). Bun CI enforces hosted == committed source, so the
-   owner must update both policy copies (wording in `DEFECT_LEDGER.md`
-   D-014), redeploy the hosted policy, and confirm the Play Data Safety
-   questionnaire wording.
+5. **Hosted privacy policy + Data Safety wording** - the policy source and
+   both copies were updated and the production hosted policy was redeployed
+   2026-12-22 (live SHA-256 `b8d3dd08...edb91` matches source; preview
+   serves the same revision). The shipped app declares `RECORD_AUDIO` for
+   local voiceover (verified: only requested when recording starts; audio
+   stored in app-private `noBackupFilesDir/generated`; never transmitted).
+   The remaining owner action is to confirm the Play Data Safety
+   questionnaire wording for `RECORD_AUDIO` (D-014).
 
 ## Owner-only acceptance blockers
 
@@ -43,16 +42,15 @@
 11. R8 instrumentation flakiness (D-008) is not root-caused; no recurrence
     on PR #191/#192 API35 or R8 runs. If it recurs, capture full logcat /
     exit-info before diagnosis.
-12. QA3 installation on the POCO is PENDING OWNER DEVICE APPROVAL. The
-    earlier QA3 run 50769848276 (source `53e30eae`, SHA-256
-    `7e82c2c4dd86c96390bbd94f7f57d42a5b4ffb38833eaa2967e0c9f1bf2db368`,
-    package `app.cutlyra.editor.qa3`, signer and web bundle verified) could
-    not install: device-scoped `adb install -r` returned
-    `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`. Do not retry
-    or change device security settings until the owner approves the prompt.
-    The POCO still runs the older `3ecb649e` build. A fresh QA3 run
-    50980823043 on new main `122b34fd` (including D-019) succeeded (SHA-256
-    `65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d`,
-    package `app.cutlyra.editor.qa3`, signer and web bundle verified);
-    physical retests wait for owner installation approval. D-019
-    and D-020 are fixed in code; TalkBack acceptance remains pending.
+12. QA3 installation on the POCO COMPLETED 2026-12-22. The earlier QA3 run
+    50769848276 (source `53e30eae`) could not install at the time
+    (`INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`); it was not
+    retried until the owner approved. QA3 run 50980823043 on `122b34fd`
+    (SHA-256 `65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d`,
+    package `app.cutlyra.editor.qa3`, signer and web bundle verified) was
+    installed via device-scoped `adb install -r` on 2026-12-22 (Success);
+    version 0.1.1 (versionCode 2); app data preserved (firstInstallTime
+    2026-11-18 20:03:45 unchanged); lastUpdateTime 2026-12-22 20:26:22;
+    launch smoke passed (MainActivity resumed, no crash/ANR in logcat).
+    Physical retests on the new build are now possible. D-019 and D-020 are
+    fixed in code; TalkBack acceptance remains pending.
