@@ -26,6 +26,19 @@ the device-side prompt. The POCO still runs QA3 `3ecb649e`. Fresh QA3 run
 package `app.cutlyra.editor.qa3`, signer and web bundle verified, emulator
 smoke passed); installation on the POCO also awaits owner device approval.
 
+Note 2026-12-23: QA3 (run 50980823043 on `122b34fd`, SHA-256
+`65c2ab0d...6da02d`) is installed on the POCO (2026-12-22, data preserved,
+launch smoke passed). On this new build the agent verified the emoji/rocket
+sticker export (720p; `Cutlyra-39fd9241-8f87-4f8b-8739-c8399298c95c.mp4`,
+2,878,726 bytes, 720x720, 11.197 s, 336 frames, mono audio) and ran an
+automated accessibility UI-tree audit (0 unlabeled clickable nodes; visible
+delete buttons ~30 dp flagged, not changed). The POCO is now LOCKED
+(`deviceLocked=1`, 2026-12-23): the owner must unlock the phone before the
+remaining new-build physical retests (items 8, 9, 10 re-run, plus D-019
+backup-import rejection and low-storage refusal if safe), TalkBack runtime
+(item 14) and performance remeasure. The 2026-12-22 note below about
+pending install is history.
+
 ## A. Listening (owner only, ~5 min)
 
 1. Bundled sound preview audible in Audio panel (8 tones, peak -4.44 dB).

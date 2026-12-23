@@ -237,6 +237,17 @@ Expected Gradle output:
 - No camera data collected; the `CAMERA` permission is declared but never
   requested at runtime because the app has no in-app camera capture
 - Microphone/voiceover audio is processed locally only and never transmitted
+- **Suggested Play Console Data safety answers (owner confirms before submit):**
+  "Does your app collect or share any of the required user data types?" -> **No**.
+  Data types collected or shared: **none** (no personal info, location, financial info,
+  health, messages, photos/videos, audio, files, calendar, contacts, app activity, web
+  browsing history, app info/performance, device or other IDs). Off-device transmission:
+  none. Accounts/deletion: not applicable. Encryption in transit: not applicable (no
+  transmission). If the form requires a permission note: microphone (`RECORD_AUDIO`) is
+  used only when the user starts an optional voiceover recording; recordings stay in
+  app-private storage on the device, are used only for local editing and export, and are
+  never sent off the device. `CAMERA` is declared but never requested at runtime;
+  `INTERNET` is declared but unused by shipped features.
 
 **Ads:** No.
 

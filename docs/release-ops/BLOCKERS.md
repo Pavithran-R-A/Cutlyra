@@ -2,8 +2,13 @@
 
 ## External / owner-authorization blockers
 
+0. **POCO locked (2026-12-23)** - `dumpsys trust` reports `deviceLocked=1`
+   (secure lock). Screen capture is black and UI automation cannot reach the
+   app. The owner must unlock `CIUWEMJBPBDUWC7D` before the remaining
+   physical retests (waveform, animated rocket, D-019 import rejection,
+   low-storage refusal), TalkBack runtime and performance remeasure.
 1. **Gate D6 physical storage safety** - POCO `CIUWEMJBPBDUWC7D` reports
-   `/data` 48 G, 45,953,028 KB used, 3,764,740 KB free, 93% used. D6 stays
+   `/data` 48 G, 46,063,684 KB used, 3,654,084 KB free, 93% used. D6 stays
    NOT RUN. Safe options: owner approves deletion of ~512 M disposable agent
    artifacts in `/data/local/tmp` (not owner media), or D6 is run on an
    emulator/disposable device and recorded as such. Never delete owner files.

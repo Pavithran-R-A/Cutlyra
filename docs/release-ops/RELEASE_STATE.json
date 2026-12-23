@@ -1,13 +1,25 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-22T15:45:00Z",
+  "updated_at_utc": "2026-12-23T04:45:00Z",
   "branch": "main",
-  "canonical_commit": "4d56c60e5135906ed19dc13b86fa1924259abf25",
+  "canonical_commit": "60e0e270a1eb1659b03154c7d49718517e230c29",
   "code_canonical_commit": "122b34fd0f60a4728cde87abca610256aa78a43a",
-  "main_head_note": "PR #196 merged as 4d56c60e: D-014 privacy policy disclosure + production redeploy (docs-only, no app code change). Code canonical remains 122b34fd (PR #194 D-019). Main CI on 4d56c60e: Bun 51090024322 (invariants ubuntu/macos/windows pass), Mobile 51090024363 (debug APK, iOS, API35 instrumentation, R8 instrumentation pass). Production policy deployed and verified live: HTTP 200, SHA-256 b8d3dd087e49fb13cb480514c6183fe443f10c679c62ff4f1ffc762fb36edb91, matches source. Preview serves the same revision. POCO QA3 install succeeded 2026-12-22: device-scoped adb install -r returned Success; installed APK SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d (run 50980823043, 122b34fd), version 0.1.1 (versionCode 2), data preserved (firstInstallTime 2026-11-18 20:03:45 unchanged), lastUpdateTime 2026-12-22 20:26:22, launch smoke passed (MainActivity resumed, no crash/ANR in logcat). Storage still 93% used (~3.6 GB free); Gate D6 remains NOT RUN.",
+  "main_head_note": "PR #197 (docs-only ledger commit 06ca84d1) merged as 60e0e270: records D-014 policy deploy and POCO QA3 install. Code canonical remains 122b34fd (PR #194 D-019). Main CI on 60e0e270: Bun 51103565162 (invariants ubuntu/macos/windows pass), Mobile 51103564853 (debug APK, iOS, API35 instrumentation, R8 instrumentation pass). Earlier main 4d56c60e CI: Bun 51090024322, Mobile 51090024363 pass. Production policy verified live: HTTP 200, SHA-256 b8d3dd087e49fb13cb480514c6183fe443f10c679c62ff4f1ffc762fb36edb91, matches source. POCO QA3 (run 50980823043, SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d) installed 2026-12-22; data preserved; launch smoke passed. New-build evidence 2026-12-22: emoji/rocket sticker export Cutlyra-39fd9241-8f87-4f8b-8739-c8399298c95c.mp4 (2,878,726 bytes; 720x720, 11.197 s, 336 video frames, mono 16-bit audio 11.243 s; SHA-256 a8a66faa92b745655936a2e360df487fdbcea18c66fe04ae8e5c813ee2b69194) saved to Gallery; pulled to audit/qa3-122b34fd-physical-retests/emoji-rocket-export-720p.mp4. Accessibility UI-tree audit on that build: 148 nodes, 90 clickable, 0 clickable elements without text/content-desc label; visible delete buttons ~90x91 px (~30 dp) flagged as below 48 dp (not changed). Original accessibility settings unchanged. POCO is now locked (deviceLocked=1, secure lock): screenshots are black and UI automation cannot reach the app, so remaining physical retests and performance remeasure are blocked until the owner unlocks the phone. Storage 93% used (~3.6 GB free); Gate D6 remains NOT RUN.",
   "pending_pr": null,
   "status": "IN PROGRESS",
   "ci": {
+    "main_60e0e270": {
+      "commit": "60e0e270a1eb1659b03154c7d49718517e230c29",
+      "bun_ci": {
+        "run": 51103565162,
+        "conclusion": "success"
+      },
+      "mobile_ci": {
+        "run": 51103564853,
+        "conclusion": "success"
+      },
+      "note": "PR #197 docs-only ledger merge; all jobs green"
+    },
     "bun_ci_on_canonical": {
       "run": 50976012204,
       "conclusion": "success",
@@ -216,13 +228,14 @@
       "cutlyra_packages": 7,
       "storage": {
         "size": "48G",
-        "used": "45953028 KB",
-        "free": "3764740 KB",
+        "used": "46063684 KB",
+        "free": "3654084 KB",
         "use_percent": 93
       },
       "accessibility_settings": "restored (accessibility_enabled=0, touch_exploration_enabled=0, service eu.darken.sdmse/...AutomationService)",
       "install_pending": "NONE - QA3 (run 50980823043, SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d) installed on POCO 2026-12-22 via device-scoped adb install -r (Success); data preserved; launch smoke passed.",
-      "storage_note": "93% used, ~3.6 GB free; Gate D6 remains NOT RUN. No owner files deleted."
+      "storage_note": "93% used, ~3.6 GB free; Gate D6 remains NOT RUN. No owner files deleted.",
+      "locked_state": "LOCKED 2026-12-23: deviceLocked=1 (secure lock); screen capture black; owner unlock required before further physical retests or performance remeasure."
     },
     "emulator_cutlyra_ci35": {
       "serial": "emulator-5554",
@@ -250,7 +263,11 @@
     "QA3 run 50769848276 on 53e30eae succeeded: SHA-256 7e82c2c4dd86c96390bbd94f7f57d42a5b4ffb38833eaa2967e0c9f1bf2db368, package app.cutlyra.editor.qa3, signer and web bundle identity verified. POCO device-scoped adb install -r failed with INSTALL_FAILED_USER_RESTRICTED: Install canceled by user; recorded as PENDING OWNER DEVICE APPROVAL, not retried.",
     "QA3 run 50980823043 on 122b34fd succeeded: SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d, package app.cutlyra.editor.qa3, signer verified (13:45:73:61:F9:F4:05:14:7C:8A:DA:63:DE:9C:4E:E8:76:81:63:83:F4:03:FF:AB:9A:FD:29:32:4C:E2:F7:CF), web bundle identity verified, emulator smoke passed. Installation on POCO awaits owner device approval.",
     "D-014 policy update deployed to production 2026-12-22: PR #196 merged as 4d56c60e (docs-only, no app code change); production site https://site-dcfc842ddace4944a7faea3dcc59ff84.freebuff.page/privacy-policy verified HTTP 200, SHA-256 b8d3dd087e49fb13cb480514c6183fe443f10c679c62ff4f1ffc762fb36edb91 matching both source copies; preview serves the same revision; README updated.",
-    "POCO QA3 installation completed 2026-12-22: device-scoped adb install -r /tmp/qa3-122b34fd/app-qa3.apk returned Success; installed APK SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d (run 50980823043 on 122b34fd), version 0.1.1 (versionCode 2), data preserved (firstInstallTime 2026-11-18 20:03:45 unchanged), lastUpdateTime 2026-12-22 20:26:22; launch smoke passed (MainActivity resumed, no crash/ANR in logcat). Storage remains 93% used; Gate D6 still NOT RUN."
+    "POCO QA3 installation completed 2026-12-22: device-scoped adb install -r /tmp/qa3-122b34fd/app-qa3.apk returned Success; installed APK SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d (run 50980823043 on 122b34fd), version 0.1.1 (versionCode 2), data preserved (firstInstallTime 2026-11-18 20:03:45 unchanged), lastUpdateTime 2026-12-22 20:26:22; launch smoke passed (MainActivity resumed, no crash/ANR in logcat). Storage remains 93% used; Gate D6 still NOT RUN.",
+    "Main 60e0e270 (PR #197 docs-only ledger merge) verified green: Bun CI 51103565162, Mobile CI 51103564853 (success).",
+    "New-build physical export evidence 2026-12-22 on QA3 65c2ab0d (Project 28, rocket sticker + 8-min audio): Export 720p completed with message 'Saved to Gallery - Movies/Cutlyra'; file Cutlyra-39fd9241-8f87-4f8b-8739-c8399298c95c.mp4, 2,878,726 bytes, 720x720, 11.197 s, 336 video frames (~30 fps), mono 16-bit audio 11.243 s, SHA-256 a8a66faa92b745655936a2e360df487fdbcea18c66fe04ae8e5c813ee2b69194; pulled to audit/qa3-122b34fd-physical-retests/emoji-rocket-export-720p.mp4. validate-export.py not run locally (ffmpeg/ffprobe not installed).",
+    "Accessibility UI-tree audit on new QA3 build 2026-12-22 (Projects screen): 148 nodes, 90 clickable, 0 clickable elements without text/content-desc label; visible delete buttons ~90x91 px (~30 dp) flagged as below the 48 dp target (not changed). Original accessibility settings unchanged (accessibility_enabled=0, touch_exploration_enabled=0, services as originally configured). TalkBack runtime acceptance NOT RUN.",
+    "POCO lock state 2026-12-23: dumpsys trust deviceLocked=1 (secure lock, trusted=0); screen capture is black and UI automation cannot reach the app. Remaining physical retests (waveform, animated rocket, D-019 import rejection, low-storage refusal), TalkBack runtime and performance remeasure are blocked until the owner unlocks the phone. No device settings changed."
   ],
   "defects_this_cycle": {
     "D-012": "FIXED in 850eb642 (PR #191): global video-export low-storage preflight before encoding. Required bytes = ceil((video bitrate + 192 kbps audio) x compressed duration) x 2 peak copies (temp output + Gallery copy on /data) + shared 16 MiB reserve. Refusal posts a clear storage error; no encoder start; instrumentation test proves refusal, no residue, retry success. Physical 10-min D6 still NOT RUN.",
@@ -263,9 +280,9 @@
     "source_audit": "PARTIAL - see AUDIT_COVERAGE.md (persistence/backup/storage now inspected 2026-12-21)",
     "unit_and_regression_suites": "PASS on 122b34fd (Bun 50976012204, Mobile 50976012233); PR #194 head green (Bun 50971637858, Mobile 50971637757); earlier 53e30eae and df9009d0 green",
     "android_instrumentation": "PASS on main 122b34fd (run 50976012233, API35 23m0s + R8 20m16s); PR #194 head green incl. BackupArchiveImportLimitsTest; earlier PR #191/#192/#193 heads green",
-    "physical_qa3_retests": "PARTIAL - QA3 run 50980823043 on 122b34fd built+identity-verified and now INSTALLED on POCO 2026-12-22 (SHA-256 65c2ab0d...6da02d, version 0.1.1/versionCode 2, data preserved, launch smoke passed). Key physical retests on the new build still to be run (waveform, emoji export, animated rocket, low-storage refusal if storage allows). Earlier physical evidence remains on 3ecb649e only.",
-    "gate_d6": "NOT RUN on physical POCO (93% used, ~3.6 GB free). Emulator low-storage exercise PARTIAL PASS (still materialization, 2026-12-20). Global video-export preflight covered by JVM + instrumentation tests (PR #191). 10-min project export not run.",
-    "talkback_accessibility": "NOT RUN (owner/agent session, settings must be restored). Source-level dialog name fixed (D-020 in 53e30eae); TalkBack acceptance still pending.",
+    "physical_qa3_retests": "PARTIAL - QA3 run 50980823043 on 122b34fd installed on POCO 2026-12-22 (SHA-256 65c2ab0d...6da02d, version 0.1.1/versionCode 2, data preserved, launch smoke passed). On this new build 2026-12-22: emoji/rocket sticker export PASS (Cutlyra-39fd9241...mp4, 2,878,726 bytes, 720x720, 11.197 s, 336 frames, mono audio; saved to Gallery). Accessibility UI-tree audit: 0 unlabeled clickable nodes; visible delete buttons ~30 dp flagged. Remaining on the new build NOT RUN and blocked while the POCO is locked: long-audio waveform, animated two-keyframe rocket, backup-import rejection (D-019), low-storage refusal, TalkBack runtime. Earlier physical evidence remains on 3ecb649e only.",
+    "gate_d6": "NOT RUN on physical POCO (93% used, ~3.6 GB free; device locked 2026-12-23). Emulator low-storage exercise PARTIAL PASS (still materialization, 2026-12-20). Global video-export preflight covered by JVM + instrumentation tests (PR #191). 10-min project export not run.",
+    "talkback_accessibility": "PARTIAL - source-level review + ADB UI-tree audit on QA3 65c2ab0d (Projects screen: 148 nodes, 90 clickable, 0 unlabeled; small visible delete targets ~30 dp flagged); D-020 dialog accessible names fixed in 53e30eae. Runtime TalkBack session NOT RUN; accessibility settings unchanged/restored exactly.",
     "subjective_audio_listening": "PENDING OWNER",
     "owner_interaction_feel": "PENDING OWNER",
     "security_privacy_audit": "Source re-audit done; D-013/D-016/D-017 fixed in 28e31f45; D-018 fixed in df9009d0; D-019 fixed in 122b34fd (bounded streaming import); D-014 policy source + production hosted policy updated and deployed 2026-12-22 (live SHA-256 b8d3dd08...edb91 matches source); Play Data Safety wording confirmation remains owner action.",
@@ -274,10 +291,11 @@
     "clean_release_equivalent_build": "QA3 on 3ecb649e exists; QA3 run 50769848276 (53e30eae) built+identity-verified (install pending owner approval at the time); QA3 run 50980823043 (122b34fd, SHA-256 65c2ab0d...6da02d) built+identity-verified and INSTALLED on POCO 2026-12-22 (data preserved, launch smoke passed); production AAB NOT BUILT.",
     "play_upload": "NOT AUTHORIZED",
     "independent_final_audits": "PARTIAL - two separate audit passes by the release agent on 2026-12-21; independent third-party audit not performed",
-    "qa_documentation_synchronized": "PARTIAL - release-ops ledger updated to 4d56c60e (D-014 policy PR #196 merged); D-014 policy deployed; POCO install recorded; D6/NOT RUN and GO blocked retained; older hashes kept as history"
+    "qa_documentation_synchronized": "PARTIAL - release-ops ledger updated to 60e0e270 (PR #197 docs-only); D-014 policy deployed; POCO install and new-build export evidence recorded; POCO lock blocker, D6/NOT RUN and GO blocked retained; older hashes kept as history"
   },
   "blockers": [
-    "Gate D6 on physical POCO unsafe (93% storage used); owner authorization for /data/local/tmp cleanup (~512M) or emulator/secondary device decision",
+    "POCO is locked (deviceLocked=1, secure lock) since 2026-12-23; owner must unlock the phone to continue physical retests (waveform, animated rocket, D-019 import rejection, low-storage refusal), TalkBack runtime and performance remeasure.",
+    "Gate D6 on physical POCO unsafe (93% storage used, ~3.6 GB free); owner authorization for /data/local/tmp cleanup (~512M) or emulator/secondary device decision",
     "Owner-only listening checks (bundled sounds, voiceover, NR A/B, ducking, export cancel+retry)",
     "Owner-only interaction checks (pinch+pan, trim handles, filmstrip feel)",
     "TalkBack acceptance",
@@ -285,5 +303,5 @@
     "Two independent final release audits not started",
     "Production AAB dispatch and Play upload authorization"
   ],
-  "next_action": "Main is at 4d56c60e (PR #196 D-014 policy docs-only on code canonical 122b34fd). Code canonical 122b34fd CI green (Bun 50976012204, Mobile 50976012233). D-014 policy source + production hosted policy updated and verified live; Play Data Safety wording confirmation remains owner action. QA3 (run 50980823043, SHA-256 65c2ab0d...6da02d) is now installed on the POCO (device-scoped adb install -r Success, data preserved, launch smoke passed). Remaining: key physical retests on the new QA3 build; TalkBack/accessibility session; performance remeasure; Gate D6 NOT RUN (POCO storage 93% used); two independent final audits; production AAB/Play authorization (owner). No production AAB or Play upload."
+  "next_action": "Main is at 60e0e270 (PR #197 docs-only ledger on code canonical 122b34fd). Main CI on 60e0e270 green (Bun 51103565162, Mobile 51103564853). QA3 (run 50980823043, SHA-256 65c2ab0d...6da02d) is installed on the POCO; emoji/rocket export on the new build is verified (Cutlyra-39fd9241...mp4), and the accessibility UI-tree audit is recorded. The POCO is locked (deviceLocked=1), so remaining physical retests and performance remeasure wait for the owner to unlock the phone. Gate D6 remains NOT RUN (storage 93% used); Play Data Safety wording draft is ready for owner confirmation; two independent final audits are not done as independent (only researcher subagents without repo access; not usable); production AAB/Play upload NOT AUTHORIZED. No production AAB or Play upload."
 }
