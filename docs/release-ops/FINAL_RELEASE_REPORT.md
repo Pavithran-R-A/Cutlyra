@@ -4,15 +4,16 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 
 ## Current canonical state
 
-- Branch `main`, HEAD `4d56c60e5135906ed19dc13b86fa1924259abf25`
-  (PR #196: D-014 privacy policy disclosure + production redeploy, docs-only,
-  on code canonical `122b34fd0f60a4728cde87abca610256aa78a43a` = PR #194:
+- Branch `main`, HEAD `60e0e270a1eb1659b03154c7d49718517e230c29`
+  (PR #197: docs-only ledger merge on code canonical
+  `122b34fd0f60a4728cde87abca610256aa78a43a` = PR #194:
   D-019 streaming backup import with resource caps on PR #193: D-020
   accessible dialog names `53e30eae` on PR #192: D-018 backup manifest
   extension validation `df9009d0` on PR #191: D-012 global video-export
   low-storage preflight `850eb642`).
-- CI on `122b34fd`: Bun CI 50976012204, Mobile CI 50976012233 (all four
-  Mobile jobs green). PR #194 head green: Bun 50971637858 / Mobile
+- Main CI on `60e0e270`: Bun 51103565162, Mobile 51103564853 (green).
+  Code canonical `122b34fd`: Bun CI 50976012204, Mobile CI 50976012233 (all
+  four Mobile jobs green). PR #194 head green: Bun 50971637858 / Mobile
   50971637757 (API35 17m57s, R8 20m43s, debug APK, iOS). Earlier
   `53e30eae` green: Bun 50760698344 / Mobile 50760698611; `df9009d0`
   green: Bun 50725012742 / Mobile 50725012777.
@@ -80,6 +81,25 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 - Persistence/backup/storage source audit 2026-12-21 recorded in
   `AUDIT_COVERAGE.md`; residual D-019 (import buffers all entries in
   memory, no cap) recorded; D-020 fixed in `53e30eae`.
+- New-build physical evidence 2026-12-22/23 on QA3 `65c2ab0d` (evidence in
+  `audit/qa3-122b34fd-physical-retests/`): emoji/rocket export PASS
+  (`Cutlyra-39fd9241...mp4`, 2,878,726 bytes, 720x720, 11.197 s, 336 frames,
+  mono audio; rocket rendered from ~6.5 s; ffmpeg -xerror decode exit 0);
+  long-audio 8-min waveform PASS (waveform at 00:04 and 07:47, scroll to
+  08:00; PSS 260,798-263,800 KB); animated two-keyframe rocket export PASS
+  (`Cutlyra-5bcd1797...mp4`, 5,482,387 bytes, SHA-256
+  `5f8e0f6c...4d7a6`, 1280x720, 10.041 s, 241 frames, mono audio; centroid
+  (310,146)@0s -> (494,181)@0.5s -> (662,212)@1.0s -> (862,258)@1.6s ->
+  holds @3.0s -> absent @5.0s; decode exit 0); export memory PSS 259,931 KB
+  idle -> 610,915 KB peak -> 287,746 KB after, no crash/ANR;
+  D-019 path-traversal archive rejected on device; D-018 unsafe-extension
+  archive rejected on device; no project created; test archives removed.
+  `validate-export.py` was not run locally (ffprobe not installed; ffmpeg
+  decode and container metadata were checked directly).
+- Accessibility UI-tree audit 2026-12-22 on QA3 `65c2ab0d`: 148 nodes,
+  90 clickable, 0 clickable elements without text/content-desc label;
+  visible delete buttons ~90x91 px (~30 dp) flagged as below the 48 dp
+  target (not changed). Settings unchanged.
 - D-014 behavior verified: `RECORD_AUDIO` requested only when voiceover
   recording starts; takes in app-private `noBackupFilesDir/generated`; no
   network.
@@ -95,22 +115,28 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
   partial only).
 - TalkBack/accessibility acceptance (NOT RUN); D-020 fixed in code.
 - Owner subjective listening and interaction checks (PENDING OWNER).
-- Performance re-measure on the current candidate (NOT REMEASURED).
+- Performance re-measure on the current candidate: PARTIAL (export memory
+  and waveform memory measured on QA3 `65c2ab0d` 2026-12-23; full D1-D5 and
+  D6 not rerun).
 - D-014: policy source + production hosted policy updated and deployed
   2026-12-22 (live SHA-256 `b8d3dd08...edb91` matches source); Play Data
   Safety wording confirmation remains (OWNER).
 - QA3 installation on the POCO COMPLETED 2026-12-22 for run 50980823043
   (`122b34fd`, SHA-256 `65c2ab0d...6da02d`); device-scoped `adb install -r`
   returned Success; data preserved; launch smoke passed. Key physical
-  retests on the new build remain to be run.
+  retests on the new build PASS 2026-12-23 (emoji/rocket export, long-audio
+  waveform, animated two-keyframe rocket export, D-018/D-019 archive
+  rejection). Remaining: low-storage refusal (not run on POCO; storage 93%
+  used), TalkBack runtime, full D1-D5 performance remeasure, Gate D6.
 - Production AAB preparation and Play upload (NOT AUTHORIZED).
-- Two independent final release audits (NOT STARTED as independent).
+- Two independent final release audits (NOT DONE as independent; local
+  researcher subagents have no repository access).
 
 ## Evidence paths
 
-- Physical retests: `audit/qa3-3ecb649e-physical-retests/` (local evidence
-  directory; screenshots, extracted frames, `rocket-centroid.txt`,
-  `emulator-remaining-results.txt`).
+- Physical retests: `audit/qa3-3ecb649e-physical-retests/` (on the earlier
+  build) and `audit/qa3-122b34fd-physical-retests/` (new build: RESULTS.txt,
+  exported MP4s, extracted frames, screenshots, crafted test archives).
 - QA checklists: `docs/qa/CONSOLIDATED_ACCEPTANCE_CHECKLIST.md`,
   `docs/qa/OWNER_PENDING_CHECKS_2026-12-19.md`.
 - Test/CI details: `docs/release-ops/RELEASE_STATE.json`,

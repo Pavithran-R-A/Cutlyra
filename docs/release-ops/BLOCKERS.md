@@ -3,7 +3,7 @@
 ## External / owner-authorization blockers
 
 1. **Gate D6 physical storage safety** - POCO `CIUWEMJBPBDUWC7D` reports
-   `/data` 48 G, 45,953,028 KB used, 3,764,740 KB free, 93% used. D6 stays
+   `/data` 48 G, 46,048,016 KB used, 3,669,752 KB free, 93% used. D6 stays
    NOT RUN. Safe options: owner approves deletion of ~512 M disposable agent
    artifacts in `/data/local/tmp` (not owner media), or D6 is run on an
    emulator/disposable device and recorded as such. Never delete owner files.

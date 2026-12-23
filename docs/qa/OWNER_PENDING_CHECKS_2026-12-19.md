@@ -26,6 +26,19 @@ the device-side prompt. The POCO still runs QA3 `3ecb649e`. Fresh QA3 run
 package `app.cutlyra.editor.qa3`, signer and web bundle verified, emulator
 smoke passed); installation on the POCO also awaits owner device approval.
 
+Note 2026-12-23: QA3 (run 50980823043 on `122b34fd`, SHA-256
+`65c2ab0d...6da02d`) is installed on the POCO (2026-12-22, data preserved,
+launch smoke passed). On this new build the agent re-verified items 8-10
+(emoji/rocket export, long-audio 8-min waveform, animated two-keyframe
+rocket export with measured motion), plus D-019 path-traversal archive and
+D-018 unsafe-extension archive rejection (both rejected on device; no project
+created), and ran an automated accessibility UI-tree audit (0 unlabeled
+clickable nodes; visible delete buttons ~30 dp flagged, not changed).
+Evidence in `audit/qa3-122b34fd-physical-retests/`. Still NOT RUN on the new
+build: low-storage refusal (storage 93% used), TalkBack runtime (item 14),
+full D1-D5 performance remeasure. The 2026-12-22 note below about pending
+install is history.
+
 ## A. Listening (owner only, ~5 min)
 
 1. Bundled sound preview audible in Audio panel (8 tones, peak -4.44 dB).
