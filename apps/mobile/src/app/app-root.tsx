@@ -599,7 +599,9 @@ function ProjectCard({
 				disabled={disabled}
 				onClick={onDelete}
 			>
-				⋯
+				<span className="kc-home__more-glyph" aria-hidden="true">
+					⋯
+				</span>
 			</button>
 		</li>
 	);
