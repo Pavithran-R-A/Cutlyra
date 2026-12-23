@@ -8,9 +8,11 @@ Code unchanged since `122b34fd` (CI green: Bun 50976012204, Mobile 50976012233).
 
 ## Engineering remaining
 
-1. POCO is LOCKED since 2026-12-23 (`dumpsys trust`: `deviceLocked=1`); screen
-   capture is black and UI automation cannot reach the app. The owner must
-   unlock the phone before any further physical test. Do not try passcodes.
+1. POCO is on the lock screen since 2026-12-23 (Face unlock / pattern prompt;
+   'Couldn't recognise you'). `dumpsys trust` reported `deviceLocked=0` while
+   the lock screen was visible, so trust flags alone are unreliable. The owner
+   must unlock the phone before any further physical test. Do not try
+   passcodes.
 2. On QA3 `65c2ab0d` (run 50980823043, installed 2026-12-22, data preserved,
    launch smoke passed) the emoji/rocket sticker export is verified: 720p
    export from Project 28 saved `Cutlyra-39fd9241-8f87-4f8b-8739-c8399298c95c.mp4`

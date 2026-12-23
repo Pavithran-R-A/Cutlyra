@@ -44,8 +44,9 @@ See `RELEASE_STATE.json` for the machine-readable snapshot and
   installed on the POCO (2026-12-22, device-scoped `adb install -r`
   Success, data preserved, launch smoke passed). On this build the
   emoji/rocket export PASS (`Cutlyra-39fd9241...mp4`, 2,878,726 bytes,
-  720x720, 11.197 s, 336 frames, mono audio). POCO locked 2026-12-23
-  (`deviceLocked=1`): remaining physical retests wait for owner unlock.
+  720x720, 11.197 s, 336 frames, mono audio). POCO on lock screen 2026-12-23
+  (Face unlock / pattern prompt): remaining physical retests wait for
+  owner unlock.
 - Emulator `cutlyra_ci35` (API 35): all 44 debug instrumentation classes pass
   (debug build on `3ecb649e`).
 

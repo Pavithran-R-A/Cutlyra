@@ -115,8 +115,8 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 - QA3 installation on the POCO COMPLETED 2026-12-22 for run 50980823043
   (`122b34fd`, SHA-256 `65c2ab0d...6da02d`); device-scoped `adb install -r`
   returned Success; data preserved; launch smoke passed. Emoji/rocket
-  export PASS on the new build. POCO is LOCKED since 2026-12-23
-  (`deviceLocked=1`); remaining physical retests (waveform, animated
+  export PASS on the new build. POCO is on the lock screen since 2026-12-23
+  (Face unlock / pattern prompt); remaining physical retests (waveform, animated
   rocket, D-019 import rejection, low-storage refusal), TalkBack runtime
   and performance remeasure are blocked until the owner unlocks it.
 - Production AAB preparation and Play upload (NOT AUTHORIZED).

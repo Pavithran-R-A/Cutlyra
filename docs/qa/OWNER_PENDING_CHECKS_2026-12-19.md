@@ -32,8 +32,8 @@ launch smoke passed). On this new build the agent verified the emoji/rocket
 sticker export (720p; `Cutlyra-39fd9241-8f87-4f8b-8739-c8399298c95c.mp4`,
 2,878,726 bytes, 720x720, 11.197 s, 336 frames, mono audio) and ran an
 automated accessibility UI-tree audit (0 unlabeled clickable nodes; visible
-delete buttons ~30 dp flagged, not changed). The POCO is now LOCKED
-(`deviceLocked=1`, 2026-12-23): the owner must unlock the phone before the
+delete buttons ~30 dp flagged, not changed). The POCO is now on the lock screen
+(Face unlock / pattern prompt, 2026-12-23): the owner must unlock the phone before the
 remaining new-build physical retests (items 8, 9, 10 re-run, plus D-019
 backup-import rejection and low-storage refusal if safe), TalkBack runtime
 (item 14) and performance remeasure. The 2026-12-22 note below about
