@@ -28,16 +28,16 @@ smoke passed); installation on the POCO also awaits owner device approval.
 
 Note 2026-12-23: QA3 (run 50980823043 on `122b34fd`, SHA-256
 `65c2ab0d...6da02d`) is installed on the POCO (2026-12-22, data preserved,
-launch smoke passed). On this new build the agent verified the emoji/rocket
-sticker export (720p; `Cutlyra-39fd9241-8f87-4f8b-8739-c8399298c95c.mp4`,
-2,878,726 bytes, 720x720, 11.197 s, 336 frames, mono audio) and ran an
-automated accessibility UI-tree audit (0 unlabeled clickable nodes; visible
-delete buttons ~30 dp flagged, not changed). The POCO is now on the lock screen
-(Face unlock / pattern prompt, 2026-12-23): the owner must unlock the phone before the
-remaining new-build physical retests (items 8, 9, 10 re-run, plus D-019
-backup-import rejection and low-storage refusal if safe), TalkBack runtime
-(item 14) and performance remeasure. The 2026-12-22 note below about
-pending install is history.
+launch smoke passed). On this new build the agent re-verified items 8-10
+(emoji/rocket export, long-audio 8-min waveform, animated two-keyframe
+rocket export with measured motion), plus D-019 path-traversal archive and
+D-018 unsafe-extension archive rejection (both rejected on device; no project
+created), and ran an automated accessibility UI-tree audit (0 unlabeled
+clickable nodes; visible delete buttons ~30 dp flagged, not changed).
+Evidence in `audit/qa3-122b34fd-physical-retests/`. Still NOT RUN on the new
+build: low-storage refusal (storage 93% used), TalkBack runtime (item 14),
+full D1-D5 performance remeasure. The 2026-12-22 note below about pending
+install is history.
 
 ## A. Listening (owner only, ~5 min)
 

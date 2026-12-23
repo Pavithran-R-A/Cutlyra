@@ -2,16 +2,8 @@
 
 ## External / owner-authorization blockers
 
-0. **POCO on lock screen (2026-12-23)** - UI tree and screenshot show the
-   MIUI lock screen (Face unlock / pattern prompt; "Couldn't recognise you").
-   `dumpsys trust` reported `deviceLocked=0` and `isKeyguardShowing=false`
-   while the lock screen was visible, so trust flags alone are unreliable.
-   The app UI is not reachable by automation. The owner must unlock
-   `CIUWEMJBPBDUWC7D` before the remaining physical retests (waveform, animated
-   rocket, D-019 import rejection, low-storage refusal), TalkBack runtime and
-   performance remeasure.
 1. **Gate D6 physical storage safety** - POCO `CIUWEMJBPBDUWC7D` reports
-   `/data` 48 G, 46,063,684 KB used, 3,654,084 KB free, 93% used. D6 stays
+   `/data` 48 G, 46,048,016 KB used, 3,669,752 KB free, 93% used. D6 stays
    NOT RUN. Safe options: owner approves deletion of ~512 M disposable agent
    artifacts in `/data/local/tmp` (not owner media), or D6 is run on an
    emulator/disposable device and recorded as such. Never delete owner files.

@@ -6,37 +6,40 @@ PR #193 `53e30eae` D-020, PR #192 `df9009d0` D-018, PR #191 `850eb642` D-012).
 Main CI on `60e0e270`: Bun 51103565162, Mobile 51103564853 (all jobs green).
 Code unchanged since `122b34fd` (CI green: Bun 50976012204, Mobile 50976012233).
 
+## Done on the new QA3 build (`65c2ab0d`, run 50980823043, installed 2026-12-22)
+
+- Emoji/rocket sticker export: PASS (`Cutlyra-39fd9241...mp4`, 2,878,726 bytes,
+  720x720, 11.197 s, 336 frames, mono audio; rocket emoji rendered from ~6.5 s;
+  decode exit 0; SHA-256 `a8a66faa...69194`).
+- Long-audio 8-min waveform: PASS (Project 17; waveform seen at 00:04 and 07:47;
+  timeline scrolls to 08:00; no crash; PSS 260,798-263,800 KB).
+- Animated two-keyframe rocket export: PASS (`Cutlyra-5bcd1797...mp4`, 5,482,387
+  bytes, 1280x720, 10.041 s, 241 frames, mono audio; centroid (310,146)@0s ->
+  (862,258)@1.6s -> holds @3.0s -> absent @5.0s; decode exit 0; SHA-256
+  `5f8e0f6c...4d7a6`). Memory: PSS 259,931 KB idle -> 610,915 KB peak ->
+  287,746 KB after; no crash/ANR.
+- D-019 path-traversal archive rejected on device; D-018 unsafe-extension archive
+  rejected on device; no project created; test archives removed.
+- Evidence: `audit/qa3-122b34fd-physical-retests/` (`RESULTS.txt`, exports,
+  extracted frames, screenshots).
+
 ## Engineering remaining
 
-1. POCO is on the lock screen since 2026-12-23 (Face unlock / pattern prompt;
-   'Couldn't recognise you'). `dumpsys trust` reported `deviceLocked=0` while
-   the lock screen was visible, so trust flags alone are unreliable. The owner
-   must unlock the phone before any further physical test. Do not try
-   passcodes.
-2. On QA3 `65c2ab0d` (run 50980823043, installed 2026-12-22, data preserved,
-   launch smoke passed) the emoji/rocket sticker export is verified: 720p
-   export from Project 28 saved `Cutlyra-39fd9241-8f87-4f8b-8739-c8399298c95c.mp4`
-   (2,878,726 bytes; 720x720, 11.197 s, 336 frames, mono audio; SHA-256
-   `a8a66faa...69194`); evidence pulled to
-   `audit/qa3-122b34fd-physical-retests/emoji-rocket-export-720p.mp4`.
-   Accessibility UI-tree audit recorded (0 unlabeled clickable nodes; visible
-   delete buttons ~30 dp flagged, not changed). Settings unchanged.
-3. After the owner unlocks the POCO, run the remaining new-build physical
-   retests: long-audio waveform, animated two-keyframe rocket, backup-import
-   rejection (D-019), low-storage refusal only if safe.
-4. Performance remeasure (D1-D5) on the current candidate after unlock; D6
-   stays NOT RUN until the owner decides on device storage.
-5. TalkBack runtime session (save and restore settings exactly); currently
-   NOT RUN.
-6. D-014 Play Data Safety wording: draft ready in `docs/PLAY_STORE_RELEASE.md`
-   (Data Safety section) for owner confirmation; nothing submitted.
-7. Two independent final release audits: NOT DONE as independent. The local
-   researcher subagents have no repository access, so they cannot audit.
-   Needs separate reviewers or separate audit contexts with repo access.
+1. Full D1-D5 performance remeasure on the current candidate and Gate D6: NOT
+   RUN (POCO storage 93% used, ~3.6 GB free). Partial export memory recorded.
+2. TalkBack runtime session (save and restore settings exactly): NOT RUN;
+   source review + UI-tree audit done (0 unlabeled clickable nodes; visible
+   delete buttons ~30 dp flagged, not changed).
+3. Low-storage refusal physical retest: not run on POCO (storage unsafe);
+   covered by JVM + instrumentation tests and prior emulator exercise.
+4. D-014 Play Data Safety wording: draft ready in `docs/PLAY_STORE_RELEASE.md`
+   for owner confirmation; nothing submitted.
+5. Two independent final release audits: not done as independent (local
+   researcher subagents have no repository access). Needs separate reviewers
+   or separate audit contexts with repo access.
 
 ## Owner actions
 
-- Unlock the POCO `CIUWEMJBPBDUWC7D` so physical retests can continue.
 - See `docs/qa/OWNER_PENDING_CHECKS_2026-12-19.md` (items 1-7, 11-12,
   14-15, 17-19). Do not infer any of them.
 - D-014: confirm the Play Data Safety wording for local voiceover microphone

@@ -81,14 +81,21 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 - Persistence/backup/storage source audit 2026-12-21 recorded in
   `AUDIT_COVERAGE.md`; residual D-019 (import buffers all entries in
   memory, no cap) recorded; D-020 fixed in `53e30eae`.
-- New-build physical evidence 2026-12-22 on QA3 `65c2ab0d` (Project 28,
-  rocket sticker + 8-min audio): 720p export completed and saved to
-  Gallery `Movies/Cutlyra` as
-  `Cutlyra-39fd9241-8f87-4f8b-8739-c8399298c95c.mp4` (2,878,726 bytes;
-  720x720, 11.197 s, 336 video frames, mono 16-bit audio; SHA-256
-  `a8a66faa92b745655936a2e360df487fdbcea18c66fe04ae8e5c813ee2b69194`).
-  Pulled to `audit/qa3-122b34fd-physical-retests/`.
-  `validate-export.py` was not run locally (no ffmpeg/ffprobe).
+- New-build physical evidence 2026-12-22/23 on QA3 `65c2ab0d` (evidence in
+  `audit/qa3-122b34fd-physical-retests/`): emoji/rocket export PASS
+  (`Cutlyra-39fd9241...mp4`, 2,878,726 bytes, 720x720, 11.197 s, 336 frames,
+  mono audio; rocket rendered from ~6.5 s; ffmpeg -xerror decode exit 0);
+  long-audio 8-min waveform PASS (waveform at 00:04 and 07:47, scroll to
+  08:00; PSS 260,798-263,800 KB); animated two-keyframe rocket export PASS
+  (`Cutlyra-5bcd1797...mp4`, 5,482,387 bytes, SHA-256
+  `5f8e0f6c...4d7a6`, 1280x720, 10.041 s, 241 frames, mono audio; centroid
+  (310,146)@0s -> (494,181)@0.5s -> (662,212)@1.0s -> (862,258)@1.6s ->
+  holds @3.0s -> absent @5.0s; decode exit 0); export memory PSS 259,931 KB
+  idle -> 610,915 KB peak -> 287,746 KB after, no crash/ANR;
+  D-019 path-traversal archive rejected on device; D-018 unsafe-extension
+  archive rejected on device; no project created; test archives removed.
+  `validate-export.py` was not run locally (ffprobe not installed; ffmpeg
+  decode and container metadata were checked directly).
 - Accessibility UI-tree audit 2026-12-22 on QA3 `65c2ab0d`: 148 nodes,
   90 clickable, 0 clickable elements without text/content-desc label;
   visible delete buttons ~90x91 px (~30 dp) flagged as below the 48 dp
@@ -108,17 +115,19 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
   partial only).
 - TalkBack/accessibility acceptance (NOT RUN); D-020 fixed in code.
 - Owner subjective listening and interaction checks (PENDING OWNER).
-- Performance re-measure on the current candidate (NOT REMEASURED).
+- Performance re-measure on the current candidate: PARTIAL (export memory
+  and waveform memory measured on QA3 `65c2ab0d` 2026-12-23; full D1-D5 and
+  D6 not rerun).
 - D-014: policy source + production hosted policy updated and deployed
   2026-12-22 (live SHA-256 `b8d3dd08...edb91` matches source); Play Data
   Safety wording confirmation remains (OWNER).
 - QA3 installation on the POCO COMPLETED 2026-12-22 for run 50980823043
   (`122b34fd`, SHA-256 `65c2ab0d...6da02d`); device-scoped `adb install -r`
-  returned Success; data preserved; launch smoke passed. Emoji/rocket
-  export PASS on the new build. POCO is on the lock screen since 2026-12-23
-  (Face unlock / pattern prompt); remaining physical retests (waveform, animated
-  rocket, D-019 import rejection, low-storage refusal), TalkBack runtime
-  and performance remeasure are blocked until the owner unlocks it.
+  returned Success; data preserved; launch smoke passed. Key physical
+  retests on the new build PASS 2026-12-23 (emoji/rocket export, long-audio
+  waveform, animated two-keyframe rocket export, D-018/D-019 archive
+  rejection). Remaining: low-storage refusal (not run on POCO; storage 93%
+  used), TalkBack runtime, full D1-D5 performance remeasure, Gate D6.
 - Production AAB preparation and Play upload (NOT AUTHORIZED).
 - Two independent final release audits (NOT DONE as independent; local
   researcher subagents have no repository access).
@@ -126,8 +135,8 @@ Status: **IN PROGRESS** - not yet release ready. Do not publish.
 ## Evidence paths
 
 - Physical retests: `audit/qa3-3ecb649e-physical-retests/` (on the earlier
-  build) and `audit/qa3-122b34fd-physical-retests/` (new build: emoji/rocket
-  export MP4).
+  build) and `audit/qa3-122b34fd-physical-retests/` (new build: RESULTS.txt,
+  exported MP4s, extracted frames, screenshots, crafted test archives).
 - QA checklists: `docs/qa/CONSOLIDATED_ACCEPTANCE_CHECKLIST.md`,
   `docs/qa/OWNER_PENDING_CHECKS_2026-12-19.md`.
 - Test/CI details: `docs/release-ops/RELEASE_STATE.json`,

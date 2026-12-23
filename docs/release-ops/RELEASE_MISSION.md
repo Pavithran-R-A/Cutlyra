@@ -42,11 +42,12 @@ See `RELEASE_STATE.json` for the machine-readable snapshot and
   `65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d`,
   package `app.cutlyra.editor.qa3`, signer and web bundle verified) is
   installed on the POCO (2026-12-22, device-scoped `adb install -r`
-  Success, data preserved, launch smoke passed). On this build the
-  emoji/rocket export PASS (`Cutlyra-39fd9241...mp4`, 2,878,726 bytes,
-  720x720, 11.197 s, 336 frames, mono audio). POCO on lock screen 2026-12-23
-  (Face unlock / pattern prompt): remaining physical retests wait for
-  owner unlock.
+  Success, data preserved, launch smoke passed). On this build (2026-12-23)
+  PASS: emoji/rocket export, long-audio 8-min waveform, animated
+  two-keyframe rocket export (measured motion), D-019 path-traversal archive
+  rejection and D-018 unsafe-extension archive rejection. Evidence in
+  `audit/qa3-122b34fd-physical-retests/`. TalkBack runtime, full D1-D5
+  remeasure and Gate D6 remain open.
 - Emulator `cutlyra_ci35` (API 35): all 44 debug instrumentation classes pass
   (debug build on `3ecb649e`).
 
