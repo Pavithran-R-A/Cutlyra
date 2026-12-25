@@ -48,6 +48,7 @@ export async function runStorageMigrations({
 
 	const orderedMigrations = [...migrations].sort((a, b) => a.from - b.from);
 	let migratedCount = 0;
+	let failedCount = 0;
 	let migrationStartTime: number | null = null;
 
 	for (const project of projects) {
@@ -81,24 +82,38 @@ export async function runStorageMigrations({
 			projectName,
 		});
 
-		for (const migration of orderedMigrations) {
-			if (migration.from !== currentVersion) {
-				continue;
+		// One project that cannot be read or written must not take the whole
+		// library down. Before this guard a single failing `set` (a full disk is
+		// the realistic trigger) rejected the run, which left the app unable to
+		// list projects at all -- and therefore unable to delete the offending
+		// project. A skipped project simply keeps its last successfully written
+		// version and is retried on the next launch; every other project opens.
+		try {
+			for (const migration of orderedMigrations) {
+				if (migration.from !== currentVersion) {
+					continue;
+				}
+
+				const result = await migration.run({
+					projectId,
+					project: projectRecord,
+				});
+
+				if (result.skipped) {
+					break;
+				}
+
+				await projectsAdapter.set({ key: projectId, value: result.project });
+				migratedCount++;
+				currentVersion = migration.to;
+				projectRecord = result.project;
 			}
-
-			const result = await migration.run({
-				projectId,
-				project: projectRecord,
-			});
-
-			if (result.skipped) {
-				break;
-			}
-
-			await projectsAdapter.set({ key: projectId, value: result.project });
-			migratedCount++;
-			currentVersion = migration.to;
-			projectRecord = result.project;
+		} catch (error) {
+			failedCount++;
+			console.error(
+				`Project migration failed for ${projectId}; leaving it at v${currentVersion}`,
+				error,
+			);
 		}
 	}
 
@@ -118,6 +133,12 @@ export async function runStorageMigrations({
 		toVersion: null,
 		projectName: null,
 	});
+
+	if (failedCount > 0) {
+		console.error(
+			`Storage migration: ${failedCount} project(s) could not be migrated and were left at their previous version`,
+		);
+	}
 
 	return { migratedCount };
 }
