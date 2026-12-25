@@ -1,49 +1,63 @@
 # Next action
 
-Main is at `60e0e270a1eb1659b03154c7d49718517e230c29` (PR #197 docs-only ledger
-merge, commit `06ca84d1`, on code canonical `122b34fd` = PR #194 D-019 on
-PR #193 `53e30eae` D-020, PR #192 `df9009d0` D-018, PR #191 `850eb642` D-012).
-Main CI on `60e0e270`: Bun 51103565162, Mobile 51103564853 (all jobs green).
-Code unchanged since `122b34fd` (CI green: Bun 50976012204, Mobile 50976012233).
+Main is `de97d50d` (PR #202 merge). Code canonical is `b3808ba0`; main's tree is
+identical to it (`git rev-parse de97d50d^{tree} b3808ba0^{tree}` -> both
+`0f885139f11a85062e7d11762af56c8f57d8ce39`).
 
-## Done on the new QA3 build (`65c2ab0d`, run 50980823043, installed 2026-12-22)
+## Ledger
 
-- Emoji/rocket sticker export: PASS (`Cutlyra-39fd9241...mp4`, 2,878,726 bytes,
-  720x720, 11.197 s, 336 frames, mono audio; rocket emoji rendered from ~6.5 s;
-  decode exit 0; SHA-256 `a8a66faa...69194`).
-- Long-audio 8-min waveform: PASS (Project 17; waveform seen at 00:04 and 07:47;
-  timeline scrolls to 08:00; no crash; PSS 260,798-263,800 KB).
-- Animated two-keyframe rocket export: PASS (`Cutlyra-5bcd1797...mp4`, 5,482,387
-  bytes, 1280x720, 10.041 s, 241 frames, mono audio; centroid (310,146)@0s ->
-  (862,258)@1.6s -> holds @3.0s -> absent @5.0s; decode exit 0; SHA-256
-  `5f8e0f6c...4d7a6`). Memory: PSS 259,931 KB idle -> 610,915 KB peak ->
-  287,746 KB after; no crash/ANR.
-- D-019 path-traversal archive rejected on device; D-018 unsafe-extension archive
-  rejected on device; no project created; test archives removed.
-- Evidence: `audit/qa3-122b34fd-physical-retests/` (`RESULTS.txt`, exports,
-  extracted frames, screenshots).
+`DEFECT_LEDGER.md` carries D-001..D-030. Fixed in this cycle: D-021 (non-reproducible
+lockfile), D-022 (autosave unhandled rejection that also made the canonical gate red),
+D-023 (cross-project custody-prune data loss), D-024 (storage migration lockout).
+Open: **D-025 (P1)**, D-026/D-027/D-028 (P2), D-029/D-030 (P3), and D-010/D-011 (external).
 
-## Engineering remaining
+## Floor state verified 2026-12-25
 
-1. Full D1-D5 performance remeasure on the current candidate and Gate D6: NOT
-   RUN (POCO storage 93% used, ~3.6 GB free). Partial export memory recorded.
-2. TalkBack runtime session (save and restore settings exactly): NOT RUN;
-   source review + UI-tree audit done (0 unlabeled clickable nodes; visible
-   delete buttons ~30 dp flagged, not changed).
-3. Low-storage refusal physical retest: not run on POCO (storage unsafe);
-   covered by JVM + instrumentation tests and prior emulator exercise.
-4. D-014 Play Data Safety wording: draft ready in `docs/PLAY_STORE_RELEASE.md`
-   for owner confirmation; nothing submitted.
-5. Two independent final release audits: not done as independent (local
-   researcher subagents have no repository access). Needs separate reviewers
-   or separate audit contexts with repo access.
+- PR #200 merged `973b7223`: all seven CI checks green; local canonical gate went from
+  1393 pass / 1 fail on main to 1395 pass / 0 fail.
+- PR #202 merged `de97d50d`: all seven CI checks green (API35 instrumentation 21m11s,
+  R8 20m29s); local canonical gate 1397 pass / 0 fail; `bun test packages/editor-core`
+  995 pass / 0 fail across 114 files; `tsc --noEmit` clean for `editor-core` and `mobile-ui`;
+  Android debug APK job confirms the Kotlin change compiles.
+- Two independent adversarial audits with repository access completed (gate 20).
 
-## Owner actions
+## Next executable actions, in order
 
-- See `docs/qa/OWNER_PENDING_CHECKS_2026-12-19.md` (items 1-7, 11-12,
-  14-15, 17-19). Do not infer any of them.
-- D-014: confirm the Play Data Safety wording for local voiceover microphone
-  use (draft in `docs/PLAY_STORE_RELEASE.md`).
-- Gate D6: approve `/data/local/tmp` cleanup (~512 MB) on the POCO or
-  accept the emulator alternative.
-- Production AAB dispatch and Play upload require explicit authorization.
+1. **Owner: replug the POCO.** `adb devices` has shown `CIUWEMJBPBDUWC7D  offline` since
+   mid-session. The Windows PnP node is present and OK but no ADB interface enumerates.
+   Unlock the phone, set USB mode to File transfer, re-accept the debugging prompt.
+2. **Fix D-025.** In `apps/mobile/android/app/src/main/java/app/cutlyra/editor/backup/BackupArchive.kt`,
+   before extracting any entry, total the central directory's uncompressed sizes and refuse
+   with a clear message when `StatFs(noBackupFilesDir).availableBytes` minus the shared
+   16 MiB reserve cannot cover it. Add a JVM case to `BackupArchiveLimitsJvmTest`.
+3. **Rebuild the release artifact from `de97d50d`** on a machine with disk headroom (needs
+   ~6.3 GB; this host had 6.8 GB free and previously dropped to 36 MB during the same build).
+   Replicate `.github/workflows/play-bundle.yml`; verify with `unzip -t`, `jarsigner -verify`,
+   the ten required entries, `verify_web_bundle.py apk --allow-pruned-qa` and 16 KB ELF checks;
+   record the new SHA-256s and replace
+   `C:/Users/Pavithran R A/Documents/Cutlyra-Private/Release/cutlyra-0.1.1-rc-2026-12-25-973b7223/`.
+4. **Dispatch `qa3-apk.yml` on main** and install device-scoped (`adb install -r`, never
+   uninstall, preserve data). Approving the `qa3-signing` environment is a human step.
+5. **Run Gate D6** with the prepared fixture `C:/Users/Pavithran R A/tmp/cutlyra-d6/d6-motion.mp4`
+   (1280x720@30, 600.0 s, 18000 frames, h264+aac, 12,475,084 B; push to
+   `/sdcard/Movies/CutlyraFixtures/`). Import, place on the timeline, export 720p30, pull the
+   result and validate with
+   `python scripts/qa/validate-export.py <file> --width 1280 --height 720 --duration 600 --fps 30 --expect-streams 2`.
+6. **TalkBack session** (save and restore every changed setting exactly), then the
+   **low-storage refusal retest**, then **D1-D5 performance** on the candidate.
+7. **D-014** Play Data Safety wording confirmation (draft in `docs/PLAY_STORE_RELEASE.md`).
+8. **`play-bundle.yml` dispatch and Play upload** - explicit owner authorization only.
+
+## Environment notes for the next session
+
+- ffmpeg/ffprobe 9.1 are installed (winget `Gyan.FFmpeg`) with shims in `C:/Users/Pavithran R A/bin`;
+  `scripts/qa/test-validate-export.py` passes 15/15.
+- JDK 21 for Android builds: `C:/Users/Pavithran R A/Downloads/.tools/jdk-21.0.12.1+1`.
+  Play upload keystore + passwords: `C:/Users/Pavithran R A/Documents/Cutlyra-Private/Signing/`
+  (never commit, never print).
+- `~/.gradle/caches` was cleared to recover disk, so the next Android build re-downloads.
+- `bun test packages/editor-core/src/services/storage` (subdirectory form) reports a pre-existing
+  `withStoreKey` export-resolution error; the canonical root invocation is green and the file
+  passes when run directly. Not a product defect.
+
+Verdict: **BLOCKED - NOT RELEASE READY.**

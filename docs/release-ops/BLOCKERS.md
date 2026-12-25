@@ -1,5 +1,30 @@
 # Blockers
 
+## Device link blocker (2026-12-25) — blocks every device gate
+
+**The POCO is off USB.** `adb devices` reports `CIUWEMJBPBDUWC7D  offline`. The Windows
+PnP node "POCO M4 Pro 5G" is present and reports OK, but no ADB interface enumerates, so
+there is no transport. On 2026-12-25, `adb kill-server`, `adb start-server`,
+`adb reconnect device` and `adb reconnect offline` were each tried repeatedly and none
+restored a transport. This is normally the phone's USB mode falling back to charge-only, a
+locked screen, or a revoked debugging authorization.
+
+**Owner action:** unlock the phone, set USB mode to *File transfer*, and re-accept the
+debugging prompt. Until then Gate D6, the TalkBack session, the low-storage physical
+retest, the QA3 install and the D1-D5 remeasure are BLOCKED / NOT RUN and must never be
+recorded as PASS. A 10-minute 1280x720@30 fixture is prepared for D6 at
+`C:/Users/Pavithran R A/tmp/cutlyra-d6/d6-motion.mp4` (12,475,084 B, 600.0 s, 18000
+frames, h264+aac).
+
+## Open P1 from the independent audits
+
+**D-025 - native archive import has no free-space preflight.** `ensureCapacityForArchive`
+runs only on the `platform === "web"` branch (`apps/mobile/src/app/backup.ts:314`); the
+native path calls `bridge.importArchive` directly and `BackupArchive.import` streams into
+internal `/data` with caps of 4 GiB per entry and 16 GiB total. Export already refuses a
+low-storage run (`ExportStoragePreflight`); import does not, so restoring a large or
+hostile archive can fill the device with no warning.
+
 ## External / owner-authorization blockers
 
 1. **Gate D6 physical storage safety** - POCO `CIUWEMJBPBDUWC7D` reports
@@ -13,8 +38,14 @@
    cleanup. The global video-export low-storage preflight (D-012, PR #191)
    is now covered by JVM + instrumentation tests. The 10-minute D6 project
    export on a physical device remains NOT RUN.
-2. **Production AAB dispatch** - `play-bundle.yml` needs explicit owner
-   authorization; no dispatch performed.
+2. **Production AAB dispatch and Play upload** - 2026-12-25: the production build is
+   reproducible off-repo. Replicating `play-bundle.yml` locally from `973b7223` with the real
+   Play upload key produced a signed AAB (`96d6ae31...1d39e49`) and release APK
+   (`990c8950...7246b48c`), fully verified. That build PRE-DATES the PR #202 fixes, so the
+   candidate artifact must be rebuilt from `de97d50d`; the host had only 6.8 GB free and had
+   already collapsed to 36 MB during this same build, so it was not risked. `play-bundle.yml`
+   dispatch and any Play Console upload still need explicit owner authorization. Nothing was
+   uploaded.
 3. **Play upload** - not authorized; no upload performed.
 4. **Signing identities** - must not change; existing QA3/Play upload
    configurations preserved.
