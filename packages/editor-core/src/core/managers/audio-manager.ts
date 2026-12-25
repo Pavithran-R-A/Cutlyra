@@ -268,8 +268,23 @@ export class AudioManager {
 	private ensureAudioContext(): AudioContext | null {
 		if (this.audioContext) return this.audioContext;
 		if (typeof window === "undefined") return null;
+		// `window` existing does not mean WebAudio does: a headless harness and
+		// an old WebView both expose `window` with no `AudioContext` constructor,
+		// and `createAudioContext()` would then throw
+		// "undefined is not a constructor" out of `unlock()` / `getOutputLevel()`
+		// on a path where every caller treats audio as optional. Ask for the
+		// constructor first and treat construction failure as "no audio here".
+		const constructor =
+			(window as typeof window & { webkitAudioContext?: unknown }).AudioContext ??
+			(window as typeof window & { webkitAudioContext?: unknown }).webkitAudioContext;
+		if (typeof constructor !== "function") return null;
 
-		this.audioContext = createAudioContext();
+		try {
+			this.audioContext = createAudioContext();
+		} catch {
+			this.audioContext = null;
+			return null;
+		}
 		const { input } = createAudioMasteringChain({
 			audioContext: this.audioContext,
 			destination: this.audioContext.destination,

@@ -64,6 +64,28 @@ describe("AudioManager.releasePlaybackResources (D-029)", () => {
 		expect(() => editor.audio.unlock()).not.toThrow();
 	});
 
+	it("treats a window without WebAudio as no audio instead of throwing", () => {
+		// CI runs on Linux, where bun defines `window` but no `AudioContext`.
+		// `ensureAudioContext()` used to check only `typeof window`, then throw
+		// "undefined is not a constructor" out of `unlock()` — an optional
+		// diagnostic path taking down the caller. The same shape occurs in an
+		// old Android WebView without WebAudio.
+		const scope = globalThis as { window?: unknown };
+		const hadWindow = "window" in scope;
+		const previous = scope.window;
+		scope.window = {};
+		try {
+			const editor = EditorCore.getInstance();
+			expect(() => editor.audio.unlock()).not.toThrow();
+			expect(() => editor.audio.getOutputLevel()).not.toThrow();
+			expect(editor.audio.getStats().contextState).toBe("none");
+			expect(() => editor.audio.releasePlaybackResources()).not.toThrow();
+		} finally {
+			if (hadWindow) scope.window = previous;
+			else delete scope.window;
+		}
+	});
+
 	it("survives a project being closed first", () => {
 		const editor = EditorCore.getInstance();
 
