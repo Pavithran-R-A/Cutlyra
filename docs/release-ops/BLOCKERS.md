@@ -1,5 +1,25 @@
 # Blockers
 
+## Current blockers (2026-12-25, after physical qualification)
+
+The device link blocker and D-032 are both cleared: the owner enabled "Install via USB" and
+the `rc3` equivalent QA variant installed and ran every physical gate recorded below.
+
+Still open, all owner-only or explicitly out of scope:
+
+| # | Blocker | Why it is not closable from here |
+| --- | --- | --- |
+| 1 | Low-storage admission refusal (D-010) NOT RUN on hardware | 2.4-2.7 GB stayed free; the exports fit, and deliberately filling the owner's phone is forbidden. Covered by JVM + instrumentation tests. Needs a spare device, a full device, or owner permission to treat the automated coverage as sufficient |
+| 2 | TalkBack runtime session NOT RUN | Requires turning TalkBack on in the owner's accessibility settings on a personal device. The static accessibility-tree audit is done and D-033 is fixed |
+| 3 | D1-D5 performance budgets not remeasured | Needs the same device time plus the documented measurement procedure |
+| 4 | QA3 signing | `qa3-apk.yml` dispatch plus `qa3-signing` environment approval; the QA3 keystore password is not on this machine and must never be committed |
+| 5 | Play upload | Needs explicit owner authorization; nothing has been uploaded |
+| 6 | D-014 Data Safety wording | Owner decision on the drafted answers in `docs/PLAY_STORE_RELEASE.md` |
+| 7 | Subjective acceptance | Bundled-sound preview, voiceover playback, noise-reduction A/B, ducking audibility, pinch+pan and trim feel, export cancel+retry - owner judgement only |
+
+Nothing in this list blocks further source work except the D-033 rebuild, which is the next
+executable action.
+
 ## Device link blocker (2026-12-25) — blocks every device gate
 
 **The POCO is off USB.** `adb devices` reports `CIUWEMJBPBDUWC7D  offline`. The Windows

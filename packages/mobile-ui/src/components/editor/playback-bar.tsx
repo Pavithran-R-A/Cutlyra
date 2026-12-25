@@ -2,6 +2,11 @@ import { Copy, Maximize2, Minimize2, Pause, Play, Redo2, StepBack, StepForward, 
 import { CC_ICON_STROKE } from "../../tokens";
 import { cn } from "../../lib/cn";
 
+/** Label for the fullscreen toggle, shared by `aria-label` and the D-033
+ *  screen-reader-only text node so the two can never drift apart. */
+const FULLSCREEN_LABEL = (isFullscreen: boolean) =>
+	isFullscreen ? "Exit fullscreen preview" : "Fullscreen preview";
+
 interface PlaybackBarProps {
 	isPlaying: boolean;
 	onPlayPause: () => void;
@@ -57,13 +62,16 @@ export function PlaybackBar({
 				className="cc-topbar__icon-btn"
 				onClick={onToggleFullscreen}
 				aria-pressed={isPreviewFullscreen}
-				aria-label={isPreviewFullscreen ? "Exit fullscreen preview" : "Fullscreen preview"}
+				aria-label={FULLSCREEN_LABEL(isPreviewFullscreen)}
 			>
 				{isPreviewFullscreen ? (
 					<Minimize2 size={19} strokeWidth={CC_ICON_STROKE} />
 				) : (
 					<Maximize2 size={19} strokeWidth={CC_ICON_STROKE} />
 				)}
+				{/* D-033: the WebView drops the aria-label of an icon-only
+				    aria-pressed toggle, so the text node is what names it. */}
+				<span className="cc-sr-only">{FULLSCREEN_LABEL(isPreviewFullscreen)}</span>
 			</button>
 			<button
 				type="button"

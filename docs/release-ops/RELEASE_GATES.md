@@ -52,3 +52,29 @@ Blocking requirements, none of which are documentation:
 Read this section instead of the historical rows where they disagree. PR #204 (D-025..D-031) is merged as `658db29f`; the verified code tip is `64bc97de` with all seven required checks green (Bun `51781110884`, Mobile `51781110916`). A signed AAB and release APK were built from `aa096143` on 2026-12-25 and verified as described in gates 17 and 18. The release variant was installed on an API 35 emulator and completed first-run -> projects -> new project -> editor without a crash; that is supplementary evidence and satisfies no physical-device gate.
 
 The remaining blockers are all external: the POCO is offline (gates 10, 11, 12 and 14), the QA3 keystore password is not on this machine, Play upload needs owner authorization, and the D-014 Data Safety wording needs owner confirmation. Verdict: **BLOCKED - NOT RELEASE READY**.
+
+## 2026-12-25 physical qualification (POCO, rc3 candidate)
+
+The device came online and the owner enabled Developer options -> "Install via USB", which
+cleared D-032. The pre-existing `app.cutlyra.editor` 0.1.0 is signed with a different key and
+cannot be uninstalled (its projects would be destroyed), so qualification ran on the `rc3`
+build type: `initWith release`, same R8/minified pipeline, same `CN=Cutlyra Play Upload` key,
+`applicationIdSuffix ".rc3"`. That is the documented equivalent QA variant; the only delta from
+the shipped artifact is the application id.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| 10 (physical startup / editing) | PASS on rc3 | cold start, first-run, projects, new project, editor, no crash-buffer entry |
+| 11 (physical media / D6 export) | PASS on rc3 | 720p/30/High 301,112,111 B sha256 `32c92433...f0b8`, 1080p/30/Very High 655,887,909 B; both 600.009 s, decode clean, audio RMS -21.1 dB, frames at 1/300/599 s |
+| 11b (4K refusal) | PASS (safe refusal) | "4K export isn't supported on this device with these settings. Try 1080p." Gallery count 175 -> 175, so nothing partial was written |
+| 12 (lifecycle) | PASS on rc3 | background/return kept state, rotation 1 -> 0, `am force-stop` + relaunch restored the project at 00:00 / 10:00 |
+| 12b (backup / restore) | PASS on rc3 | archive 171,955,917 B via SAF; restore created a fresh-ID project, left the original untouched, media reopened in the editor |
+| 14 (accessibility) | PARTIAL | static a11y-tree audit done, D-033 fixed in source; runtime TalkBack session NOT RUN |
+| 9 (low-storage refusal) | NOT RUN on hardware | the remaining 2.4-2.7 GB is enough for the exports and filling the owner's phone is forbidden; covered by JVM + instrumentation only |
+
+Artifacts in `qa-evidence/poco-aa096143-20261225/` (screenshots 01-31, UI dumps, export MP4s,
+frames, storage snapshots, `32-a11y-static-audit.txt`).
+
+Verdict unchanged: **BLOCKED - NOT RELEASE READY**. What is left is owner-only (TalkBack
+settings, a deliberately full device, the QA3 keystore password, Play upload authorization,
+D-014 wording) plus a D-033 rebuild of the candidate.

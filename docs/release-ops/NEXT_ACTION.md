@@ -1,5 +1,36 @@
 # Next action
 
+## Current checkpoint (2026-12-25, after physical qualification)
+
+`main` is `8a597d9e`; the release code path was physically qualified on the POCO from the
+`aa096143` source with the `rc3` equivalent QA variant. Everything below this block is
+historical and describes earlier attempts.
+
+Done and evidenced in `qa-evidence/poco-aa096143-20261225/`:
+
+- startup, import of the 10-minute fixture, editing, rotation, background/return and
+  process-death recovery, empty crash buffer;
+- D6 exports at 720p/30/High (301,112,111 B, sha256 `32c92433...f0b8`) and 1080p/30/Very
+  High (655,887,909 B), both 600.009 s, decode clean, audio present, real motion;
+- 4K refused gracefully with no partial file (gallery count 175 -> 175);
+- backup (171,955,917 B SAF archive) and restore (fresh-ID project, original untouched,
+  media reopened in the editor);
+- static accessibility-tree audit, which found and fixed D-033.
+
+Next executable action, in order:
+
+1. Rebuild the release artifacts from the commit carrying D-033 and re-verify the hashes;
+2. Re-dump the editor accessibility tree on that build and confirm the fullscreen toggle now
+   reports a name (D-033 device verification);
+3. Update `RELEASE_STATE.json` `artifacts` with the new candidate;
+4. Ask the owner for the four owner-only items: a TalkBack session, a deliberately
+   low-storage device exercise (or permission to treat JVM + instrumentation as
+   sufficient), the QA3 keystore password, and Play upload authorization plus the D-014
+   Data Safety wording.
+
+Status: **BLOCKED - NOT RELEASE READY**. No mandatory defect is open in source; the
+remaining gaps are the hardware/owner items above and the D-033 rebuild.
+
 `main` is `658db29f6dc7c2728efdfb78d895d751da0b258e` — the merge of PR #204, whose
 verified tip is `64bc97de`. All seven required checks are green on that exact
 tip (Bun 51781110884; Mobile 51781110916: debug APK 4m52s, iOS 1m59s, API 35

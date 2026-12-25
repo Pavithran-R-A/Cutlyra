@@ -1973,3 +1973,28 @@
 	color: var(--cc-text-1, #fff);
 	font-size: 13px;
 }
+
+/**
+ * D-033: text that only assistive technology should read.
+ *
+ * Android's WebView drops the accessible name of a button that also carries
+ * `aria-pressed`: measured on the POCO M4 Pro 5G (Android 13, 2026-12-25) the
+ * editor's fullscreen toggle appeared in the accessibility tree as
+ * `NAF="true"` with an empty content-desc and no text, while every
+ * non-toggling icon button kept its label (Play, Undo, Redo, Previous frame).
+ * TalkBack therefore announced that control as an unnamed button. An
+ * icon-only toggle now keeps its `aria-label` for browsers that honour it and
+ * also carries a real text node, which is what the WebView exposes.
+ */
+.cc-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
