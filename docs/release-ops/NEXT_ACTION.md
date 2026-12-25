@@ -36,23 +36,33 @@ gates below are external to the source tree, not because of a known defect.
   real reason each; the WebAudio defect they exposed became D-031 and was fixed
   before the merge. No assertion was weakened and no test was disabled.
 
+## Candidate artifacts exist (2026-12-25)
+
+`Cutlyra-Private/Release/cutlyra-0.1.1-rc-2026-12-25-aa096143/` — built from
+`aa096143` (origin/main), signed with the owner's Play upload key, verified end
+to end, **not uploaded**:
+
+- `cutlyra-0.1.1-aa096143.aab` 92,464,759 B, sha256 `421264e9...7856de`
+- `cutlyra-0.1.1-aa096143.apk` 106,252,543 B, sha256 `96128723...4e1258`
+- `SHA256SUMS.txt`, `README-STATUS.txt` (what was and was not verified)
+
+The release variant was installed on an API 35 emulator: cold start 1.9 s,
+first-run -> projects -> new project -> editor, no crash-buffer entry. That is
+supplementary only — it satisfies no physical-device gate. The older
+`cutlyra-0.1.1-rc-2026-12-25-973b7223/` folder now carries `SUPERSEDED.txt`.
+
 ## Next executable actions, in order
 
 1. **Owner: replug the POCO.** `adb devices` shows
    `CIUWEMJBPBDUWC7D  offline`; the Windows PnP node is present and OK but no ADB
    interface enumerates. Unlock the phone, set USB mode to File transfer,
    re-accept the debugging prompt.
-2. **Rebuild the release artifact** from `main` `658db29f` on a host with at least
-   ~7 GB free (this host has 5.9 GB and previously dropped to 36 MB during the same
-   build, so the build was deliberately not repeated). Replicate
-   `.github/workflows/play-bundle.yml`; verify with `unzip -t`,
-   `jarsigner -verify`, the ten required entries,
-   `verify_web_bundle.py apk --allow-pruned-qa` and the 16 KB ELF checks; record
-   new SHA-256s. `Cutlyra-Private/Release/cutlyra-0.1.1-rc-2026-12-25-973b7223/`
-   is SUPERSEDED and must not be shipped.
-3. **Dispatch `qa3-apk.yml`** on main and install device-scoped (`adb install -r`,
-   never uninstall, preserve data). Approving the `qa3-signing` environment is a
-   human step; the QA3 keystore password is not on this machine.
+2. **Install the verified candidate APK on the POCO** device-scoped
+   (`adb install -r`, never uninstall, preserve data) and confirm package
+   `app.cutlyra.editor`, versionCode 2, signer `CN=Cutlyra Play Upload`.
+3. **`qa3-apk.yml`** only if a separate QA3 identity is wanted (it is not needed to
+   test the candidate above). Approving the `qa3-signing` environment is a human
+   step, and the QA3 keystore password is not on this machine.
 4. **Run Gate D6** with `C:/Users/Pavithran R A/tmp/cutlyra-d6/d6-motion.mp4`
    (1280x720@30, 600.0 s, 18000 frames, h264+aac, 12,475,084 B; push to
    `/sdcard/Movies/CutlyraFixtures/`), then validate with
