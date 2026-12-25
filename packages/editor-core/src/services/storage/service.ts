@@ -61,10 +61,21 @@ class StorageService {
 			return;
 		}
 
-		this.migrationsPromise = runStorageMigrations({ migrations }).then(
-			() => undefined,
-		);
-		await this.migrationsPromise;
+		// Never cache a REJECTED attempt. A transient failure (a quota error
+		// while listing projects, a blocked database) would otherwise reject
+		// every later storage read for the rest of the process, leaving the app
+		// with no project list at all and no way to delete the project that
+		// caused it.
+		const attempt = runStorageMigrations({ migrations }).then(() => undefined);
+		this.migrationsPromise = attempt;
+		try {
+			await attempt;
+		} catch (error) {
+			if (this.migrationsPromise === attempt) {
+				this.migrationsPromise = null;
+			}
+			throw error;
+		}
 	}
 
 	private getProjectMediaAdapters({ projectId }: { projectId: string }) {
