@@ -1,244 +1,33 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-25T17:40:00Z",
-  "branch": "fix/d-025-archive-import-storage",
-  "canonical_commit": "c39410a60e9bc430fee141b77282d884c11de5de",
-  "code_canonical_commit": "50a7fc9b",
-  "main_head_note": "main is c39410a6 (PR #203 merge). The defect batch below lives on fix/d-025-archive-import-storage (PR #204), seven commits on top of main: d5e55d02 (D-025), ba8579ba (D-026), f3a7b7ad (D-027), 8370c104 (D-028), 946fd54c (D-029), faf41cb3 (D-030), 62449da4 (D-026 test), 50a7fc9b (D-031). Nothing is merged yet.",
-  "pending_pr": {
-    "number": 204,
-    "url": "https://github.com/Pavithran-R-A/Cutlyra/pull/204",
-    "head_commit": "50a7fc9b",
-    "state": "open, CI running on the final head"
-  },
+  "updated_at_utc": "2026-12-25T12:40:00Z",
+  "branch": "main",
+  "canonical_commit": "658db29f6dc7c2728efdfb78d895d751da0b258e",
+  "code_canonical_commit": "64bc97de",
+  "main_head_note": "PR #204 merged as 658db29f (merge commit, so every per-defect commit stays reachable: d5e55d02 D-025, ba8579ba D-026, f3a7b7ad D-027, 8370c104 D-028, 946fd54c D-029, faf41cb3 D-030, 62449da4 D-026 tests, 50a7fc9b D-031, 2f60b074 ledgers, 64bc97de backup error copy). Verified head 64bc97de is the PR tip; main adds only the merge commit.",
+  "pending_pr": null,
   "status": "BLOCKED - NOT RELEASE READY",
   "ci": {
-    "main_60e0e270": {
-      "commit": "60e0e270a1eb1659b03154c7d49718517e230c29",
+    "pr204_head_64bc97de": {
+      "commit": "64bc97de",
       "bun_ci": {
-        "run": 51103565162,
+        "run": 51781110884,
         "conclusion": "success"
       },
       "mobile_ci": {
-        "run": 51103564853,
-        "conclusion": "success"
-      },
-      "note": "Main run on 60e0e270 green (Bun 51103565162, Mobile 51103564853); PR #198 docs-only ledger/sync branch also runs CI."
-    },
-    "bun_ci_on_canonical": {
-      "run": 50976012204,
-      "conclusion": "success",
-      "note": "on 122b34fd (PR #194 squash merge); invariants ubuntu/macos/windows pass"
-    },
-    "mobile_ci_on_canonical": {
-      "run": 50976012233,
-      "conclusion": "success",
-      "jobs": [
-        "Android (debug APK) pass 5m1s",
-        "iOS (simulator, unsigned) pass 2m46s",
-        "Android instrumentation (API 35 emulator) pass 23m0s",
-        "Android instrumentation (R8 test variant) pass 20m16s"
-      ],
-      "note": "on 122b34fd (PR #194 squash merge)"
-    },
-    "df9009d0_verified": {
-      "commit": "df9009d0e3f99c08e157a3a345098da481bb8e6d",
-      "bun_ci": {
-        "run": 50725012742,
-        "conclusion": "success"
-      },
-      "mobile_ci": {
-        "run": 50725012777,
+        "run": 51781110916,
         "conclusion": "success",
         "jobs": [
-          "Android (debug APK)",
-          "iOS (simulator, unsigned)",
-          "Android instrumentation (API 35 emulator)",
-          "Android instrumentation (R8 test variant)"
-        ]
-      }
-    },
-    "pr193_head_ci": {
-      "commit": "538d2654",
-      "bun_ci": {
-        "run": 50726596874,
-        "conclusion": "success",
-        "jobs": [
-          "invariants (ubuntu-latest) pass 2m42s",
-          "invariants (macos-latest) pass 7m5s",
-          "invariants (windows-latest) pass 7m15s"
+          "Android (debug APK) pass 4m52s",
+          "iOS (simulator, unsigned) pass 1m59s",
+          "Android instrumentation (API 35 emulator) pass 16m44s",
+          "Android instrumentation (R8 test variant) pass 20m31s"
         ]
       },
-      "mobile_ci": {
-        "run": 50726597020,
-        "conclusion": "success",
-        "jobs": [
-          "Android (debug APK) pass 4m51s",
-          "iOS (simulator, unsigned) pass 2m7s",
-          "Android instrumentation (API 35 emulator) pass 21m32s",
-          "Android instrumentation (R8 test variant) pass 22m24s"
-        ]
-      }
+      "note": "All seven required checks green on the exact merged head. Two earlier runs on the same branch failed for one real reason each: Bun 51779141979 found D-031 (WebAudio constructor), fixed in 50a7fc9b; the runs between were superseded by later pushes. No assertion was weakened and no test was disabled."
     },
-    "pr191_head_ci": {
-      "commit": "692f16f54f6285e41eb3c07797e53652a5170f96",
-      "bun_ci": {
-        "run": 50721757889,
-        "conclusion": "success"
-      },
-      "mobile_ci": {
-        "run": 50721757903,
-        "conclusion": "success",
-        "jobs": [
-          "Android (debug APK) pass 5m3s",
-          "iOS (simulator, unsigned) pass 2m21s",
-          "Android instrumentation (API 35 emulator) pass 21m17s",
-          "Android instrumentation (R8 test variant) pass 16m11s"
-        ]
-      }
-    },
-    "pr192_head_ci": {
-      "commit": "1fcfb92d",
-      "bun_ci": {
-        "run": 50722376838,
-        "conclusion": "success"
-      },
-      "mobile_ci": {
-        "run": 50722376821,
-        "conclusion": "success",
-        "jobs": [
-          "Android (debug APK) pass 5m23s",
-          "iOS (simulator, unsigned) pass 1m40s",
-          "Android instrumentation (API 35 emulator) pass 17m16s",
-          "Android instrumentation (R8 test variant) pass 15m18s"
-        ]
-      }
-    },
-    "earlier_on_ef5611ba": {
-      "bun_ci": {
-        "run": 50713325662,
-        "conclusion": "success"
-      },
-      "mobile_ci": {
-        "run": 50713325679,
-        "conclusion": "success"
-      }
-    },
-    "hardening_28e31f45": {
-      "bun_ci": {
-        "run": 50647225581,
-        "conclusion": "success"
-      },
-      "mobile_ci": {
-        "run": 50647225564,
-        "conclusion": "success"
-      }
-    },
-    "qa3_build_on_record": {
-      "run": 50476650267,
-      "built_on_commit": "3ecb649e839f9e4d656917f866e644f7db82220f",
-      "conclusion": "success",
-      "apk_sha256": "240af725d844916c04740c89c0c255e568b2ea484eac290995b4eeccae93f601",
-      "package": "app.cutlyra.editor.qa3",
-      "version_name": "0.1.1",
-      "version_code": 2,
-      "note": "QA3 on record predates D-013/D-016/D-017 (28e31f45), D-012 preflight (850eb642), D-018 backup extension validation (df9009d0) and D-020 accessible dialog names (53e30eae). Rebuild from final main required for physical retest of the current candidate."
-    },
-    "qa3_rebuild_on_final_main": {
-      "status": "SUCCESS - built and identity-verified on 122b34fd; installed on POCO 2026-12-22 (device-scoped adb install -r Success, SHA-256 65c2ab0d...6da02d, version 0.1.1/versionCode 2, data preserved, launch smoke passed).",
-      "run": 50980823043,
-      "source_commit": "122b34fd0f60a4728cde87abca610256aa78a43a",
-      "conclusion": "success",
-      "apk_sha256": "65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d",
-      "package": "app.cutlyra.editor.qa3",
-      "signer_verified": true,
-      "web_bundle_identity_verified": true,
-      "emulator_smoke": "passed (install, launch, coexist)",
-      "install_on_poco": "COMPLETED 2026-12-22: device-scoped adb install -r /tmp/qa3-122b34fd/app-qa3.apk returned Success; installed APK SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d matches artifact; versionName 0.1.1, versionCode 2; firstInstallTime preserved 2026-11-18 20:03:45; lastUpdateTime 2026-12-22 20:26:22; launch smoke passed (MainActivity resumed, no crash/ANR in logcat)."
-    },
-    "53e30eae_verified": {
-      "commit": "53e30eae07f57272865e4b5a0252b60f8c7ac877",
-      "bun_ci": {
-        "run": 50760698344,
-        "conclusion": "success"
-      },
-      "mobile_ci": {
-        "run": 50760698611,
-        "conclusion": "success"
-      }
-    },
-    "pr194_head_ci": {
-      "commit": "515b44d1",
-      "bun_ci": {
-        "run": 50971637858,
-        "conclusion": "success",
-        "jobs": [
-          "invariants (ubuntu-latest) pass",
-          "invariants (macos-latest) pass",
-          "invariants (windows-latest) pass"
-        ]
-      },
-      "mobile_ci": {
-        "run": 50971637757,
-        "conclusion": "success",
-        "jobs": [
-          "Android (debug APK) pass 5m33s",
-          "iOS (simulator, unsigned) pass 2m1s",
-          "Android instrumentation (API 35 emulator) pass 17m57s",
-          "Android instrumentation (R8 test variant) pass 20m43s"
-        ]
-      }
-    },
-    "qa3_build_run_50769848276": {
-      "run": 50769848276,
-      "source_commit": "53e30eae07f57272865e4b5a0252b60f8c7ac877",
-      "conclusion": "success",
-      "apk_sha256": "7e82c2c4dd86c96390bbd94f7f57d42a5b4ffb38833eaa2967e0c9f1bf2db368",
-      "package": "app.cutlyra.editor.qa3",
-      "signer_verified": true,
-      "web_bundle_identity_verified": true,
-      "install_on_poco": "PENDING OWNER DEVICE APPROVAL - device-scoped adb install -r returned INSTALL_FAILED_USER_RESTRICTED: Install canceled by user. Do not retry until the owner approves the prompt.",
-      "note": "Built before D-019 merge (source 53e30eae); POCO still runs 3ecb649e."
-    },
-    "pr196_head_ci": {
-      "commit": "4d56c60e5135906ed19dc13b86fa1924259abf25",
-      "bun_ci": {
-        "run": 51090024322,
-        "conclusion": "success",
-        "jobs": [
-          "invariants (ubuntu-latest) pass 3m14s",
-          "invariants (macos-latest) pass 6m45s",
-          "invariants (windows-latest) pass 8m18s"
-        ]
-      },
-      "mobile_ci": {
-        "run": 51090024363,
-        "conclusion": "success",
-        "jobs": [
-          "Android (debug APK) pass 5m37s",
-          "iOS (simulator, unsigned) pass 2m7s",
-          "Android instrumentation (API 35 emulator) pass 18m29s",
-          "Android instrumentation (R8 test variant) pass 21m24s"
-        ]
-      }
-    },
-    "pr202_head": {
-      "commit": "b3808ba0",
-      "bun_ci": {
-        "run": 51758274719,
-        "conclusion": "success"
-      },
-      "mobile_ci": {
-        "run": 51758274799,
-        "conclusion": "success",
-        "jobs": [
-          "Android (debug APK) 4m36s",
-          "iOS (simulator, unsigned) 1m45s",
-          "Android instrumentation (API 35 emulator) 21m11s",
-          "Android instrumentation (R8 test variant) 20m29s (pass on re-run; first attempt hit D-008 emulator flake: ExportOverlaySessionIsolationInstrumentedTest failed then the process crashed)"
-        ]
-      },
-      "note": "all seven checks green"
+    "previous_branch_runs": {
+      "note": "Bun 51781110884 was green on the same head as Mobile 51781110916; earlier runs 51780506512/51780506549 and 51780299923/51780299890 were cancelled by subsequent pushes and carry no verdict."
     }
   },
   "devices": {
@@ -303,9 +92,9 @@
   },
   "gates": {
     "source_audit": "PARTIAL: security, persistence/backup/storage, accessibility, custody pruning, autosave lifecycle and dependency reproducibility reviewed; several feature areas still carry prior-cycle evidence only.",
-    "unit_and_regression_suites": "PASS locally on 50a7fc9b: editor-core 1001 pass / 0 fail across 115 files; mobile-ui 258 pass / 0 fail; Kotlin/JVM harness 45/45; tsc --noEmit clean for apps/mobile and packages/editor-core. The canonical gate is 1401+ pass / 0 fail on the runner (one run failed at 1401/1 on the WebAudio defect, since fixed). NOT PASS on CI for this head: runs were still in flight when this was written.",
-    "android_instrumentation": "NOT RUN on the candidate. The QA3 installed build (65c2ab0d on 122b34fd) predates PR #199/#200/#202 and this batch; instrumented suites for D-025..D-029 have not executed on any device or emulator this cycle.",
-    "physical_qa3_retests": "NOT RUN on the candidate. Installed QA3 (65c2ab0d on 122b34fd) predates PR #199/#200/#202.",
+    "unit_and_regression_suites": "PASS on 64bc97de. CI: Bun run 51781110884 green on ubuntu/macos/windows (canonical scripts/invariants.sh gate). Local: editor-core 1001/1001 (115 files), mobile-ui 258/258, apps/mobile 41/41, Kotlin/JVM harness 45/45, tsc --noEmit clean for apps/mobile and packages/editor-core, audit-wasm-licenses exit 0.",
+    "android_instrumentation": "PASS on 64bc97de, on CI emulators only: API 35 instrumentation 16m44s and the R8 test variant 20m31s (Mobile run 51781110916). This executes the changed native code for D-025/D-026/D-028/D-027 paths. It does NOT satisfy the physical-device gates, which remain NOT RUN on the POCO.",
+    "physical_qa3_retests": "NOT RUN. The installed QA3 (65c2ab0d on 122b34fd) predates PR #199/#200/#202 and PR #204, and the POCO has been offline all session.",
     "gate_d6": "BLOCKED: POCO off USB all session; 10-minute physical export NOT RUN. Fixture ready.",
     "talkback_accessibility": "PARTIAL: source review + UI-tree audit done; runtime session NOT RUN (device offline).",
     "subjective_audio_listening": "PENDING OWNER",
@@ -317,17 +106,16 @@
     "play_upload": "AAB built and verified locally (96d6ae31...), not the candidate. Dispatch and upload NOT authorized; nothing uploaded.",
     "independent_final_audits": "PASS (independent contexts): two adversarial read-only audits with full repo access, 2026-12-25, both NOT RELEASE READY.",
     "qa_documentation_synchronized": "PARTIAL - release-ops ledger updated to 60e0e270 (PR #197 docs-only) and PR #198 records the 2026-12-23 new-build physical retests; D-014 policy deployed; D6/NOT RUN and GO blocked retained; older hashes kept as history",
-    "zero_unresolved_critical_high_defects": "D-025 (the last open P1 in source) is fixed and IN REVIEW on PR #204. D-010 remains an OPEN BLOCKER but it is an external physical-device gate, not a source defect."
+    "zero_unresolved_critical_high_defects": "D-025 (last open P1 in source) is FIXED and merged as 658db29f with CI green. D-010 remains an OPEN BLOCKER but it is an external physical-device gate, not a source defect. No open P0/P1 source defects remain."
   },
   "blockers": [
     "POCO CIUWEMJBPBDUWC7D has been offline for the whole session (no ADB transport; the Windows PnP node is present). Blocks D6, TalkBack, the low-storage physical retest, the QA3 install and the D1-D5 remeasure.",
-    "PR #204 needs CI green and a merge before anything can be called qualified; the instrumented suites for D-025..D-029 have not run anywhere yet.",
-    "No candidate release artifact exists for this code: the verified AAB/APK predate PR #202, and rebuilding needs ~6.3 GB against 5.9 GB free on this host.",
+    "No candidate release artifact exists for this code: the verified AAB/APK predate PR #202 and PR #204, and rebuilding needs ~6.3 GB against 5.9 GB free on this host.",
     "QA3 signing requires dispatching qa3-apk.yml on main plus approval of the qa3-signing environment; the QA3 keystore password is not on this machine.",
     "play-bundle.yml dispatch and Play upload need explicit owner authorization.",
     "D-014 Play Data Safety wording needs owner confirmation (draft in docs/PLAY_STORE_RELEASE.md).",
     "Owner-only subjective acceptance: bundled-sound preview, voiceover playback, noise-reduction A/B, ducking audibility, pinch+pan and trim feel, export cancel+retry journey, speed-ramp and volume-keyframe journey.",
-    "D-008 R8 instrumentation flakiness still not root-caused (no recurrence after a re-run)."
+    "D-008 R8 instrumentation flakiness still not root-caused; it did not recur in the R8 job on this PR (20m31s green)."
   ],
-  "next_action": "1) Watch PR #204 to green and merge it. 2) Owner replugs the POCO (unlock, USB File transfer, re-accept debugging) so adb devices shows it. 3) Dispatch the Android instrumentation jobs on the merged main to execute the D-025..D-029 suites on an API35 emulator + R8 variant. 4) On a host with >=7 GB free, rebuild the release AAB/APK from the merged main, verify entries/signing/16 KB ELF/web bundle, record SHA-256s. 5) Dispatch qa3-apk.yml, install device-scoped (adb install -r), run Gate D6 with the prepared 10-minute fixture and validate with scripts/qa/validate-export.py. 6) TalkBack, low-storage retest, D1-D5 performance. 7) D-014 wording. 8) Play dispatch/upload only with explicit owner authorization."
+  "next_action": "1) Owner replugs the POCO (unlock, USB File transfer, re-accept debugging) so adb devices shows it. 2) On a host with >=7 GB free, rebuild the release AAB/APK from main 658db29f, verify entries/signing/16 KB ELF/web bundle, record SHA-256s; the existing release folder is SUPERSEDED. 3) Dispatch qa3-apk.yml on main, install device-scoped (adb install -r), then run Gate D6 with the prepared 10-minute fixture and validate with scripts/qa/validate-export.py. 4) TalkBack session, low-storage retest, D1-D5 performanceincluding whether D-029 actually returns memory. 5) D-014 wording. 6) play-bundle.yml dispatch and Play upload only with explicit owner authorization."
 }

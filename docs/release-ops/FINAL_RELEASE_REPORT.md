@@ -1,6 +1,20 @@
 # Final release report (interim)
 
-Status: **IN PROGRESS** - not yet release ready. Do not publish.
+Status: **BLOCKED - NOT RELEASE READY.** Do not publish. No open P0/P1 source
+defect remains; the outstanding requirements are physical-device gates, QA3
+signing authorization and a release-artifact rebuild, all listed in
+`NEXT_ACTION.md`.
+
+Latest update 2026-12-25: PR #204 merged as `658db29f` keeps every per-defect
+commit reachable. D-025 (archive-restore storage admission), D-026 (read-source
+confinement), D-027 (export preflight audio-cache reserve), D-028 (Gallery
+publish retry, no orphaned file), D-029 (audio released on editor exit), D-030
+(notices regenerated) and D-031 (WebAudio constructor crash, found by CI) are
+fixed. All seven required checks pass on the verified tip `64bc97de`
+(Bun 51781110884; Mobile 51781110916: debug APK 4m52s, iOS 1m59s, API 35
+instrumentation 16m44s, R8 instrumentation 20m31s). Every prior section below
+describes the state before this batch and is kept as history; read
+`RELEASE_STATE.json`, `DEFECT_LEDGER.md` and `NEXT_ACTION.md` for current truth.
 
 ## Current canonical state
 
