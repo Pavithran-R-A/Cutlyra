@@ -155,22 +155,39 @@ export class AudioManager {
 	}
 
 	dispose(): void {
-		this.stopPlayback();
 		for (const unsub of this.unsubscribers) {
 			unsub();
 		}
 		this.unsubscribers = [];
+		this.releasePlaybackResources();
+	}
+
+	/**
+	 * Release everything that holds an OS-level audio resource — the
+	 * `AudioContext` graph, Media3/native router inputs, queued Web Audio
+	 * sources, prepared PCM buffers and in-flight prepared renders — WITHOUT
+	 * unsubscribing from playback/timeline/media.
+	 *
+	 * D-029: `dispose()` had no production caller (the editor is a process
+	 * singleton), so a session that opened a project, played it and went back to
+	 * the project list kept its AudioContext and decoded buffers alive for the
+	 * rest of the process. That is real device memory: the prepared-buffer budget
+	 * alone is 256 MiB, and Media3 input handles survive process death only.
+	 *
+	 * Safe to call at any time. `ensureAudioContext()` recreates the graph lazily
+	 * on the next playback, and `failedSinkSources` is reset by `disposeSinks()`,
+	 * so a reopened project rebuilds its sinks exactly as a cold start would.
+	 */
+	releasePlaybackResources(): void {
+		this.stopPlayback();
 		this.disposeSinks();
-		for (const c of this.preparedClipCancellations.values()) {
-			c.aborted = true;
-		}
-		this.preparedClipCancellations.clear();
 		for (const c of this.preparedClipCancellations.values()) {
 			c.aborted = true;
 		}
 		this.preparedClipCancellations.clear();
 		this.preparedClipBuffers.clear();
 		this.preparedClipBufferBytes.clear();
+		this.preparedClipReservations.clear();
 		this.decodedBuffers.clear();
 		if (this.audioContext) {
 			void this.audioContext.close();
@@ -251,8 +268,23 @@ export class AudioManager {
 	private ensureAudioContext(): AudioContext | null {
 		if (this.audioContext) return this.audioContext;
 		if (typeof window === "undefined") return null;
+		// `window` existing does not mean WebAudio does: a headless harness and
+		// an old WebView both expose `window` with no `AudioContext` constructor,
+		// and `createAudioContext()` would then throw
+		// "undefined is not a constructor" out of `unlock()` / `getOutputLevel()`
+		// on a path where every caller treats audio as optional. Ask for the
+		// constructor first and treat construction failure as "no audio here".
+		const constructor =
+			(window as typeof window & { webkitAudioContext?: unknown }).AudioContext ??
+			(window as typeof window & { webkitAudioContext?: unknown }).webkitAudioContext;
+		if (typeof constructor !== "function") return null;
 
-		this.audioContext = createAudioContext();
+		try {
+			this.audioContext = createAudioContext();
+		} catch {
+			this.audioContext = null;
+			return null;
+		}
 		const { input } = createAudioMasteringChain({
 			audioContext: this.audioContext,
 			destination: this.audioContext.destination,

@@ -101,8 +101,16 @@ function App() {
 	const screenRef = useRef<Screen["name"]>(screen.name);
 	screenRef.current = screen.name;
 
+	// Leaving the editor ends an editing session. Save first, then release the
+	// OS-level audio resources the session accumulated (D-029): the editor is a
+	// process singleton, so without this the AudioContext, Media3 input handles
+	// and up to 256 MiB of prepared PCM buffers stayed alive in the project list
+	// for the rest of the process. `releasePlaybackResources()` keeps the
+	// manager subscribed, and the next project rebuilds its sinks lazily.
 	const leaveEditor = () => {
-		void EditorCore.getInstance().project.saveCurrentProject();
+		const editor = EditorCore.getInstance();
+		void editor.project.saveCurrentProject();
+		editor.audio.releasePlaybackResources();
 		setScreen({ name: "home" });
 	};
 
@@ -112,7 +120,9 @@ function App() {
 		void installSystemBackNavigation({
 			getScreen: () => screenRef.current,
 			onLeaveEditor: () => {
-				void EditorCore.getInstance().project.saveCurrentProject();
+				const editor = EditorCore.getInstance();
+				void editor.project.saveCurrentProject();
+				editor.audio.releasePlaybackResources();
 				setScreen({ name: "home" });
 			},
 			onGoHome: () => setScreen({ name: "home" }),

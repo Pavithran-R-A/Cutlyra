@@ -831,13 +831,35 @@ class NativeBridgePlugin : Plugin() {
 						notifyListeners("exportProgress", exportEventToJson(exportId, event, galleryUri))
 					} catch (error: Exception) {
 						android.util.Log.e("cutlyra-export", "failed to save encoded video to Gallery", error)
+						// D-028: this file is the ONLY copy of the finished video and
+						// nothing can reach it once the export ends — `release()` only
+						// drops ownership, so leaving it here parked ~100 MB of
+						// invisible data in noBackupFilesDir until some LATER export's
+						// 10 s sweep happened to delete it. The publish above already
+						// exhausted its retries, so delete deterministically and say so.
+						val unsaved = event.outputFile
+						val unsavedBytes = unsaved.length()
+						if (unsaved.delete()) {
+							android.util.Log.w(
+								"cutlyra-export",
+								"discarded unsaved export ${unsaved.name} ($unsavedBytes bytes)",
+							)
+						} else {
+							android.util.Log.w(
+								"cutlyra-export",
+								"unsaved export cleanup deferred: ${unsaved.name} ($unsavedBytes bytes)",
+							)
+						}
 						val message = error.message?.trim().takeUnless { it.isNullOrEmpty() }
-								?: error.javaClass.simpleName
-												notifyListeners(
+							?: error.javaClass.simpleName
+						notifyListeners(
 							"exportProgress",
 							exportEventToJson(
 								exportId,
-								Media3Exporter.Event.Error("Video encoded but Save to Gallery failed: $message"),
+								Media3Exporter.Event.Error(
+									"Video encoded but Save to Gallery failed: $message " +
+										"Nothing was saved — export again to retry.",
+								),
 							),
 						)
 					} finally {
@@ -927,9 +949,12 @@ class NativeBridgePlugin : Plugin() {
 	 */
 	@PluginMethod
 	fun transcribe(call: PluginCall) {
-		val audioUri = call.getString("audioUri")
+		val audioUri = resolveReadableSource(call.getString("audioUri"))
 		if (audioUri == null) {
-			call.reject("audioUri is required", "IO_ERROR")
+			call.reject(
+				"audioUri must be a picker content:// URI or an app-private file",
+				"PERMISSION_DENIED",
+			)
 			return
 		}
 		val modelSize = call.getString("modelSize", "tiny") ?: "tiny"
@@ -937,7 +962,7 @@ class NativeBridgePlugin : Plugin() {
 
 		Thread {
 			try {
-				val result = WhisperTranscriber.transcribe(context, audioUri, modelSize, languageHint)
+				val result = WhisperTranscriber.transcribe(context, audioUri.toString(), modelSize, languageHint)
 				call.resolve(result)
 			} catch (e: WhisperTranscriber.NotYetWiredException) {
 				call.reject(e.message, "NOT_IMPLEMENTED")
@@ -1338,14 +1363,17 @@ class NativeBridgePlugin : Plugin() {
 	 *  on an integrity failure. */
 	@PluginMethod
 	fun importArchive(call: PluginCall) {
-		val sourceUri = call.getString("sourceUri")
+		val sourceUri = resolveReadableSource(call.getString("sourceUri"))
 		if (sourceUri == null) {
-			call.reject("importArchive requires {sourceUri}", "IO_ERROR")
+			call.reject(
+				"importArchive requires {sourceUri} from the archive picker or an app-private file",
+				"PERMISSION_DENIED",
+			)
 			return
 		}
 		Thread {
 			try {
-				val result = BackupArchive.import(context, Uri.parse(sourceUri))
+				val result = BackupArchive.import(context, sourceUri)
 				val ret = JSObject()
 				ret.put("manifestJson", result.manifest.toString())
 				ret.put("projectJson", result.projectJson)
@@ -1469,6 +1497,32 @@ class NativeBridgePlugin : Plugin() {
 			canonical.path == rootPath || canonical.path.startsWith(rootPath + File.separator)
 		}
 		return if (confined) canonical else null
+	}
+
+	/**
+	 * Resolves a JS-supplied READ source for a flow that streams the URI.
+	 *
+	 * Exactly two shapes are legitimate: what a system picker hands back
+	 * (`content://` carrying a persisted read grant) and app-private storage
+	 * (confined by [fileFromNativeUri]). `importArchive` and `transcribe` used
+	 * to pass any JS string straight to `Uri.parse` + `openInputStream`, so a
+	 * compromised renderer could name an arbitrary device path, have it read,
+	 * and exfiltrate its contents through the result payload. The system picker
+	 * is not the security boundary - this is.
+	 *
+	 * Returns `null` for anything else, which callers must reject rather than
+	 * fall back to the raw string.
+	 */
+	private fun resolveReadableSource(raw: String?): Uri? {
+		val trimmed = raw?.trim().orEmpty()
+		return when (ReadSourcePolicy.classify(trimmed)) {
+			ReadSourcePolicy.Kind.CONTENT -> runCatching { Uri.parse(trimmed) }.getOrNull()
+			// Confinement to the app's own roots happens in fileFromNativeUri;
+			// ReadSourcePolicy only decided that it must run.
+			ReadSourcePolicy.Kind.FILE_PATH ->
+				fileFromNativeUri(trimmed)?.let { Uri.fromFile(it) }
+			ReadSourcePolicy.Kind.REJECT -> null
+		}
 	}
 
 	// -- Freeze Frame / GIF export (M10 sprint) -----------------------------

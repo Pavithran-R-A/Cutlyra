@@ -7,6 +7,7 @@ import app.cutlyra.editor.edl.Edl
 import app.cutlyra.editor.edl.EdlAssetKind
 import app.cutlyra.editor.edl.EdlClip
 import app.cutlyra.editor.export.DenoiseCancellation
+import app.cutlyra.editor.export.ExportStoragePreflight
 import app.cutlyra.editor.export.ExportUnsupportedException
 import app.cutlyra.editor.export.NoiseReduction
 import app.cutlyra.editor.export.NoiseReductionParams
@@ -40,8 +41,17 @@ import kotlin.math.roundToLong
 object ProcessedAudioExport {
     private const val CACHE_DIRECTORY = "processed-audio"
     private const val ARTIFACT_VERSION = 1
-    /** Total disk budget for cached processed audio (64 MiB). */
-    private const val DISK_BUDGET_BYTES = 64L * 1024 * 1024
+    /**
+     * Total disk budget for cached processed audio (64 MiB).
+     *
+     * Derived from [ExportStoragePreflight.INTERMEDIATES_ALLOWANCE_BYTES], the
+     * amount the global export preflight reserves for `cacheDir` on top of the
+     * encoded output, because `cacheDir` shares the `/data` partition with the
+     * temporary export file and the Gallery copy (D-027). Both are `const`, so
+     * the Kotlin compiler keeps them identical: raising this budget without
+     * raising the preflight is a compile error, not a silent ENOSPC later.
+     */
+    internal const val DISK_BUDGET_BYTES = ExportStoragePreflight.INTERMEDIATES_ALLOWANCE_BYTES
     /** Refuse a render when free space is below this. */
     private const val FREE_SPACE_RESERVE_BYTES = 16L * 1024 * 1024
     /** A decode this far short of the span is a real failure, not a rounding. */

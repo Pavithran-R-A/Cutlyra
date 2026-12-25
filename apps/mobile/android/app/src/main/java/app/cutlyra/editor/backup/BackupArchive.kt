@@ -2,6 +2,9 @@ package app.cutlyra.editor.backup
 
 import android.content.Context
 import android.net.Uri
+import android.os.StatFs
+import android.provider.OpenableColumns
+import app.cutlyra.editor.export.ExportStoragePreflight
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -10,9 +13,11 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -79,6 +84,167 @@ object BackupArchive {
 		val maxManifestBytes: Long = MAX_MANIFEST_BYTES,
 		val maxProjectJsonBytes: Long = MAX_PROJECT_JSON_BYTES,
 	)
+
+	// ---------------------------------------------------------------------
+	// Storage admission (D-025)
+	// ---------------------------------------------------------------------
+
+	/**
+	 * Free storage below which a restore must never take the device. Shared
+	 * with [ExportStoragePreflight] (16 MiB) so every bulk media writer on the
+	 * `/data` partition keeps the same headroom for the filesystem, the project
+	 * record that JS persists right after import, and other apps.
+	 */
+	internal const val IMPORT_RESERVE_BYTES: Long = ExportStoragePreflight.RESERVE_BYTES
+
+	/** How many extracted bytes may be written between two live free-space checks. */
+	internal const val IMPORT_STREAM_CHECK_BYTES: Long = 4L * 1024L * 1024L
+
+	/**
+	 * Injectable source of free bytes on the filesystem that holds a directory.
+	 * Production uses [DeviceStorageCapacity]; tests inject a fake so low-storage
+	 * behaviour is exercised without filling a real device.
+	 */
+	fun interface StorageCapacity {
+		fun availableBytes(directory: File): Long
+	}
+
+	/**
+	 * Real free-space probe for the partition that holds the restore staging
+	 * area. `StatFs.availableBytes` is what the kernel will actually let a
+	 * non-root process allocate (it excludes root-reserved blocks), unlike
+	 * `File.usableSpace`, which is kept only as a fallback. If neither probe
+	 * answers, capacity is reported as unbounded rather than blocking a recovery
+	 * path on a device whose filesystem cannot be queried.
+	 */
+	object DeviceStorageCapacity : StorageCapacity {
+		override fun availableBytes(directory: File): Long {
+			val stat = runCatching { StatFs(directory.absolutePath).availableBytes }.getOrNull()
+			if (stat != null) return stat.coerceAtLeast(0L)
+			return runCatching { directory.usableSpace }.getOrDefault(Long.MAX_VALUE).coerceAtLeast(0L)
+		}
+	}
+
+	/**
+	 * Bytes that must be free before extraction starts for an archive whose
+	 * on-disk (compressed) size is [archiveBytes]. Peak usage is:
+	 *
+	 *   staged extraction (sum of extracted entries, each block-rounded on disk)
+	 *   + final custody files (the SAME bytes: commit is a rename within
+	 *     noBackupFilesDir, so staging and final custody never hold duplicate
+	 *     copies at once)
+	 *   + [IMPORT_RESERVE_BYTES] headroom.
+	 *
+	 * The compressed archive is the only size available before reading it, and
+	 * is a lower bound for ordinary deflate/stored archives; it is deliberately
+	 * NOT treated as the authoritative extracted size. [importFromStream]
+	 * additionally enforces the shared reserve against ACTUAL bytes written and
+	 * the D-019 caps against ACTUAL decompressed bytes, so a highly compressed
+	 * archive (or one that lies about sizes) is aborted safely mid-extraction.
+	 * Saturates at [Long.MAX_VALUE] instead of overflowing.
+	 */
+	internal fun importRequiredBytes(archiveBytes: Long): Long {
+		val bytes = archiveBytes.coerceAtLeast(0L)
+		if (bytes > Long.MAX_VALUE - IMPORT_RESERVE_BYTES) return Long.MAX_VALUE
+		return bytes + IMPORT_RESERVE_BYTES
+	}
+
+	/**
+	 * User-facing refusal detail for the preflight, or `null` when [freeBytes]
+	 * covers [requiredBytes]. The JS layer prefixes this with "There is not
+	 * enough free storage to restore this archive." (see describeBackupError in
+	 * apps/mobile/src/app/backup.ts), so this detail only states the numbers and
+	 * the action.
+	 */
+	internal fun importStorageRefusal(freeBytes: Long, requiredBytes: Long): String? {
+		if (freeBytes >= requiredBytes) return null
+		return "${toWholeMegabytes(freeBytes)} MB available, " +
+			"${toWholeMegabytes(requiredBytes)} MB needed. Free some space and try again."
+	}
+
+	/** Detail for a restore aborted because live free space fell below the reserve. */
+	internal fun streamingStorageMessage(freeBytes: Long): String =
+		"Free storage dropped below the ${toWholeMegabytes(IMPORT_RESERVE_BYTES)} MB safety margin " +
+			"while extracting (${toWholeMegabytes(freeBytes)} MB available). Free some space and try again."
+
+	/** Ceiling division to whole MiB, saturating for absurd values. */
+	internal fun toWholeMegabytes(bytes: Long): Long {
+		if (bytes <= 0L) return 0L
+		val mib = 1_048_576L
+		if (bytes > Long.MAX_VALUE - (mib - 1L)) return Long.MAX_VALUE / mib + 1L
+		return (bytes + (mib - 1L)) / mib
+	}
+
+	/** True when [error] (or any cause) is a filesystem out-of-space/quota failure. */
+	internal fun isOutOfSpace(error: Throwable): Boolean {
+		var current: Throwable? = error
+		var depth = 0
+		while (current != null && depth < 8) {
+			val message = current.message?.lowercase(Locale.ROOT).orEmpty()
+			if (
+				message.contains("enospc") ||
+				message.contains("no space left on device") ||
+				message.contains("edquot") ||
+				message.contains("disk quota exceeded") ||
+				message.contains("not enough space on the disk")
+			) {
+				return true
+			}
+			current = current.cause
+			depth++
+		}
+		return false
+	}
+
+	/**
+	 * Staging directories owned by imports running in THIS process. The cleanup
+	 * at the start of an import removes only directories not in this set, so a
+	 * crash orphan is reclaimed on the next run while a concurrent import's
+	 * staging files are never deleted out from under it.
+	 */
+	private val stagingLock = Any()
+	private val activeStagingDirs = HashSet<String>()
+
+	/**
+	 * Live free-space gate for streaming extraction. It meters writes in
+	 * "authorized" chunks: a fresh [StorageCapacity.availableBytes] probe is
+	 * taken whenever the current authorization is used up, and only the bytes
+	 * that can be written while keeping [reserveBytes] free are authorized
+	 * (`min(IMPORT_STREAM_CHECK_BYTES, free - reserve)`). Writes are at most
+	 * [COPY_BUFFER_BYTES] each, so extraction can never spend the reserve, even
+	 * when the archive's compressed size under-reports what it expands to or
+	 * another process consumes space mid-restore. Probes therefore happen every
+	 * 4 MiB under normal conditions and more often as free space approaches the
+	 * reserve.
+	 */
+	internal class StreamingStorageGate(
+		private val storage: StorageCapacity,
+		private val destination: File,
+		private val reserveBytes: Long = IMPORT_RESERVE_BYTES,
+		private val maxAuthorizationBytes: Long = IMPORT_STREAM_CHECK_BYTES,
+	) {
+		private var authorizedBytes = 0L
+
+		/** Must be called BEFORE writing [chunkBytes]; throws INSUFFICIENT_STORAGE. */
+		fun beforeWrite(chunkBytes: Long) {
+			val needed = chunkBytes.coerceAtLeast(0L)
+			if (needed <= authorizedBytes) return
+			val available = storage.availableBytes(destination)
+			// Overflow-safe: if available is Long.MAX_VALUE (unknown capacity),
+			// available - reserve stays huge and the authorization is capped.
+			val safeToWrite = if (available <= reserveBytes) 0L else available - reserveBytes
+			if (safeToWrite < needed) {
+				throw ArchiveException("INSUFFICIENT_STORAGE", streamingStorageMessage(available))
+			}
+			authorizedBytes = minOf(maxAuthorizationBytes.coerceAtLeast(needed), safeToWrite)
+		}
+
+		/** Must be called after [chunkBytes] were actually written. */
+		fun onWritten(chunkBytes: Long) {
+			authorizedBytes -= chunkBytes.coerceAtLeast(0L)
+			if (authorizedBytes < 0L) authorizedBytes = 0L
+		}
+	}
 
 	// ---------------------------------------------------------------------
 	// Export
@@ -302,10 +468,57 @@ object BackupArchive {
 	 * code `CORRUPT_ARCHIVE` on any integrity failure (nothing committed) or
 	 * `UNSUPPORTED_FORMAT` for an unknown formatVersion.
 	 */
-	fun import(context: Context, sourceUri: Uri, limits: Limits = Limits()): ImportResult {
+	fun import(
+		context: Context,
+		sourceUri: Uri,
+		limits: Limits = Limits(),
+		storage: StorageCapacity = DeviceStorageCapacity,
+	): ImportResult {
 		val custodyRoot = context.noBackupFilesDir
-		val staging = File(custodyRoot, "${STAGING_SUBDIR}/${UUID.randomUUID()}")
-		staging.mkdirs()
+		val estimatedArchiveBytes = archiveSizeHint(context, sourceUri)
+		val input = context.contentResolver.openInputStream(sourceUri)
+			?: throw ArchiveException("IO_ERROR", "contentResolver.openInputStream returned null for $sourceUri")
+		return input.use { stream ->
+			importFromStream(
+				custodyRoot = custodyRoot,
+				source = stream,
+				limits = limits,
+				storage = storage,
+				estimatedArchiveBytes = estimatedArchiveBytes,
+			)
+		}
+	}
+
+	/**
+	 * Android-free core of [import] so the full extraction lifecycle, storage
+	 * admission, rollback and cleanup can be exercised by plain JVM regression
+	 * tests with an injected [StorageCapacity] and an in-memory archive stream.
+	 * [estimatedArchiveBytes] is the archive's on-disk (compressed) size, or 0
+	 * when the source cannot report it.
+	 */
+	internal fun importFromStream(
+		custodyRoot: File,
+		source: InputStream,
+		limits: Limits = Limits(),
+		storage: StorageCapacity = DeviceStorageCapacity,
+		estimatedArchiveBytes: Long = 0L,
+	): ImportResult {
+		// Phase 0 (D-025): storage admission BEFORE creating any staging
+		// directory or extracting a single byte. The compressed size is only an
+		// opening estimate; the live reserve check below is the authoritative
+		// guard against archives that expand far beyond it.
+		val requiredBytes = importRequiredBytes(estimatedArchiveBytes)
+		val availableBytes = storage.availableBytes(custodyRoot)
+		importStorageRefusal(availableBytes, requiredBytes)?.let { detail ->
+			throw ArchiveException("INSUFFICIENT_STORAGE", detail)
+		}
+		if (Thread.currentThread().isInterrupted) {
+			throw ArchiveException("IO_ERROR", "Archive import was cancelled before extraction started")
+		}
+
+		val stagingRoot = File(custodyRoot, STAGING_SUBDIR)
+		val staging = File(stagingRoot, UUID.randomUUID().toString())
+		registerStaging(stagingRoot, staging)
 		try {
 			// Phase 1: stream every entry to disk with bounded buffers, enforcing
 			// entry-count, per-entry, and aggregate size caps against ACTUAL
@@ -314,53 +527,60 @@ object BackupArchive {
 			val staged = LinkedHashMap<String, File>()
 			var entryCount = 0
 			var totalBytes = 0L
-			val input = context.contentResolver.openInputStream(sourceUri)
-				?: throw ArchiveException("IO_ERROR", "contentResolver.openInputStream returned null for $sourceUri")
-			input.use { stream ->
-				ZipInputStream(stream.buffered()).use { zip ->
-					while (true) {
-						val entry = zip.nextEntry ?: break
-						if (entry.isDirectory) { zip.closeEntry(); continue }
-						val name = entry.name
-						verifySafePath(name)
-						if (name.isEmpty()) {
-							throw ArchiveException("CORRUPT_ARCHIVE", "Empty archive entry name")
-						}
-						if (staged.containsKey(name)) {
-							throw ArchiveException("CORRUPT_ARCHIVE", "Duplicate archive entry: $name")
-						}
-						entryCount++
-						if (entryCount > limits.maxEntryCount) {
-							throw ArchiveException("CORRUPT_ARCHIVE", "Archive has too many entries (limit ${limits.maxEntryCount})")
-						}
-						val stagedFile = File(staging, "entry-$entryCount")
-						var entryBytes = 0L
-						FileOutputStream(stagedFile).use { out ->
-							val buffer = ByteArray(COPY_BUFFER_BYTES)
-							while (true) {
-								val read = zip.read(buffer)
-								if (read == -1) break
-								if (entryBytes > limits.maxEntryBytes - read) {
-									throw ArchiveException("CORRUPT_ARCHIVE", "Archive entry $name exceeds the per-entry size limit")
-								}
-								val newEntryBytes = entryBytes + read
-								if (totalBytes > limits.maxTotalBytes - newEntryBytes) {
-									throw ArchiveException("CORRUPT_ARCHIVE", "Archive exceeds the total uncompressed size limit")
-								}
-								out.write(buffer, 0, read)
-								entryBytes = newEntryBytes
-							}
-						}
-						if (totalBytes > limits.maxTotalBytes - entryBytes) {
-							throw ArchiveException("CORRUPT_ARCHIVE", "Archive exceeds the total uncompressed size limit")
-						}
-						totalBytes += entryBytes
-						if (totalBytes > limits.maxTotalBytes) {
-							throw ArchiveException("CORRUPT_ARCHIVE", "Archive exceeds the total uncompressed size limit")
-						}
-						staged[name] = stagedFile
+			val buffer = ByteArray(COPY_BUFFER_BYTES)
+			val storageGate = StreamingStorageGate(storage, custodyRoot)
+			ZipInputStream(source.buffered()).use { zip ->
+				while (true) {
+					val entry = zip.nextEntry ?: break
+					if (entry.isDirectory) {
 						zip.closeEntry()
+						continue
 					}
+					val name = entry.name
+					verifySafePath(name)
+					if (name.isEmpty()) {
+						throw ArchiveException("CORRUPT_ARCHIVE", "Empty archive entry name")
+					}
+					if (staged.containsKey(name)) {
+						throw ArchiveException("CORRUPT_ARCHIVE", "Duplicate archive entry: $name")
+					}
+					entryCount++
+					if (entryCount > limits.maxEntryCount) {
+						throw ArchiveException("CORRUPT_ARCHIVE", "Archive has too many entries (limit ${limits.maxEntryCount})")
+					}
+					val stagedFile = File(staging, "entry-$entryCount")
+					var entryBytes = 0L
+					FileOutputStream(stagedFile).use { out ->
+						while (true) {
+							// Cooperative cancellation: if the worker thread is
+							// interrupted (app/OS teardown, caller cancellation),
+							// stop extracting; the finally block removes staging.
+							if (Thread.currentThread().isInterrupted) {
+								throw InterruptedIOException("Archive import was interrupted while extracting $name")
+							}
+							val read = zip.read(buffer)
+							if (read == -1) break
+							if (entryBytes > limits.maxEntryBytes - read) {
+								throw ArchiveException("CORRUPT_ARCHIVE", "Archive entry $name exceeds the per-entry size limit")
+							}
+							val newEntryBytes = entryBytes + read
+							if (totalBytes > limits.maxTotalBytes - newEntryBytes) {
+								throw ArchiveException("CORRUPT_ARCHIVE", "Archive exceeds the total uncompressed size limit")
+							}
+							// Live guard against ACTUAL decompressed bytes: a highly
+							// compressed archive or a misleading size hint must never
+							// consume the shared reserve. Probes are metered, so this
+							// is a comparison on most chunks and a StatFs at most every
+							// IMPORT_STREAM_CHECK_BYTES (less near the reserve).
+							storageGate.beforeWrite(read.toLong())
+							out.write(buffer, 0, read)
+							storageGate.onWritten(read.toLong())
+							entryBytes = newEntryBytes
+						}
+					}
+					totalBytes += entryBytes
+					staged[name] = stagedFile
+					zip.closeEntry()
 				}
 			}
 
@@ -389,11 +609,10 @@ object BackupArchive {
 			verifyStagedFile(projectStaged, projectPath, expectedProjectSha, expectedProjectSize, limits.maxProjectJsonBytes)
 			val projectJson = String(projectStaged.readBytes(), Charsets.UTF_8)
 
-			// Phase 3: verify + extract media. Nothing moves into final custody
-			// until EVERY entry has verified, so a later failure cannot leave
-			// orphan media behind.
+			// Phase 3: verify every declared media entry. Nothing is created in
+			// final custody until EVERY entry has verified, so an integrity or
+			// storage failure cannot leave orphan media or directories behind.
 			val mediaDir = File(custodyRoot, "media")
-			if (!mediaDir.exists()) mediaDir.mkdirs()
 			val restored = mutableListOf<RestoredFile>()
 			val pendingMoves = mutableListOf<Pair<File, File>>()
 			val gifDirs = HashMap<String, String>()
@@ -449,19 +668,38 @@ object BackupArchive {
 				}
 			}
 
-			// Every hash verified: create the GIF frame directories, then commit
-			// the extracted media into custody.
-			for (dir in gifTargetDirs) {
-				val target = File(custodyRoot, dir)
-				if (!target.exists() && !target.mkdirs()) {
-					throw ArchiveException("IO_ERROR", "Could not create the GIF frame directory $dir")
+			// Phase 4: commit. Every hash verified. Staging and final custody are
+			// both under custodyRoot (one filesystem), so each commit is a rename
+			// that is atomic and needs NO extra space. There is deliberately no
+			// copy fallback: a copy would need a second full copy on the same
+			// partition and could leave a partial file on a full disk. Any
+			// failure here rolls back only the fresh files/directories created
+			// by THIS attempt (UUID names), never existing projects.
+			val createdGifDirs = mutableListOf<File>()
+			val committedFiles = mutableListOf<File>()
+			try {
+				for (dir in gifTargetDirs) {
+					val target = File(custodyRoot, dir)
+					if (!target.exists()) {
+						if (!target.mkdirs() && !target.isDirectory) {
+							throw ArchiveException("IO_ERROR", "Could not create the GIF frame directory $dir")
+						}
+						createdGifDirs.add(target)
+					}
 				}
-			}
-			for ((src, dest) in pendingMoves) {
-				if (!src.renameTo(dest)) {
-					src.copyTo(dest, overwrite = true)
-					src.delete()
+				if (pendingMoves.isNotEmpty() && !mediaDir.exists() && !mediaDir.mkdirs() && !mediaDir.isDirectory) {
+					throw ArchiveException("IO_ERROR", "Could not create the restored media directory")
 				}
+				for ((src, dest) in pendingMoves) {
+					if (!src.renameTo(dest)) {
+						throw ArchiveException("IO_ERROR", "Could not finalize restored media file ${dest.name}")
+					}
+					committedFiles.add(dest)
+				}
+			} catch (e: Exception) {
+				for (file in committedFiles) runCatching { file.delete() }
+				for (dir in createdGifDirs.asReversed()) runCatching { dir.deleteRecursively() }
+				throw e
 			}
 
 			return ImportResult(manifest, projectJson, restored)
@@ -474,13 +712,92 @@ object BackupArchive {
 		} catch (e: JSONException) {
 			throw ArchiveException("CORRUPT_ARCHIVE", "Archive manifest is not valid JSON", e)
 		} catch (e: IOException) {
+			// A write that raced past the last live check (another process took
+			// the remaining space, or block/inode accounting ran out) must surface
+			// as the same actionable storage error the preflight produces.
+			if (isOutOfSpace(e) || storageBelowReserve(storage, custodyRoot)) {
+				val freeNow = runCatching { storage.availableBytes(custodyRoot) }.getOrDefault(0L)
+				throw ArchiveException("INSUFFICIENT_STORAGE", streamingStorageMessage(freeNow), e)
+			}
 			throw ArchiveException("IO_ERROR", "Archive could not be read from or written to storage", e)
 		} catch (e: Exception) {
 			throw ArchiveException("IO_ERROR", "Archive import failed", e)
 		} finally {
-			staging.deleteRecursively()
-			File(custodyRoot, STAGING_SUBDIR).listFiles()?.forEach { it.deleteRecursively() }
+			releaseStaging(stagingRoot, staging)
 		}
+	}
+
+	/**
+	 * Creates this import's staging directory and reclaims leftovers from
+	 * interrupted earlier runs. Only directories not owned by a live import in
+	 * this process are removed, so concurrent restores can never delete each
+	 * other's staged bytes.
+	 */
+	private fun registerStaging(stagingRoot: File, staging: File) {
+		synchronized(stagingLock) {
+			val rootReady = stagingRoot.isDirectory || stagingRoot.mkdirs() || stagingRoot.isDirectory
+			val stagingReady = rootReady && (staging.isDirectory || staging.mkdirs() || staging.isDirectory)
+			if (!stagingReady) {
+				throw ArchiveException(
+					"IO_ERROR",
+					"Could not create the restore staging directory. Free some space and try again.",
+				)
+			}
+			activeStagingDirs.add(staging.absolutePath)
+			stagingRoot.listFiles()?.forEach { candidate ->
+				if (candidate.absolutePath !in activeStagingDirs) {
+					candidate.deleteRecursively()
+				}
+			}
+		}
+	}
+
+	/**
+	 * Removes only this attempt's staging directory. When no import is live in
+	 * this process, any remaining entries (crash orphans that appeared
+	 * concurrently) are swept as well.
+	 */
+	private fun releaseStaging(stagingRoot: File, staging: File) {
+		synchronized(stagingLock) {
+			activeStagingDirs.remove(staging.absolutePath)
+			staging.deleteRecursively()
+			if (activeStagingDirs.isEmpty()) {
+				stagingRoot.listFiles()?.forEach { orphan -> orphan.deleteRecursively() }
+				stagingRoot.delete()
+			}
+		}
+	}
+
+	private fun storageBelowReserve(storage: StorageCapacity, custodyRoot: File): Boolean =
+		runCatching { storage.availableBytes(custodyRoot) < IMPORT_RESERVE_BYTES }.getOrDefault(false)
+
+	/**
+	 * The archive's on-disk size as reported by the picker/document provider, or
+	 * its file length for `file://` sources. 0 means "unknown": the import then
+	 * relies on the live streaming reserve check instead of an opening estimate.
+	 */
+	private fun archiveSizeHint(context: Context, uri: Uri): Long {
+		if (uri.scheme == "file") {
+			val path = uri.path
+			if (!path.isNullOrEmpty()) {
+				val len = runCatching { File(path).length() }.getOrDefault(0L)
+				if (len > 0L) return len
+			}
+		}
+		val fromProvider = runCatching {
+			context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+				if (!cursor.moveToFirst()) return@use null
+				val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+				if (index < 0 || cursor.isNull(index)) null else cursor.getLong(index)
+			}
+		}.getOrNull()
+		if (fromProvider != null && fromProvider > 0L) return fromProvider
+		val fromDescriptor = runCatching {
+			context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+				afd.length.takeIf { it > 0L }
+			}
+		}.getOrNull()
+		return fromDescriptor ?: 0L
 	}
 
 	// ---------------------------------------------------------------------

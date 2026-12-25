@@ -37,6 +37,20 @@ object ExportStoragePreflight {
     const val PEAK_COPIES = 2L
 
     /**
+     * Peak bytes this export's own same-partition intermediates can hold
+     * *outside* the encoded output.
+     *
+     * [app.cutlyra.editor.export.audio.ProcessedAudioExport] keeps PCM `.wav`
+     * renderings in `cacheDir` under a 64 MiB disk budget, and `cacheDir` lives
+     * on the same `/data` partition as `noBackupFilesDir/exports` and the
+     * MediaStore copy. The preflight used to count only the encoded output, so
+     * a run could pass admission and then hit ENOSPC while writing a
+     * processed-audio intermediate (D-027). 64 MiB is that budget verbatim, so
+     * the estimate can never under-count what the directory is allowed to hold.
+     */
+    const val INTERMEDIATES_ALLOWANCE_BYTES = 64L * 1024L * 1024L
+
+    /**
      * Test-only override so the instrumentation suite can simulate a
      * low-storage device without filling the emulator disk. Always `null`
      * in production.
@@ -48,6 +62,10 @@ object ExportStoragePreflight {
      * output video bitrate is [bitrateBitsPerSecond] and whose compressed
      * timeline duration is [durationUs] microseconds. Saturates at
      * [Long.MAX_VALUE] instead of overflowing.
+     *
+     * Counts the encoded output twice (temporary file + Gallery copy), the
+     * same-partition cache intermediates ([INTERMEDIATES_ALLOWANCE_BYTES]) and
+     * the safety reserve.
      */
     fun requiredBytes(bitrateBitsPerSecond: Int, durationUs: Long): Long {
         val bitsPerSecond =
@@ -56,7 +74,10 @@ object ExportStoragePreflight {
         val duration = durationUs.coerceAtLeast(0L)
         val encodedBytes = ceilDiv(saturatingMultiply(bytesPerSecond, duration), 1_000_000L)
         return saturatingAdd(
-            saturatingMultiply(encodedBytes, PEAK_COPIES),
+            saturatingAdd(
+                saturatingMultiply(encodedBytes, PEAK_COPIES),
+                INTERMEDIATES_ALLOWANCE_BYTES,
+            ),
             RESERVE_BYTES,
         )
     }

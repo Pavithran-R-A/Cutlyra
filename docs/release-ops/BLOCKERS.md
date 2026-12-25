@@ -16,14 +16,19 @@ recorded as PASS. A 10-minute 1280x720@30 fixture is prepared for D6 at
 `C:/Users/Pavithran R A/tmp/cutlyra-d6/d6-motion.mp4` (12,475,084 B, 600.0 s, 18000
 frames, h264+aac).
 
-## Open P1 from the independent audits
+## P1 from the independent audits - fixed, awaiting qualification
 
-**D-025 - native archive import has no free-space preflight.** `ensureCapacityForArchive`
-runs only on the `platform === "web"` branch (`apps/mobile/src/app/backup.ts:314`); the
-native path calls `bridge.importArchive` directly and `BackupArchive.import` streams into
-internal `/data` with caps of 4 GiB per entry and 16 GiB total. Export already refuses a
-low-storage run (`ExportStoragePreflight`); import does not, so restoring a large or
-hostile archive can fill the device with no warning.
+**D-025 - native archive import had no free-space preflight.** `ensureCapacityForArchive`
+ran only on the `platform === "web"` branch (`apps/mobile/src/app/backup.ts:314`); the
+native path called `bridge.importArchive` directly and `BackupArchive.import` streamed
+into internal `/data` with caps of 4 GiB per entry and 16 GiB total. Fixed in PR #204
+`d5e55d02`: storage admission before extraction, streaming re-checks against actual
+decompressed bytes, per-attempt staging and an atomic commit with rollback. 21 JVM cases
+pass locally.
+
+**Status: IN REVIEW, not qualified.** The instrumented suites for D-025..D-029 have not
+run on any device or emulator yet, and PR #204 is not merged. Nothing below changes
+because of that fix: the physical gates are still blocked on the device.
 
 ## External / owner-authorization blockers
 
