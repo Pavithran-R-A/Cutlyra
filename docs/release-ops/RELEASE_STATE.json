@@ -1,11 +1,16 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-25T10:10:00Z",
-  "branch": "main",
-  "canonical_commit": "de97d50dd1cebd6b1c11b49e7c0c7ab92a362d1e",
-  "code_canonical_commit": "b3808ba0",
-  "main_head_note": "main de97d50d = PR #202 merge; code canonical b3808ba0, whose tree is identical (0f885139f11a85062e7d11762af56c8f57d8ce39). Earlier this session: PR #200 merged 973b7223, PR #199 merged 58610cb1. PR #201 (docs) was closed unmerged and consolidated into this PR.",
-  "pending_pr": null,
+  "updated_at_utc": "2026-12-25T17:40:00Z",
+  "branch": "fix/d-025-archive-import-storage",
+  "canonical_commit": "c39410a60e9bc430fee141b77282d884c11de5de",
+  "code_canonical_commit": "50a7fc9b",
+  "main_head_note": "main is c39410a6 (PR #203 merge). The defect batch below lives on fix/d-025-archive-import-storage (PR #204), seven commits on top of main: d5e55d02 (D-025), ba8579ba (D-026), f3a7b7ad (D-027), 8370c104 (D-028), 946fd54c (D-029), faf41cb3 (D-030), 62449da4 (D-026 test), 50a7fc9b (D-031). Nothing is merged yet.",
+  "pending_pr": {
+    "number": 204,
+    "url": "https://github.com/Pavithran-R-A/Cutlyra/pull/204",
+    "head_commit": "50a7fc9b",
+    "state": "open, CI running on the final head"
+  },
   "status": "BLOCKED - NOT RELEASE READY",
   "ci": {
     "main_60e0e270": {
@@ -269,13 +274,14 @@
     }
   },
   "completed_this_cycle": [
-    "Merged PR #199 (a11y 48dp touch targets) and PR #200, PR #202; main went 1ac6a601 -> 58610cb1 -> 973b7223 -> de97d50d.",
-    "Found and fixed D-022 by reproducing a red canonical gate on main (1393 pass / 1 fail). Local gate is now 1397 pass / 0 fail.",
-    "Found and fixed D-021: bun install --frozen-lockfile failed on main; five workspaces declared '@types/bun: latest'.",
-    "Ran two independent adversarial audits with repository access (gate 20). They found D-023 and D-024 (both fixed in PR #202) and D-025 (open P1), and caught two misstated gate rows (gate 3, gate 10), now corrected.",
-    "Built and fully verified a signed production AAB + release APK locally by replicating play-bundle.yml with the real Play upload key (AAB 96d6ae31..., cert CN=Cutlyra Play Upload). The build predates the PR #202 fixes, so it is not the candidate artifact.",
-    "Installed ffmpeg/ffprobe 9.1 and confirmed the export validator's 15 self-test cases pass; independently re-validated both 2026-12-23 physical exports and measured keyframe motion in the encoded file.",
-    "Prepared the 10-minute Gate D6 fixture (1280x720@30, 600.0 s, 18000 frames, h264+aac, 12,475,084 B)."
+    "Fixed D-025 (P1): native archive restore now has storage admission, streaming reserve enforcement, per-attempt staging and an atomic commit with rollback. 21 new JVM cases.",
+    "Fixed D-026 (P2): JS-supplied read sources for transcribe/importArchive are confined by the new pure ReadSourcePolicy (content:// grants only, file paths must pass the app-root check). 7 new JVM cases.",
+    "Fixed D-027 (P2): export preflight now reserves the same-partition processed-audio cache (64 MiB) and Derives ProcessedAudioExport.DISK_BUDGET_BYTES from that constant so the two cannot drift.",
+    "Fixed D-028 (P2): Gallery publication retries transient MediaStore failures (3 attempts) and, when exhausted, deletes the unsaved private file instead of parking ~100 MB as unowned garbage. 7 new JVM cases.",
+    "Fixed D-029 (P3): AudioManager.releasePlaybackResources() is wired into both editor-exit paths, so leaving the editor releases the AudioContext, native inputs and prepared PCM buffers. 6 headless cases.",
+    "Fixed D-031 (P3) - found by CI, not by the audit: AudioManager threw when a host defines window but no AudioContext constructor. Now treated as \"no WebAudio here\".",
+    "Regenerated docs/THIRD_PARTY_NOTICES.md (D-030); the resolved graph is unchanged (1171 packages, 17 license groups, 0 unresolved).",
+    "Verification this cycle: local Kotlin/JVM harness 45/45; editor-core 1001/1001 across 115 files; mobile-ui 258/258; tsc --noEmit clean for apps/mobile and packages/editor-core; audit-wasm-licenses exit 0."
   ],
   "defects_this_cycle": {
     "D-012": "FIXED in 850eb642 (PR #191): global video-export low-storage preflight before encoding. Required bytes = ceil((video bitrate + 192 kbps audio) x compressed duration) x 2 peak copies (temp output + Gallery copy on /data) + shared 16 MiB reserve. Refusal posts a clear storage error; no encoder start; instrumentation test proves refusal, no residue, retry success. Physical 10-min D6 still NOT RUN.",
@@ -287,17 +293,18 @@
     "D-022": "FIXED in ae102143 (PR #200): autosave used the throwing getActive() behind a null guard, producing an unhandled 'No active project' rejection from the debounce timer. Now getActiveOrNull(), pending flag cleared on the no-project path, timer failures logged.",
     "D-023": "FIXED in 2f7207af (PR #202): freeze/reverse prune deleted OTHER projects' generated files because referencedCustodyPaths swallowed scan errors and returned only the active project's paths, while native treated a missing array as 'delete everything'. strict option + prune-only-when-supplied.",
     "D-024": "FIXED in b3808ba0 (PR #202): runStorageMigrations had no per-project try/catch and ensureMigrations cached a rejected promise forever, so one quota-failing project made every storage read reject for the session and every relaunch.",
-    "D-025": "OPEN P1 (independent security audit 2026-12-25): native archive import has no free-space preflight; caps allow 16 GiB into internal /data.",
-    "D-026": "OPEN P2: NativeBridgePlugin.importArchive/transcribe accept an unconfined JS-supplied sourceUri.",
-    "D-027": "OPEN P2: export free-space preflight omits its own cacheDir PCM .wav intermediates on the same partition.",
-    "D-028": "OPEN P2: a failed Gallery publish leaves the encoded file unreachable.",
-    "D-029": "OPEN P3: AudioManager.dispose() and SaveManager.stop() have no call sites.",
-    "D-030": "OPEN P3: THIRD_PARTY_NOTICES.md predates the 2026-12-25 bun.lock change."
+    "D-025": "FIXED in d5e55d02 (PR #204, IN REVIEW): archive import storage admission - injectable StorageCapacity, saturating required-bytes math with a 16 MiB reserve, refusal before extraction, 4 MiB streaming re-checks against ACTUAL decompressed bytes, per-attempt restore-staging/<uuid> registry, atomic commit with rollback, releaseStaging in finally. ENOSPC -> INSUFFICIENT_STORAGE, zip/JSON damage -> CORRUPT_ARCHIVE. 21 JVM cases; LOCAL PASS, instrumentation/CI NOT RUN.",
+    "D-026": "FIXED in ba8579ba + 62449da4 (PR #204, IN REVIEW): ReadSourcePolicy refuses every scheme except content:// (picker grant) and file/bare paths, which still go through fileFromNativeUri root confinement; both callers reject PERMISSION_DENIED before any I/O. 7 JVM cases; cross-app read not attempted (needs instrumentation).",
+    "D-027": "FIXED in f3a7b7ad (PR #204, IN REVIEW): requiredBytes adds INTERMEDIATES_ALLOWANCE_BYTES (64 MiB, the processed-audio cache budget) between the doubled encoded size and the reserve; DISK_BUDGET_BYTES is derived from it so drift is a compile error. Tests tightened, plus a D-027 regression case.",
+    "D-028": "FIXED in 8370c104 (PR #204, IN REVIEW): publish retries transient MediaStore failures (3 attempts, 0/250 ms/1 s), fails fast on permanent ones, deletes its own pending row per attempt, and the bridge deletes the unsaved private file deterministically when retries are exhausted. 7 JVM cases; real MediaStore behaviour still needs a device.",
+    "D-029": "FIXED in 946fd54c (PR #204, IN REVIEW): releasePlaybackResources() stops playback, disposes sinks/native inputs, clears prepared+decoded buffers WITHOUT unsubscribing, and is called on both editor-exit paths. SaveManager.stop() intentionally still uncalled - it would break autosave across project switches. Memory actually returned is a D1-D5 measurement, still NOT RUN.",
+    "D-030": "FIXED in faf41cb3 (PR #204): notices regenerated from the current lock; the generated block changes only its date. Inventory identical (1286 entries, 1171 packages, 17 groups, 0 unresolved). audit-wasm-licenses exit 0.",
+    "D-031": "FIXED in 50a7fc9b (PR #204, IN REVIEW): ensureAudioContext() requires a real AudioContext/webkitAudioContext constructor and treats a throwing constructor as \"no WebAudio\", instead of throwing \"undefined is not a constructor\" out of unlock()/getOutputLevel(). Found by CI run 51779141979."
   },
   "gates": {
     "source_audit": "PARTIAL: security, persistence/backup/storage, accessibility, custody pruning, autosave lifecycle and dependency reproducibility reviewed; several feature areas still carry prior-cycle evidence only.",
-    "unit_and_regression_suites": "PASS on b3808ba0: PR #202 Bun CI 51758274719 green; local canonical gate 1397 pass / 0 fail; editor-core 995/0 across 114 files; mobile-ui 258/0.",
-    "android_instrumentation": "PASS on b3808ba0: PR #202 Mobile CI 51758274799, API35 21m11s + R8 20m29s. R8 failed once with D-008 emulator flake (test failure then process crash) and passed on re-run; no assertion weakened.",
+    "unit_and_regression_suites": "PASS locally on 50a7fc9b: editor-core 1001 pass / 0 fail across 115 files; mobile-ui 258 pass / 0 fail; Kotlin/JVM harness 45/45; tsc --noEmit clean for apps/mobile and packages/editor-core. The canonical gate is 1401+ pass / 0 fail on the runner (one run failed at 1401/1 on the WebAudio defect, since fixed). NOT PASS on CI for this head: runs were still in flight when this was written.",
+    "android_instrumentation": "NOT RUN on the candidate. The QA3 installed build (65c2ab0d on 122b34fd) predates PR #199/#200/#202 and this batch; instrumented suites for D-025..D-029 have not executed on any device or emulator this cycle.",
     "physical_qa3_retests": "NOT RUN on the candidate. Installed QA3 (65c2ab0d on 122b34fd) predates PR #199/#200/#202.",
     "gate_d6": "BLOCKED: POCO off USB all session; 10-minute physical export NOT RUN. Fixture ready.",
     "talkback_accessibility": "PARTIAL: source review + UI-tree audit done; runtime session NOT RUN (device offline).",
@@ -306,21 +313,21 @@
     "security_privacy_audit": "PARTIAL: independent security audit 2026-12-25 verified WebView config, manifest exposure, FileProvider, archive caps (no overflow), no committed secrets, no telemetry, byte-identical privacy policy copies, and correct mic disclosure. Open: D-025 (P1), D-026 (P2).",
     "dependency_licensing": "PASS at source level; D-030 notes THIRD_PARTY_NOTICES predates the 2026-12-25 bun.lock change.",
     "performance_budgets": "PARTIAL: D1-D5 not remeasured on the candidate (device offline).",
-    "clean_release_equivalent_build": "PARTIAL: production build reproducible off-repo and verified, but the built artifact predates PR #202; rebuilding from de97d50d needs ~6.3 GB and the host had 6.8 GB with a history of collapsing to 0 during this build.",
+    "clean_release_equivalent_build": "NOT RUN on the candidate. The verified AAB/APK predate PR #202, and this host has 5.9 GB free against a measured ~6.3 GB requirement, so the 6.3 GB build was deliberately not repeated (it previously drove the disk to 36 MB).",
     "play_upload": "AAB built and verified locally (96d6ae31...), not the candidate. Dispatch and upload NOT authorized; nothing uploaded.",
     "independent_final_audits": "PASS (independent contexts): two adversarial read-only audits with full repo access, 2026-12-25, both NOT RELEASE READY.",
     "qa_documentation_synchronized": "PARTIAL - release-ops ledger updated to 60e0e270 (PR #197 docs-only) and PR #198 records the 2026-12-23 new-build physical retests; D-014 policy deployed; D6/NOT RUN and GO blocked retained; older hashes kept as history",
-    "zero_unresolved_critical_high_defects": "FAIL: D-025 is an OPEN P1; D-010 is an OPEN Blocker. Prior 'PASS (known)' wording was wrong."
+    "zero_unresolved_critical_high_defects": "D-025 (the last open P1 in source) is fixed and IN REVIEW on PR #204. D-010 remains an OPEN BLOCKER but it is an external physical-device gate, not a source defect."
   },
   "blockers": [
-    "POCO off USB (2026-12-25): no ADB transport. Blocks D6, TalkBack, the low-storage physical retest, the QA3 install and the D1-D5 remeasure.",
-    "D-025 (OPEN P1): native archive import has no free-space preflight.",
-    "Candidate artifact not rebuilt from de97d50d (host disk headroom); the verified AAB predates PR #202.",
+    "POCO CIUWEMJBPBDUWC7D has been offline for the whole session (no ADB transport; the Windows PnP node is present). Blocks D6, TalkBack, the low-storage physical retest, the QA3 install and the D1-D5 remeasure.",
+    "PR #204 needs CI green and a merge before anything can be called qualified; the instrumented suites for D-025..D-029 have not run anywhere yet.",
+    "No candidate release artifact exists for this code: the verified AAB/APK predate PR #202, and rebuilding needs ~6.3 GB against 5.9 GB free on this host.",
     "QA3 signing requires dispatching qa3-apk.yml on main plus approval of the qa3-signing environment; the QA3 keystore password is not on this machine.",
     "play-bundle.yml dispatch and Play upload need explicit owner authorization.",
     "D-014 Play Data Safety wording needs owner confirmation (draft in docs/PLAY_STORE_RELEASE.md).",
     "Owner-only subjective acceptance: bundled-sound preview, voiceover playback, noise-reduction A/B, ducking audibility, pinch+pan and trim feel, export cancel+retry journey, speed-ramp and volume-keyframe journey.",
-    "D-026/D-027/D-028 open P2s; D-008 R8 instrumentation flakiness still not root-caused (no recurrence after re-run on PR #202)."
+    "D-008 R8 instrumentation flakiness still not root-caused (no recurrence after a re-run)."
   ],
-  "next_action": "1) Owner replugs the POCO / sets USB File transfer so adb devices shows a device. 2) Fix D-025 (archive-import free-space preflight in BackupArchive.kt + JVM test). 3) Rebuild the release artifact from the new main on a machine with ~7 GB headroom, verify it and replace the release folder. 4) Dispatch qa3-apk.yml on main and install device-scoped with adb install -r. 5) Run Gate D6 with the prepared 10-minute fixture and validate with scripts/qa/validate-export.py. 6) TalkBack, low-storage retest, D1-D5 performance. 7) D-014 wording. 8) Play dispatch/upload only with explicit owner authorization."
+  "next_action": "1) Watch PR #204 to green and merge it. 2) Owner replugs the POCO (unlock, USB File transfer, re-accept debugging) so adb devices shows it. 3) Dispatch the Android instrumentation jobs on the merged main to execute the D-025..D-029 suites on an API35 emulator + R8 variant. 4) On a host with >=7 GB free, rebuild the release AAB/APK from the merged main, verify entries/signing/16 KB ELF/web bundle, record SHA-256s. 5) Dispatch qa3-apk.yml, install device-scoped (adb install -r), run Gate D6 with the prepared 10-minute fixture and validate with scripts/qa/validate-export.py. 6) TalkBack, low-storage retest, D1-D5 performance. 7) D-014 wording. 8) Play dispatch/upload only with explicit owner authorization."
 }
