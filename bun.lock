@@ -45,7 +45,7 @@
       "devDependencies": {
         "@capacitor/cli": "^8.0.0",
         "@cutlyra/editor-core": "workspace:*",
-        "@types/bun": "latest",
+        "@types/bun": "1.4.5",
         "@types/react": "^19",
         "@types/react-dom": "^19",
         "typescript": "^5.8.3",
@@ -115,7 +115,7 @@
         "@napi-rs/canvas": "^0.1.92",
         "@tailwindcss/postcss": "^4.2.1",
         "@tailwindcss/typography": "^0.5.19",
-        "@types/bun": "latest",
+        "@types/bun": "1.4.2",
         "@types/node": "^24.2.1",
         "@types/react": "^19",
         "@types/react-dom": "^19",
@@ -137,7 +137,7 @@
         "soundtouchjs": "^0.3.0",
       },
       "devDependencies": {
-        "@types/bun": "latest",
+        "@types/bun": "1.4.5",
         "@types/culori": "^4.0.1",
         "@types/react": "^19",
         "typescript": "^5.8.3",
@@ -164,7 +164,7 @@
       },
       "devDependencies": {
         "@testing-library/react": "^16",
-        "@types/bun": "latest",
+        "@types/bun": "1.4.5",
         "@types/react": "^19",
         "@types/react-dom": "^19",
         "happy-dom": "^20",
@@ -187,7 +187,7 @@
         "@cutlyra/editor-core": "workspace:*",
       },
       "devDependencies": {
-        "@types/bun": "latest",
+        "@types/bun": "1.4.5",
         "typescript": "^5.8.3",
       },
     },
