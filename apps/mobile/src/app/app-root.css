@@ -96,6 +96,8 @@ body {
 	border: none;
 	border-radius: 8px;
 	padding: 10px 16px;
+	min-height: 48px;
+	min-width: 48px;
 	font-size: 14px;
 	font-weight: 600;
 }
@@ -232,27 +234,39 @@ body {
 }
 
 /* "⋯" chip over the thumbnail's top-right corner — the delete affordance
-   (sibling of the open button, see ProjectCard). 32px hit target on a
-   28px visual. */
+   (sibling of the open button, see ProjectCard). The BUTTON is a 48x48
+   dp hit box (accessibility target) with a transparent 8dp inset; the
+   visible 32px chip is the inner glyph span, so the visual stays at the
+   original top/right 6px position (button offset by -2px). */
 .kc-home__more {
 	position: absolute;
-	top: 6px;
-	right: 6px;
-	width: 32px;
-	height: 32px;
+	top: -2px;
+	right: -2px;
+	width: 48px;
+	height: 48px;
+	box-sizing: border-box;
+	padding: 8px;
 	border: none;
-	border-radius: var(--cc-radius-pill, 999px);
-	background: rgb(0 0 0 / 55%);
+	background: none;
 	color: #fff;
-	font-size: 18px;
-	font-weight: 700;
-	line-height: 1;
-	padding: 0;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	touch-action: manipulation;
 	-webkit-tap-highlight-color: transparent;
+}
+.kc-home__more-glyph {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--cc-radius-pill, 999px);
+	background: rgb(0 0 0 / 55%);
+	font-size: 18px;
+	font-weight: 700;
+	line-height: 1;
+	pointer-events: none;
 }
 
 .kc-home__more:disabled {
@@ -284,6 +298,8 @@ body {
 	background: none;
 	border: none;
 	padding: 6px;
+	min-height: 48px;
+	min-width: 48px;
 	text-decoration: underline;
 	text-underline-offset: 3px;
 }
@@ -300,7 +316,7 @@ body {
 }
 .kc-privacy__header { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .kc-privacy__header h1 { margin: 0; font-size: 20px; }
-.kc-privacy__back { font-size: 24px; text-decoration: none; min-width: 40px; min-height: 40px; }
+.kc-privacy__back { font-size: 24px; text-decoration: none; min-width: 48px; min-height: 48px; }
 .kc-privacy__body { overflow-y: auto; overscroll-behavior: contain; padding: 8px 2px 24px; font-size: 14px; line-height: 1.55; }
 .kc-privacy__body h2 { margin: 22px 0 6px; font-size: 16px; }
 .kc-privacy__body p { margin: 8px 0; }
@@ -328,7 +344,7 @@ body {
 .kc-backup__action {
 	flex: 0 0 auto;
 	background: #2b6cff; color: #fff; border: none; border-radius: 8px;
-	padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer;
+	padding: 9px 16px; min-height: 48px; min-width: 48px; font-size: 14px; font-weight: 600; cursor: pointer;
 }
 .kc-backup__action:disabled { opacity: 0.5; cursor: default; }
 .kc-backup__action--restore { margin-top: 10px; background: #1f8a5b; }

@@ -186,7 +186,10 @@
 	   measurable from marketing composites (arbitrarily scaled). These are
 	   platform HIG/Material minimums, used as the floor for every
 	   interactive element in this kit — not a CapCut-specific figure. */
-	--cc-touch-target-ios: 44px;
+	/* 48px floor on both platforms: Android release qualification requires
+	   48x48 dp effective touch targets, and the shipped target is Android
+	   (iOS is compile-only). Visual icon sizes are unchanged. */
+	--cc-touch-target-ios: 48px;
 	--cc-touch-target-android: 48px;
 
 	/* ============================ Component metrics ============================ */
