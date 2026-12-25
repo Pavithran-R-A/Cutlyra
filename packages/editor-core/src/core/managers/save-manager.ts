@@ -77,7 +77,13 @@ export class SaveManager {
 			clearTimeout(this.saveTimer);
 		}
 		this.saveTimer = setTimeout(() => {
-			void this.saveNow();
+			// A failed write must not become a bare unhandled rejection: the
+			// app's window-level handler turns a pre-mount rejection into the
+			// "Cutlyra failed to start" screen, and a save can legitimately
+			// fail on a full device. Log it the way the other managers do.
+			void this.saveNow().catch((error) => {
+				console.error("Autosave failed:", error);
+			});
 		}, this.debounceMs);
 	}
 
@@ -85,8 +91,20 @@ export class SaveManager {
 		if (this.isSaving) return;
 		if (!this.hasPendingSave) return;
 
-		const activeProject = this.editor.project.getActive();
-		if (!activeProject) return;
+		// getActive() throws when no project is open; the debounced timer can
+		// fire after the user closed one, so this guard needs the nullable
+		// getter to actually work.
+		const activeProject = this.editor.project.getActiveOrNull();
+		if (!activeProject) {
+			// Nothing is open, so there is nothing left to save. Clearing the
+			// flag keeps getIsDirty() honest — otherwise the web shell keeps
+			// warning about unsaved changes for a project that no longer
+			// exists. The loading/migration guards below must NOT clear it:
+			// those saves are still owed and resume() re-queues them.
+			this.hasPendingSave = false;
+			this.clearTimer();
+			return;
+		}
 		if (this.editor.project.getIsLoading()) return;
 		if (this.editor.project.getMigrationState().isMigrating) return;
 
