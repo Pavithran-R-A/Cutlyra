@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-25T13:35:00Z",
+  "updated_at_utc": "2026-12-25T13:55:00Z",
   "branch": "main",
   "canonical_commit": "658db29f6dc7c2728efdfb78d895d751da0b258e",
   "code_canonical_commit": "64bc97de",
@@ -60,7 +60,7 @@
       "install_pending": "NONE - QA3 (run 50980823043, SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d) installed on POCO 2026-12-22 via device-scoped adb install -r (Success); data preserved; launch smoke passed.",
       "storage_note": "93% used, ~3.6 GB free; Gate D6 remains NOT RUN. No owner files deleted.",
       "locked_state": "Owner unlocked the device during the 2026-12-23 session; retests completed. Lock state is no longer a blocker.",
-      "adbs_state_2026_12_25": "offline all session; Windows PnP node present and OK but no ADB interface enumerates; four reconnect strategies failed. Needs a physical replug / File-transfer mode / debugging re-authorization.",
+      "adbs_state_2026_12_25": "ONLINE at 18:40 on 2026-12-25 (22031116AI, Android 13 / SDK 33). /data 48 G, 3.4 G free (93% used). Installed Cutlyra packages: editor (0.1.0/versionCode 1, firstInstallTime 2026-10-31), qa, qa2, qa3 (0.1.1/versionCode 2), rc, rc2, and editor.test. USB install of the candidate is refused by the device (see D-032); no app data was modified.",
       "installed_build_is_candidate": false
     },
     "emulator_cutlyra_ci35": {
@@ -121,6 +121,7 @@
     "zero_unresolved_critical_high_defects": "D-025 (last open P1 in source) is FIXED and merged as 658db29f with CI green. D-010 remains an OPEN BLOCKER but it is an external physical-device gate, not a source defect. No open P0/P1 source defects remain."
   },
   "blockers": [
+    "D-032: the POCO refuses USB installs (HyperOS \"Install via USB\" denied), and the installed app.cutlyra.editor v0.1.0 is signed with a different key than the candidate, so an in-place upgrade is impossible without uninstalling (forbidden). Owner must allow USB installs (or approve an uninstall after backing up projects).",
     "POCO CIUWEMJBPBDUWC7D has been offline for the whole session (no ADB transport; the Windows PnP node is present). Blocks D6, TalkBack, the low-storage physical retest, the QA3 install and the D1-D5 remeasure.",
     "Artifacts exist and are verified, but no physical-device run has happened: D6, TalkBack, low-storage retest and D1-D5 remain NOT RUN because the POCO is offline.",
     "QA3 signing requires dispatching qa3-apk.yml on main plus approval of the qa3-signing environment; the QA3 keystore password is not on this machine.",

@@ -182,6 +182,26 @@ android {
             minifyEnabled false
             signingConfig hasQa3Signing ? signingConfigs.qa3 : null
         }
+        // Physical-device qualification build (RC3). QA3 needs the owner's QA3
+        // keystore, whose password is not on this machine, and the owner's
+        // phone already carries a v0.1.0 `app.cutlyra.editor` signed with a
+        // DIFFERENT key - so a production APK cannot be installed over it
+        // without uninstalling and destroying that build's projects.
+        //
+        // RC3 is the release pipeline itself (initWith release => same R8,
+        // shrinking and code path) signed with the same Play upload key, under
+        // its own package (`app.cutlyra.editor.rc3`) so it coexists with every
+        // installed Cutlyra build and shares no app-private storage. It is the
+        // documented equivalent QA variant for device testing of a release
+        // candidate; the ONLY difference from the shipped artifact is the
+        // applicationId suffix.
+        rc3 {
+            initWith buildTypes.release
+            matchingFallbacks = ['release']
+            applicationIdSuffix ".rc3"
+            debuggable false
+            signingConfig hasReleaseSigning ? signingConfigs.release : null
+        }
     }
     // GitHub #57: AGP creates androidTest variants only for the single
     // `testBuildType` (default `debug`), so `connectedR8testAndroidTest` does
