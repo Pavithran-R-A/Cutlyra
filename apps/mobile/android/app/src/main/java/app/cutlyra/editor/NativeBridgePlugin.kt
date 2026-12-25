@@ -1499,11 +1499,15 @@ class NativeBridgePlugin : Plugin() {
 			call.reject("sourceMediaPath or sourceUri is required", "INVALID_ARGS")
 			return
 		}
+		// null means the caller could not build a COMPLETE referenced set. The
+		// prune deletes every generated still that is not in this list, and
+		// `freeze/` is shared by every project, so a partial (or absent) list
+		// would delete other projects' stills. Never prune without a list.
 		val referencedPaths = call.getArray("referencedFreezePaths")?.let { array ->
 			(0 until array.length())
 				.map { array.optString(it) }
 				.filter { it.isNotBlank() }
-		}.orEmpty()
+		}
 		Thread {
 			try {
 				val sourceFile = fileFromNativeUri(sourcePath)
@@ -1513,10 +1517,12 @@ class NativeBridgePlugin : Plugin() {
 					)
 				// Prune FIRST: the list is the project's referenced set, which does
 				// not yet contain the still this call is about to write.
-				FreezeFrameCapture.pruneUnreferenced(
-					custodyRoot = context.noBackupFilesDir,
-					referencedPaths = referencedPaths,
-				)
+				if (referencedPaths != null) {
+					FreezeFrameCapture.pruneUnreferenced(
+						custodyRoot = context.noBackupFilesDir,
+						referencedPaths = referencedPaths,
+					)
+				}
 				val frame = FreezeFrameCapture.capture(
 					sourceFile = sourceFile,
 					timestampMicros = timestampMicros,
@@ -1698,11 +1704,14 @@ class NativeBridgePlugin : Plugin() {
 		// Reversed AUDIO is opt-in from the UI; absent keeps the historical
 		// silent reverse.
 		val includeAudio = call.getBoolean("includeAudio") ?: false
+		// See the freeze-frame note: a missing list means "unknown", and the
+		// reverse-clip directory is shared across projects, so prune only when
+		// the caller actually supplied the referenced set.
 		val referencedPaths = call.getArray("referencedReversePaths")?.let { array ->
 			(0 until array.length())
 				.map { array.optString(it) }
 				.filter { it.isNotBlank() }
-		}.orEmpty()
+		}
 		reverseCancelRequested = false
 		Thread {
 			try {
@@ -1711,10 +1720,12 @@ class NativeBridgePlugin : Plugin() {
 						"SOURCE_UNREADABLE",
 						"Source media is not a local file: $sourcePath",
 					)
-				ReverseMediaGenerator.pruneUnreferenced(
-					custodyRoot = context.noBackupFilesDir,
-					referencedPaths = referencedPaths,
-				)
+				if (referencedPaths != null) {
+					ReverseMediaGenerator.pruneUnreferenced(
+						custodyRoot = context.noBackupFilesDir,
+						referencedPaths = referencedPaths,
+					)
+				}
 				val generated = ReverseMediaGenerator.generate(
 					sourceFile = sourceFile,
 					startMs = startMs,

@@ -42,9 +42,21 @@ export function referencedAssetPathsOf(assets: MediaAsset[]): string[] {
 export async function referencedCustodyPaths({
 	editor,
 	includeAsset,
+	strict = false,
 }: {
 	editor: EditorCore;
 	includeAsset?: (asset: MediaAsset) => boolean;
+	/**
+	 * Throw instead of returning a partial set when another project's media
+	 * cannot be read.
+	 *
+	 * Required by callers that PRUNE generated custody files: the native prune
+	 * deletes everything in its generated directory that is not in this list,
+	 * and those directories are shared by every project. A partial set is
+	 * indistinguishable from "everything else is unreferenced", so it would
+	 * delete stills and reversed clips that other projects still use.
+	 */
+	strict?: boolean;
 }): Promise<string[]> {
 	const matches = (asset: MediaAsset) => includeAsset?.(asset) ?? true;
 	const paths = new Set<string>();
@@ -69,8 +81,11 @@ export async function referencedCustodyPaths({
 				for (const path of referencedAssetPaths(asset)) paths.add(path);
 			}
 		}
-	} catch {
-		// Best effort: see the doc comment above.
+	} catch (error) {
+		// Best effort: see the doc comment above. Callers that delete files on
+		// the strength of this list must pass `strict` — silently returning only
+		// the active project's paths would delete other projects' files.
+		if (strict) throw error;
 	}
 
 	return [...paths];

@@ -2699,11 +2699,23 @@ export async function freezeFrameAtPlayhead({
 	const hold = clampFreezeHoldSeconds(holdSeconds);
 	const holdDuration = mediaTimeFromSeconds({ seconds: hold });
 	// Stills that are still in the project: native prunes everything else in
-	// its generated-freeze directory as part of this capture.
-	const referencedFreezePaths = await referencedCustodyPaths({
-		editor,
-		includeAsset: (asset) => asset.freezeFrame !== undefined,
-	});
+	// its generated-freeze directory as part of this capture. That directory is
+	// shared by every project, so a partial list must never reach the prune —
+	// when the cross-project scan fails we capture without pruning. Stale files
+	// cost disk; deleting another project's stills costs the user their edits.
+	let referencedFreezePaths: string[] | undefined;
+	try {
+		referencedFreezePaths = await referencedCustodyPaths({
+			editor,
+			includeAsset: (asset) => asset.freezeFrame !== undefined,
+			strict: true,
+		});
+	} catch (error) {
+		console.warn(
+			"freeze-frame prune skipped: could not read every project's stills",
+			error,
+		);
+	}
 
 	let capture: Awaited<ReturnType<NonNullable<typeof bridge.captureFreezeFrame>>>;
 	try {
@@ -2992,12 +3004,23 @@ export async function reverseClip({
 	const startMs = Math.round(range.startMicros / 1000);
 	const endMs = Math.round(range.endMicros / 1000);
 	// Generated reversed files still in the project: native prunes the rest of
-	// its own directory as part of this run.
-	const referencedReversePaths = await referencedCustodyPaths({
-		editor,
-		includeAsset: (asset) =>
-			asset.nativeRelativePath?.startsWith(`${REVERSE_SUBDIR}/`) ?? false,
-	});
+	// its own directory as part of this run. Same rule as freeze frames — the
+	// directory is shared across projects, so an incomplete list must never be
+	// handed to the prune, or another project's reversed clips disappear.
+	let referencedReversePaths: string[] | undefined;
+	try {
+		referencedReversePaths = await referencedCustodyPaths({
+			editor,
+			includeAsset: (asset) =>
+				asset.nativeRelativePath?.startsWith(`${REVERSE_SUBDIR}/`) ?? false,
+			strict: true,
+		});
+	} catch (error) {
+		console.warn(
+			"reverse-video prune skipped: could not read every project's clips",
+			error,
+		);
+	}
 
 	let generated: Awaited<ReturnType<typeof reverseVideo>>;
 	try {
