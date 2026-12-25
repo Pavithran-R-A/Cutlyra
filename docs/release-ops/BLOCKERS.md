@@ -1,5 +1,22 @@
 # Blockers
 
+## Device link blocker (2026-12-25) — blocks every device gate
+
+**The POCO is off USB.** `adb devices` reports `CIUWEMJBPBDUWC7D  offline`.
+The Windows PnP node "POCO M4 Pro 5G" is present and reports OK, but no ADB
+interface enumerates, so there is no transport to talk to. On 2026-12-25
+`adb kill-server`, `adb start-server`, `adb reconnect device` and
+`adb reconnect offline` were each tried (repeatedly) and none restored a
+transport. This is normally the phone's USB mode falling back to charge-only, a
+locked screen, or a revoked debugging authorization.
+
+**Owner action:** unlock the phone, set USB mode to *File transfer*, and re-accept
+the debugging prompt. Until then Gate D6, the TalkBack session, the low-storage
+physical retest, the QA3 install and the D1-D5 remeasure are BLOCKED / NOT RUN.
+They must never be recorded as PASS. A 10-minute 1280x720@30 fixture is already
+prepared for D6 at `C:/Users/Pavithran R A/tmp/cutlyra-d6/d6-motion.mp4`
+(12,475,084 B, 600.0 s, 18000 frames, h264+aac).
+
 ## External / owner-authorization blockers
 
 1. **Gate D6 physical storage safety** - POCO `CIUWEMJBPBDUWC7D` reports
@@ -13,8 +30,12 @@
    cleanup. The global video-export low-storage preflight (D-012, PR #191)
    is now covered by JVM + instrumentation tests. The 10-minute D6 project
    export on a physical device remains NOT RUN.
-2. **Production AAB dispatch** - `play-bundle.yml` needs explicit owner
-   authorization; no dispatch performed.
+2. **Production AAB dispatch and Play upload** - 2026-12-25: the AAB and release
+   APK are now BUILT AND VERIFIED LOCALLY from main `973b7223` with the real Play
+   upload key (AAB SHA-256 `96d6ae31...1d39e49`, cert `CN=Cutlyra Play Upload`),
+   so the production build is reproducible off-repo. `.github/workflows/play-bundle.yml`
+   dispatch and any Play Console upload still need explicit owner authorization.
+   Nothing was uploaded.
 3. **Play upload** - not authorized; no upload performed.
 4. **Signing identities** - must not change; existing QA3/Play upload
    configurations preserved.

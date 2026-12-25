@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-23T04:58:00Z",
+  "updated_at_utc": "2026-12-25T08:15:00Z",
   "branch": "main",
-  "canonical_commit": "60e0e270a1eb1659b03154c7d49718517e230c29",
-  "code_canonical_commit": "122b34fd0f60a4728cde87abca610256aa78a43a",
-  "main_head_note": "PR #197 (docs-only ledger commit 06ca84d1) merged as 60e0e270. Code canonical remains 122b34fd (PR #194 D-019). Main CI on 60e0e270: Bun 51103565162 (invariants ubuntu/macos/windows pass), Mobile 51103564853 (debug APK, iOS, API35 instrumentation, R8 instrumentation pass). Production policy verified live: HTTP 200, SHA-256 b8d3dd087e49fb13cb480514c6183fe443f10c679c62ff4f1ffc762fb36edb91, matches source. POCO QA3 (run 50980823043, SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d) installed 2026-12-22; data preserved; install times unchanged. Physical retests on this new build completed 2026-12-22/23 while the owner had the device unlocked (evidence in audit/qa3-122b34fd-physical-retests/): emoji/rocket sticker export PASS (Cutlyra-39fd9241...mp4, 720x720, 11.197 s, 336 frames, mono audio; rocket rendered from 6.5 s; decode exit 0); long-audio 8-min waveform PASS (Project 17; waveform at 00:04 and 07:47, scroll to 08:00; no crash; PSS 260,798-263,800 KB); animated two-keyframe rocket export PASS (Cutlyra-5bcd1797...mp4, 1280x720, 10.041 s, 241 frames, mono audio; centroid moves (310,146)@0s -> (494,181)@0.5 -> (662,212)@1.0 -> (862,258)@1.6, holds at 3.0 s, gone at 5.0 s; decode exit 0); memory during export: PSS 259,931 KB before, peak 610,915 KB, 287,746 KB after; no crash/ANR; D-019 path-traversal archive rejected on device ('Unsafe archive path rejected: ../evil.txt'); D-018 unsafe-extension archive rejected on device ('Unsafe archive file extension rejected'); no project created; test archives removed. Accessibility UI-tree audit on this build: 148 nodes, 90 clickable, 0 unlabeled; visible delete buttons ~30 dp flagged. Settings unchanged. NOT RUN on the new build: low-storage refusal (storage 93% used), TalkBack runtime session, full D1-D6 performance suite. Storage 93% used (~3.6 GB free); Gate D6 remains NOT RUN.",
+  "canonical_commit": "973b7223b663c4f77cba68ca3c3584bf61037215",
+  "code_canonical_commit": "37c2e509e4b6b191092e31c2987172493581d987",
+  "main_head_note": "PR #200 merged as 973b7223 (this docs commit). Code canonical is 37c2e509, the PR #200 tip; the merge commit adds nothing to the tree. PR #200 CI green: Bun 51748794660 (ubuntu 3m0s, macos 4m35s, windows 6m47s) and Mobile 51748794637 (Android debug APK 4m26s, iOS simulator 3m3s, API35 instrumentation 21m14s, R8 instrumentation 18m20s). Earlier: PR #199 merged as 58610cb1.",
   "pending_pr": null,
   "status": "IN PROGRESS",
   "ci": {
@@ -216,6 +216,29 @@
           "Android instrumentation (R8 test variant) pass 21m24s"
         ]
       }
+    },
+    "pr200_head": {
+      "commit": "37c2e509e4b6b191092e31c2987172493581d987",
+      "bun_ci": {
+        "run": 51748794660,
+        "conclusion": "success",
+        "jobs": [
+          "invariants (ubuntu-latest) 3m0s",
+          "invariants (macos-latest) 4m35s",
+          "invariants (windows-latest) 6m47s"
+        ]
+      },
+      "mobile_ci": {
+        "run": 51748794637,
+        "conclusion": "success",
+        "jobs": [
+          "Android (debug APK) 4m26s",
+          "iOS (simulator, unsigned) 3m3s",
+          "Android instrumentation (API 35 emulator) 21m14s",
+          "Android instrumentation (R8 test variant) 18m20s"
+        ]
+      },
+      "note": "all seven checks green; D-021 and D-022 fixed on this head"
     }
   },
   "devices": {
@@ -235,7 +258,10 @@
       "accessibility_settings": "restored (accessibility_enabled=0, touch_exploration_enabled=0, service eu.darken.sdmse/...AutomationService)",
       "install_pending": "NONE - QA3 (run 50980823043, SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d) installed on POCO 2026-12-22 via device-scoped adb install -r (Success); data preserved; launch smoke passed.",
       "storage_note": "93% used, ~3.6 GB free; Gate D6 remains NOT RUN. No owner files deleted.",
-      "locked_state": "Owner unlocked the device during the 2026-12-23 session; retests completed. Lock state is no longer a blocker."
+      "locked_state": "Owner unlocked the device during the 2026-12-23 session; retests completed. Lock state is no longer a blocker.",
+      "adbs_state_2026_12_25": "offline. The Windows PnP node 'POCO M4 Pro 5G' is present and OK but no ADB interface enumerates; four reconnect strategies failed. Needs a physical USB replug, File-transfer mode, or debugging re-authorization.",
+      "installed_build_is_candidate": false,
+      "note_2026_12_25": "The installed QA3 (65c2ab0d on 122b34fd) predates both PR #199 (a11y) and PR #200 (autosave, lockfile). Physical evidence for the current candidate therefore does not exist yet; do not present the 2026-12-23 retests as candidate evidence."
     },
     "emulator_cutlyra_ci35": {
       "serial": "emulator-5554",
@@ -249,63 +275,51 @@
     }
   },
   "completed_this_cycle": [
-    "Verified main ef5611ba green: Bun CI 50713325662, Mobile CI 50713325679 (all four jobs).",
-    "PR #191 (692f16f5) merged as 850eb642: D-012 global video-export low-storage preflight (ExportStoragePreflight.kt) in Media3Exporter.start prepare path; JVM ExportStoragePreflightTest + instrumentation ExportStoragePreflightInstrumentedTest (fake low-space refusal, no output residue, retry succeeds). PR CI green: Bun 50721757889, Mobile 50721757903 (API35 21m17s, R8 16m11s, debug APK, iOS).",
-    "PR #192 (1fcfb92d) merged as df9009d0: D-018 backup manifest extension validation (isSafeExtension in archive-format.ts and BackupArchive.kt); restore rejects path-like/absolute extension as CORRUPT_ARCHIVE before writing; verifyArchiveIntegrity uses parseManifest so malformed manifest JSON is CORRUPT_ARCHIVE. Tests: editor-core backup suite 23 pass locally (incl. new cases); JVM BackupArchiveExtensionTest; instrumentation BackupArchiveSecurityInstrumentedTest (crafted archive, no file written). PR CI green: Bun 50722376838, Mobile 50722376821 (API35 17m16s, R8 15m18s, debug APK, iOS).",
-    "Main df9009d0 verified green: Bun 50725012742, Mobile 50725012777 (all four jobs).",
-    "PR #193 (b8468fd -> 538d2654) merged as 53e30eae: D-020 accessible dialog names. PanelSheet requires a label prop mapped to aria-label; all 25 call sites pass their sheet title (tool panels, aspect ratio, background, transcript, transition sheet, template detail/list, selection prompt, web demo harness). New panel-sheet.test.tsx (2 pass) and full mobile-ui suite locally 258 pass; tsc exit 0. First CI run failed because two apps/web demo-harness call sites were missed; fixed in 538d2654; PR CI green: Bun 50726596874, Mobile 50726597020 (API35 21m32s, R8 22m24s, debug APK, iOS).",
-    "Persistence/backup audit 2026-12-21: reviewed packages/editor-core/src/services/backup/*, services/storage/* (service.ts, indexeddb-adapter, opfs-adapter, quota), apps/mobile/src/app/backup.ts and BackupArchive.kt import/export. Found D-018 (fixed) and D-019 residual (import buffers all entries in memory; no per-entry or total size cap - MONITOR).",
-    "Accessibility source re-check 2026-12-21: ProgressOverlay has role=alertdialog + aria-label + visible Cancel text; PanelSheet dialog now has aria-label = sheet title (D-020 fixed in 53e30eae).",
-    "D-014 verification: RECORD_AUDIO is requested only when voiceover recording starts (NativeBridgePlugin.kt:90,273,304); takes are stored under context.noBackupFilesDir/generated (VoiceoverRecorder.kt:78,312); no network transmission. Policy source/live text unchanged; owner update + redeploy still required.",
-    "Earlier cycle (kept as history): PR #188 merged as 28e31f45 (D-013/D-016/D-017), PR #189 d171db06, PR #190 ef5611ba; accessibility source review; two audit passes by the release agent (not independent third-party).",
-    "D-019 reproduced from audit: BackupArchive.import buffered every entry in memory via zip.readBytes() with no cap. Fixed in PR #194 (squash 122b34fd): streaming import to staging files with 64 KiB buffer, original-byte caps (100k entries, 4 GiB/entry, 16 GiB total, 16 MiB manifest, 64 MiB project.json), duplicate/unsafe-path rejection, manifest appVersion/createdAt required (TS parity), staged-file streaming hash, staging cleanup. TS readZip/parseManifest/toArchived* caps aligned. Local backup suite 31 pass; tsc no errors in touched files; JVM BackupArchiveLimitsJvmTest; instrumentation BackupArchiveImportLimitsTest (10 cases). PR #194 CI green: Bun 50971637858, Mobile 50971637757 (API35 17m57s, R8 20m43s, debug APK, iOS).",
-    "Main 122b34fd verified green: Bun 50976012204, Mobile 50976012233 (all four jobs: debug APK 5m1s, iOS 2m46s, API35 23m0s, R8 20m16s).",
-    "QA3 run 50769848276 on 53e30eae succeeded: SHA-256 7e82c2c4dd86c96390bbd94f7f57d42a5b4ffb38833eaa2967e0c9f1bf2db368, package app.cutlyra.editor.qa3, signer and web bundle identity verified. POCO device-scoped adb install -r failed with INSTALL_FAILED_USER_RESTRICTED: Install canceled by user; recorded as PENDING OWNER DEVICE APPROVAL, not retried.",
-    "QA3 run 50980823043 on 122b34fd succeeded: SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d, package app.cutlyra.editor.qa3, signer verified (13:45:73:61:F9:F4:05:14:7C:8A:DA:63:DE:9C:4E:E8:76:81:63:83:F4:03:FF:AB:9A:FD:29:32:4C:E2:F7:CF), web bundle identity verified, emulator smoke passed. Installation on POCO awaits owner device approval.",
-    "D-014 policy update deployed to production 2026-12-22: PR #196 merged as 4d56c60e (docs-only, no app code change); production site https://site-dcfc842ddace4944a7faea3dcc59ff84.freebuff.page/privacy-policy verified HTTP 200, SHA-256 b8d3dd087e49fb13cb480514c6183fe443f10c679c62ff4f1ffc762fb36edb91 matching both source copies; preview serves the same revision; README updated.",
-    "POCO QA3 installation completed 2026-12-22: device-scoped adb install -r /tmp/qa3-122b34fd/app-qa3.apk returned Success; installed APK SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d (run 50980823043 on 122b34fd), version 0.1.1 (versionCode 2), data preserved (firstInstallTime 2026-11-18 20:03:45 unchanged), lastUpdateTime 2026-12-22 20:26:22; launch smoke passed (MainActivity resumed, no crash/ANR in logcat). Storage remains 93% used; Gate D6 still NOT RUN.",
-    "Main 60e0e270 (PR #197 docs-only ledger merge) verified green: Bun CI 51103565162, Mobile CI 51103564853 (success).",
-    "New-build physical export evidence 2026-12-22 on QA3 65c2ab0d (Project 28, rocket sticker + 8-min audio): Export 720p completed with message 'Saved to Gallery - Movies/Cutlyra'; file Cutlyra-39fd9241-8f87-4f8b-8739-c8399298c95c.mp4, 2,878,726 bytes, 720x720, 11.197 s, 336 video frames (~30 fps), mono 16-bit audio 11.243 s, SHA-256 a8a66faa92b745655936a2e360df487fdbcea18c66fe04ae8e5c813ee2b69194; pulled to audit/qa3-122b34fd-physical-retests/emoji-rocket-export-720p.mp4. validate-export.py not run locally (ffmpeg/ffprobe not installed).",
-    "Accessibility UI-tree audit on new QA3 build 2026-12-22 (Projects screen): 148 nodes, 90 clickable, 0 clickable elements without text/content-desc label; visible delete buttons ~90x91 px (~30 dp) flagged as below the 48 dp target (not changed). Original accessibility settings unchanged (accessibility_enabled=0, touch_exploration_enabled=0, services as originally configured). TalkBack runtime acceptance NOT RUN.",
-    "POCO lock state 2026-12-23: the device was briefly on the MIUI lock screen (Face unlock / pattern prompt; 'Couldn't recognise you') early in the session; the owner then unlocked it and the retests above were completed on the device. No device settings changed.",
-    "New-build physical retest 2026-12-23 on QA3 65c2ab0d: long-audio 8-min waveform PASS (Project 17; waveform visible at 00:04 and 07:47; timeline scrolls to 08:00; no crash; app PSS 260,798-263,800 KB).",
-    "New-build physical retest 2026-12-23 on QA3 65c2ab0d: animated two-keyframe rocket export PASS (Project 17, keyframes 0.00 s and 1.60 s; Cutlyra-5bcd1797-344f-476f-b83e-4966813803a5.mp4, 5,482,387 bytes, SHA-256 5f8e0f6c20c2f3529cea2ddb80f467d45c18e32d216f3707888c12154d04d7a6, 1280x720, 10.041 s, 241 frames (~24 fps), mono audio 10.077 s; centroid (310.2,145.5)@0s -> (494.5,180.8)@0.5s -> (662.2,211.7)@1.0s -> (862.1,257.6)@1.6s -> holds (867.4,259.0)@3.0s -> absent @5.0s; ffmpeg -xerror decode exit 0; evidence audit/qa3-122b34fd-physical-retests/animated-rocket-export-720p.mp4 + frames/).",
-    "New-build physical retest 2026-12-23: emoji/rocket export Cutlyra-39fd9241-8f87-4f8b-8739-c8399298c95c.mp4 decode exit 0 with ffmpeg -xerror (null-muxer DTS notices only); extracted frames show test pattern 0-6.2 s and the rocket emoji on black background from ~6.5 s to end; SHA-256 a8a66faa92b745655936a2e360df487fdbcea18c66fe04ae8e5c813ee2b69194.",
-    "New-build physical retest 2026-12-23: D-019 path-traversal archive (entry ../evil.txt) rejected with 'This archive is damaged or incomplete and cannot be used. Unsafe archive path rejected: ../evil.txt'; D-018 unsafe-extension archive (extension ../../evil.sh) rejected with 'Unsafe archive file extension rejected'; no project created; test archives removed from /sdcard/Download.",
-    "New-build physical memory observation 2026-12-23 (partial performance remeasure): Project 17 720p export PSS 259,931 KB idle -> 610,915 KB peak -> 287,746 KB after; no crash or ANR in logcat; install times unchanged (firstInstallTime 2026-11-18 20:03:45, lastUpdateTime 2026-12-22 20:26:22); device /data 93% used, 3,669,752 KB free."
+    "PR #199 (a11y 48dp touch targets) was already green and mergeable: merged, main 58610cb1.",
+    "Reproduced a red canonical gate on main: bash scripts/invariants.sh gave 1393 pass / 1 fail. Root-caused it to an unhandled 'No active project' rejection from the autosave debounce timer (D-022).",
+    "D-022 fixed with a regression test that fails on the pre-fix code; D-021 (non-reproducible lockfile) fixed. PR #200 merged as 973b7223 with all seven CI checks green.",
+    "Local canonical gate green after the fixes: 1395 pass / 0 fail. editor-core 993/0 across 113 files; mobile-ui 258/0 across 33 files.",
+    "Installed ffmpeg/ffprobe 9.1 (winget Gyan.FFmpeg); all 15 export-validator self-test cases pass, so media qualification tooling is ready on this machine.",
+    "Independently re-validated the 2026-12-23 physical rocket exports: both PASS basic+integrity+semantic. The emoji frame at 6.5 s was inspected visually (rocket rendered). In the animated export the overlay centroid moves (504,249) at 0.0 s to (891,321) at 1.6 s, then holds, confirming keyframe interpolation in the encoded file.",
+    "Built the production artifacts locally by replicating .github/workflows/play-bundle.yml with the real Play upload key from main 973b7223. AAB sha256 96d6ae3157f61be50c38af10b80a29bd59371d4bf77ae71e36d8aa4511d39e49 (92,460,408 B); release APK sha256 990c8950cf95da072baa47bb0c1f74b01d82ca842dda19937fe7ea74e246b48c (106,235,467 B).",
+    "Verified the AAB exactly as the workflow does: container intact, JAR-signed by CN=Cutlyra Play Upload (not the debug key), all 10 required entries present, whisper model sha256 921e4cf8..., 16 KB ELF alignment 0x4000 on both ABIs, no spike/autotest leakage, embedded web bundle identity matches www at 973b7223.",
+    "Verified the release APK: app.cutlyra.editor 0.1.1 / versionCode 2, minSdk 29, targetSdk 36, APK Signature Scheme v2 signed by the same Play upload cert (SHA-256 9001715e...e6bcda).",
+    "Prepared the 10-minute Gate D6 fixture (1280x720 at 30 fps, 600.0 s, 18000 frames, h264+aac, 12,475,084 B) at C:/Users/Pavithran R A/tmp/cutlyra-d6/d6-motion.mp4. It was pushed to the phone once, then the device dropped off USB."
   ],
   "defects_this_cycle": {
     "D-012": "FIXED in 850eb642 (PR #191): global video-export low-storage preflight before encoding. Required bytes = ceil((video bitrate + 192 kbps audio) x compressed duration) x 2 peak copies (temp output + Gallery copy on /data) + shared 16 MiB reserve. Refusal posts a clear storage error; no encoder start; instrumentation test proves refusal, no residue, retry success. Physical 10-min D6 still NOT RUN.",
     "D-018": "FIXED in df9009d0 (PR #192): manifest extension must be a leading dot + 1-15 safe chars (no /, \\, NUL) in both TS validator and Kotlin importer.",
     "D-019": "FIXED in 122b34fd (PR #194): BackupArchive.import streams entries to staging files with a 64 KiB buffer and enforces actual-decompressed-byte caps (100,000 entries, 4 GiB/entry, 16 GiB total, 16 MiB manifest, 64 MiB project.json) with overflow-safe arithmetic; rejects duplicate/unsafe paths and malformed metadata before extraction; requires appVersion/createdAt (consistent with TS); hashes staged files by streaming; cleans staging on failure/cancel. TS archive-format.ts enforces the same caps. Tests: local backup suite 31 pass; JVM BackupArchiveLimitsJvmTest; instrumentation BackupArchiveImportLimitsTest (10 cases). CI green on PR #194 and main.",
     "D-020": "FIXED in 53e30eae (PR #193): PanelSheet required label prop mapped to aria-label; all 25 call sites labelled with the sheet title; panel-sheet.test.tsx asserts accessible name and modal state.",
-    "D-014": "POLICY FIXED/DEPLOYED 2026-12-22 (PR #196, 4d56c60e): both privacy-policy copies updated to disclose optional voiceover microphone use (RECORD_AUDIO) and dated December 22, 2026; production hosted policy redeployed and verified live (SHA-256 b8d3dd08...edb91 matches source); preview serves the same revision. Play Data Safety wording confirmation remains owner action."
+    "D-014": "POLICY FIXED/DEPLOYED 2026-12-22 (PR #196, 4d56c60e): both privacy-policy copies updated to disclose optional voiceover microphone use (RECORD_AUDIO) and dated December 22, 2026; production hosted policy redeployed and verified live (SHA-256 b8d3dd08...edb91 matches source); preview serves the same revision. Play Data Safety wording confirmation remains owner action.",
+    "D-021": "FIXED in 37c2e509 (PR #200): bun install --frozen-lockfile failed on main because five workspaces declared \"@types/bun\": \"latest\", so every plain bun install re-resolved the tag and rewrote bun.lock (1.4.5 to 1.5.0) with no commit involved. Pinned to the already-resolved versions (1.4.5, and 1.4.2 for apps/web). Frozen install exits 0; the lock diff is the five recorded specifiers only.",
+    "D-022": "FIXED in ae102143 (PR #200): SaveManager.saveNow() used the throwing ProjectManager.getActive() behind a null guard, so the 800 ms debounce timer's floating promise rejected with \"No active project\" whenever a project was closed in that window. apps/mobile/src/main.ts turns a pre-mount rejection into the \"Cutlyra failed to start\" page. Now uses getActiveOrNull(), clears hasPendingSave on the no-project path, and logs a timer-fired save failure instead of letting it escape. New save-manager-no-project.test.ts fails pre-fix. The local canonical gate went 1393 pass / 1 fail to 1395 pass / 0 fail."
   },
   "gates": {
     "source_audit": "PARTIAL - see AUDIT_COVERAGE.md (persistence/backup/storage now inspected 2026-12-21)",
-    "unit_and_regression_suites": "PASS on 122b34fd (Bun 50976012204, Mobile 50976012233); PR #194 head green (Bun 50971637858, Mobile 50971637757); earlier 53e30eae and df9009d0 green",
-    "android_instrumentation": "PASS on main 122b34fd (run 50976012233, API35 23m0s + R8 20m16s); PR #194 head green incl. BackupArchiveImportLimitsTest; earlier PR #191/#192/#193 heads green",
+    "unit_and_regression_suites": "PASS on 37c2e509: PR #200 Bun CI 51748794660 (ubuntu, macos, windows) green; local scripts/invariants.sh 1395 pass / 0 fail; editor-core 993/0 across 113 files; mobile-ui 258/0 across 33 files. Earlier main 122b34fd green (Bun 50976012204, Mobile 50976012233).",
+    "android_instrumentation": "PASS on 37c2e509: PR #200 Mobile CI 51748794637, API35 emulator 21m14s and R8 test variant 18m20s both green. Earlier main 122b34fd green.",
     "physical_qa3_retests": "PASS (key retests) on QA3 65c2ab0d (run 50980823043 on 122b34fd, installed 2026-12-22, data preserved): emoji/rocket export PASS; long-audio 8-min waveform PASS; animated two-keyframe rocket export PASS (measured centroid motion, decode exit 0); D-019 path-traversal archive rejected; D-018 unsafe-extension archive rejected; no project created. Evidence in audit/qa3-122b34fd-physical-retests/. NOT RUN on this build: low-storage refusal (storage 93% used; emulator alternative + JVM/instrumentation cover preflight), TalkBack runtime session. Earlier evidence on 3ecb649e kept as history.",
-    "gate_d6": "NOT RUN on physical POCO (93% used, ~3.6 GB free). Emulator low-storage exercise PARTIAL PASS (still materialization, 2026-12-20). Global video-export preflight covered by JVM + instrumentation tests (PR #191). 10-min project export not run.",
-    "talkback_accessibility": "PARTIAL - source-level review + ADB UI-tree audit on QA3 65c2ab0d (Projects screen: 148 nodes, 90 clickable, 0 unlabeled; visible delete targets ~30 dp flagged); D-020 dialog accessible names fixed in 53e30eae. Runtime TalkBack session NOT RUN; accessibility settings unchanged/restored exactly.",
+    "gate_d6": "BLOCKED (external): the POCO is off USB as of 2026-12-25. adb devices shows CIUWEMJBPBDUWC7D offline, no ADB interface enumerates, and kill-server, start-server, reconnect device and reconnect offline all failed. The 10-minute physical export is NOT RUN. Also constrained by 93% storage (about 3.4 GB free). The fixture is ready at C:/Users/Pavithran R A/tmp/cutlyra-d6/d6-motion.mp4.",
+    "talkback_accessibility": "PARTIAL: source review and ADB UI-tree audit done (0 unlabeled clickable nodes); D-020 fixed and PR #199 closed the ~30 dp delete-button flags. Runtime TalkBack session NOT RUN, blocked on the device being off USB.",
     "subjective_audio_listening": "PENDING OWNER",
     "owner_interaction_feel": "PENDING OWNER",
     "security_privacy_audit": "Source re-audit done; D-013/D-016/D-017 fixed in 28e31f45; D-018 fixed in df9009d0; D-019 fixed in 122b34fd (bounded streaming import); D-014 policy source + production hosted policy updated and deployed 2026-12-22 (live SHA-256 b8d3dd08...edb91 matches source); Play Data Safety wording confirmation remains owner action.",
     "dependency_licensing": "PASS 2026-12-20 (source level)",
-    "performance_budgets": "PARTIAL - D1-D5 measured on a76dae0c, D6 NOT RUN. On QA3 65c2ab0d 2026-12-23 partial remeasure: Project 17 720p export PSS 259,931 KB idle -> 610,915 KB peak -> 287,746 KB after; waveform scroll 260,798-263,800 KB; no crash/ANR. Full D1-D5 suite not rerun and D6 not run.",
-    "clean_release_equivalent_build": "QA3 on 3ecb649e exists; QA3 run 50769848276 (53e30eae) built+identity-verified (install pending owner approval at the time); QA3 run 50980823043 (122b34fd, SHA-256 65c2ab0d...6da02d) built+identity-verified and INSTALLED on POCO 2026-12-22 (data preserved, launch smoke passed); production AAB NOT BUILT.",
-    "play_upload": "NOT AUTHORIZED",
-    "independent_final_audits": "PARTIAL - two separate audit passes by the release agent on 2026-12-21; independent third-party audit not performed",
+    "performance_budgets": "PARTIAL: D1-D5 last measured on a76dae0c; partial export memory on QA3 65c2ab0d (PSS 259,931 idle, 610,915 peak, 287,746 after). Full remeasure on the 2026-12-25 candidate NOT RUN, blocked on the device being off USB.",
+    "clean_release_equivalent_build": "PARTIAL, improved: production AAB and release APK built and verified locally from main 973b7223 with the real Play upload key (AAB 96d6ae31..., source_dirty=false). Installing and running the candidate on the phone is not possible while the device is off USB.",
+    "play_upload": "AAB built and verified locally (96d6ae31..., cert CN=Cutlyra Play Upload). play-bundle.yml dispatch and Play Console upload are NOT authorized; nothing was uploaded.",
+    "independent_final_audits": "PARTIAL: two prior passes by the release agent (2026-12-21) both concluded NOT RELEASE READY. No independent third-party audit. Still outstanding.",
     "qa_documentation_synchronized": "PARTIAL - release-ops ledger updated to 60e0e270 (PR #197 docs-only) and PR #198 records the 2026-12-23 new-build physical retests; D-014 policy deployed; D6/NOT RUN and GO blocked retained; older hashes kept as history"
   },
   "blockers": [
-    "Gate D6 on physical POCO unsafe (93% storage used, ~3.6 GB free); owner authorization for /data/local/tmp cleanup (~512M) or emulator/secondary device decision",
-    "Owner-only listening checks (bundled sounds, voiceover, NR A/B, ducking, export cancel+retry)",
-    "Owner-only interaction checks (pinch+pan, trim handles, filmstrip feel)",
-    "TalkBack acceptance",
-    "D-014: Play Data Safety wording confirmation for RECORD_AUDIO local voiceover remains owner action (policy source + production hosted policy already updated and deployed 2026-12-22; live SHA-256 b8d3dd08...edb91 matches source).",
-    "Two independent final release audits not started",
-    "Production AAB dispatch and Play upload authorization"
+    "POCO off USB (2026-12-25): no ADB transport. Blocks D6, TalkBack, the low-storage physical retest, the QA3 install and the D1-D5 remeasure. Owner must replug, set File transfer, and re-authorize debugging.",
+    "Gate D6 on the physical POCO is unsafe on storage even once reconnected (93% used, ~3.4 GB free).",
+    "QA3 signing requires dispatching qa3-apk.yml on main plus approval of the qa3-signing environment; the QA3 keystore password is not on this machine.",
+    "play-bundle.yml dispatch and Play upload need explicit owner authorization (the AAB is already built and verified locally).",
+    "D-014 Play Data Safety wording needs owner confirmation (draft in docs/PLAY_STORE_RELEASE.md).",
+    "Owner-only subjective acceptance: bundled-sound preview, voiceover playback, noise-reduction A/B, ducking audibility, pinch+pan and trim feel, export cancel+retry journey, speed-ramp and volume-keyframe journey.",
+    "R8 instrumentation flakiness (D-008) is still not root-caused; no recurrence on PR #200."
   ],
-  "next_action": "Main is at 60e0e270 (PR #197 docs-only ledger on code canonical 122b34fd); PR #198 records the 2026-12-23 new-build physical retests. On QA3 65c2ab0d (installed on POCO, data preserved), key physical retests PASS: emoji/rocket export, long-audio 8-min waveform, animated two-keyframe rocket export (measured motion), D-019 path-traversal archive rejection, D-018 unsafe-extension archive rejection; partial memory remeasure recorded. Remaining: owner-only listening/interaction checks; TalkBack runtime acceptance (NOT RUN); full D1-D5 performance remeasure and Gate D6 (NOT RUN, storage 93% used); Play Data Safety wording confirmation (owner, draft in docs/PLAY_STORE_RELEASE.md); two independent final audits (not done as independent); production AAB/Play upload NOT AUTHORIZED. No production AAB or Play upload."
+  "next_action": "1) Owner replugs the POCO or sets USB mode to File transfer so adb devices shows a device. 2) Dispatch qa3-apk.yml on main and install device-scoped with adb install -r (never uninstall, keep data), confirming versionCode 2 / 0.1.1 and the pinned signer. 3) Run Gate D6: import C:/Users/Pavithran R A/tmp/cutlyra-d6/d6-motion.mp4, build a 10-minute timeline, export 720p30, pull the result and validate with python scripts/qa/validate-export.py <file> --width 1280 --height 720 --duration 600 --fps 30 --expect-streams 2. 4) TalkBack session with every changed setting restored. 5) Low-storage refusal physical retest. 6) Full D1-D5 remeasure. 7) Two independent final audits with repository access. The verdict stays NOT RELEASE READY until those are done."
 }
