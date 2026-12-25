@@ -1515,13 +1515,13 @@ class NativeBridgePlugin : Plugin() {
 	 */
 	private fun resolveReadableSource(raw: String?): Uri? {
 		val trimmed = raw?.trim().orEmpty()
-		if (trimmed.isEmpty()) return null
-		val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return null
-		return when {
-			uri.scheme.equals("content", ignoreCase = true) -> uri
-			uri.scheme == null || uri.scheme.equals("file", ignoreCase = true) ->
+		return when (ReadSourcePolicy.classify(trimmed)) {
+			ReadSourcePolicy.Kind.CONTENT -> runCatching { Uri.parse(trimmed) }.getOrNull()
+			// Confinement to the app's own roots happens in fileFromNativeUri;
+			// ReadSourcePolicy only decided that it must run.
+			ReadSourcePolicy.Kind.FILE_PATH ->
 				fileFromNativeUri(trimmed)?.let { Uri.fromFile(it) }
-			else -> null
+			ReadSourcePolicy.Kind.REJECT -> null
 		}
 	}
 
