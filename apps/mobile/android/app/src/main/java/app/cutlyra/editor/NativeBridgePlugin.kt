@@ -831,13 +831,35 @@ class NativeBridgePlugin : Plugin() {
 						notifyListeners("exportProgress", exportEventToJson(exportId, event, galleryUri))
 					} catch (error: Exception) {
 						android.util.Log.e("cutlyra-export", "failed to save encoded video to Gallery", error)
+						// D-028: this file is the ONLY copy of the finished video and
+						// nothing can reach it once the export ends — `release()` only
+						// drops ownership, so leaving it here parked ~100 MB of
+						// invisible data in noBackupFilesDir until some LATER export's
+						// 10 s sweep happened to delete it. The publish above already
+						// exhausted its retries, so delete deterministically and say so.
+						val unsaved = event.outputFile
+						val unsavedBytes = unsaved.length()
+						if (unsaved.delete()) {
+							android.util.Log.w(
+								"cutlyra-export",
+								"discarded unsaved export ${unsaved.name} ($unsavedBytes bytes)",
+							)
+						} else {
+							android.util.Log.w(
+								"cutlyra-export",
+								"unsaved export cleanup deferred: ${unsaved.name} ($unsavedBytes bytes)",
+							)
+						}
 						val message = error.message?.trim().takeUnless { it.isNullOrEmpty() }
-								?: error.javaClass.simpleName
-												notifyListeners(
+							?: error.javaClass.simpleName
+						notifyListeners(
 							"exportProgress",
 							exportEventToJson(
 								exportId,
-								Media3Exporter.Event.Error("Video encoded but Save to Gallery failed: $message"),
+								Media3Exporter.Event.Error(
+									"Video encoded but Save to Gallery failed: $message " +
+										"Nothing was saved — export again to retry.",
+								),
 							),
 						)
 					} finally {
