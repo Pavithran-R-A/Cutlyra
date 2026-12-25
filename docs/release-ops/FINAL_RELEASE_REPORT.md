@@ -1,5 +1,50 @@
 # Final release report (interim)
 
+Status: **BLOCKED - NOT RELEASE READY.** Do not publish.
+
+## 2026-12-25 late update: candidate `00e07e3e` / `b047b05b`
+
+The physical qualification that earlier passes could not run has now happened. The POCO
+(`CIUWEMJBPBDUWC7D`, 22031116AI, Android 13) came online, the owner enabled Developer
+options -> "Install via USB", and the `rc3` equivalent QA variant of `aa096143` installed,
+started, imported the 10-minute fixture, edited, exported at 720p/30/High and
+1080p/30/Very High, rotated, survived background and process death, and completed a
+backup/restore round trip - with an empty crash buffer throughout. The exports were pulled
+back and decoded independently: 1280x720@30 and 1920x1080@30, 600.009 s each, clean full
+decode, audio at -21.1 dB RMS, real motion between frames. 4K was refused by the encoder
+capability check with no partial file. Evidence lives in
+`qa-evidence/poco-aa096143-20261225/`.
+
+The accessibility-tree audit run in the same session found D-033: an icon-only
+`aria-pressed` toggle loses its accessible name inside Android's WebView, so TalkBack
+announced the editor's fullscreen button as an unnamed button. It is fixed, tested and
+shipped in the rebuilt candidate.
+
+Rebuilt artifacts (source `00e07e3e`, clean tree; both CI workflows green on that commit):
+
+| Artifact | Bytes | SHA-256 |
+| --- | --- | --- |
+| `cutlyra-0.1.1-00e07e3e.aab` | 92,465,187 | `b586430d109d8ad969110a5671de6c73f196f384b1517848605a754c236550be` |
+| `cutlyra-0.1.1-00e07e3e.apk` | 106,252,971 | `d9d4875658ad48a193381f95663f2d909037607e792de24d08da9edca0e7c79a` |
+
+Staged in `C:/Users/Pavithran R A/Documents/Cutlyra-Private/Release/cutlyra-0.1.1-rc-2026-12-25-00e07e3e/`
+with `SHA256SUMS.txt` (verified) and `README-STATUS.txt`. Signer `CN=Cutlyra Play Upload`
+(cert SHA-256 `9001715e...e6bcda`), 803 AAB entries, whisper model unchanged, 16 KB ELF
+alignment on both ABIs, web-bundle identity matching the source.
+
+What still blocks release, and nothing else is close:
+
+1. The rebuilt `rc3` variant is **not installed**: both `adb install -r` and `pm install -r`
+   return `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`. The phone's
+   "Install via USB" permission needs re-enabling by the owner, then the D-033 a11y re-dump
+   and a smoke on this exact build take minutes.
+2. Low-storage admission refusal (D-010) is still not exercised on hardware; the 2.4-2.7 GB
+   that stayed free fits the exports and filling the owner's phone is forbidden.
+3. Runtime TalkBack session, D1-D5 performance remeasure, QA3 signing (keystore password is
+   not on this machine), Play upload authorization and the D-014 Data Safety wording remain
+   owner-side.
+
+
 Status: **BLOCKED - NOT RELEASE READY.** Do not publish. No open P0/P1 source
 defect remains; the outstanding requirements are physical-device gates, QA3
 signing authorization and a release-artifact rebuild, all listed in
