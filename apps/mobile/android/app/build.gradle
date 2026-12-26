@@ -325,13 +325,19 @@ def pruneSpikeAssetsForRelease = tasks.register('pruneSpikeAssetsForRelease') {
 }
 
 androidComponents {
-    onVariants(selector().withBuildType("release")) { variant ->
-        // Ordering: prune BEFORE the release asset merge reads the sync copy.
-        // Registered against AGP's lazily-created task by name so it never
-        // touches another task's realization context.
-        tasks.configureEach { t ->
-            if (t.name == "merge${variant.name.capitalize()}Assets") {
-                t.dependsOn pruneSpikeAssetsForRelease
+    // Both release-shaped build types prune. `rc3` is the device-test twin of
+    // `release` (D-032), and without this it packaged the internal QA assets
+    // that release strips, so a device run would not have exercised the same
+    // asset set as the shipped artifact.
+    ["release", "rc3"].each { buildTypeName ->
+        onVariants(selector().withBuildType(buildTypeName)) { variant ->
+            // Ordering: prune BEFORE the release asset merge reads the sync copy.
+            // Registered against AGP's lazily-created task by name so it never
+            // touches another task's realization context.
+            tasks.configureEach { t ->
+                if (t.name == "merge${variant.name.capitalize()}Assets") {
+                    t.dependsOn pruneSpikeAssetsForRelease
+                }
             }
         }
     }
