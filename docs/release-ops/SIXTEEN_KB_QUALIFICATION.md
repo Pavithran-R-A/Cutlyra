@@ -19,6 +19,53 @@ The AAB-derived APK is the important row: Play builds its APKs from the bundle,
 so verifying the bundle's own configuration and a bundletool-generated APK is
 verification of what ships, not of a local Gradle output.
 
+## Runtime compliance — NOT RUN yet, and the earlier reason was wrong
+
+An earlier revision of this document claimed 16 KB testing needs an arm64 host.
+That was incorrect: Google publishes **x86_64** 16 KB images, and `sdkmanager
+--list` on this Windows host shows them available, including
+
+```
+system-images;android-35;google_apis_ps16k;x86_64          (available)
+system-images;android-35;google_apis_playstore_ps16k;x86_64 (available)
+system-images;android-37.0;google_apis_playstore_ps16k;x86_64 (already installed, 2.9 GB)
+```
+
+What was actually true, measured:
+
+| Attempt | Result |
+| --- | --- |
+| Running `cutlyra_ci35` (ordinary API 35 `google_apis` image) | `getconf PAGE_SIZE` → **4096**, so it is not a 16 KB environment and booting it proves nothing |
+| AVD from the already-installed `android-37.0;google_apis_playstore_ps16k;x86_64` on emulator 36.6.11.0, swiftshader, cold boot | never reached `device` state after ~7 minutes; the log ends mid-bluetooth-config with no fatal error. Abandoned rather than assumed to work |
+| `system-images;android-35;google_apis_ps16k;x86_64` | downloading at the time of writing, chosen because API 35 is the image that demonstrably boots on this host |
+
+So the blocker is an environment/boot problem for one specific image, not an
+architecture limitation. Runtime stays **NOT RUN** until an image reaches `device`
+and answers `getconf PAGE_SIZE` = **16384**; only then does the representative
+workflow (startup, project creation, import, edit, preview, transcription,
+export, reopen) run, and only then does this section become a PASS.
+
+Hard-coded 4096 assumptions were also checked: the app's own native code is
+whisper.cpp plus Capacitor's stock bridge, and the only page-size-sensitive
+surface would be mmap alignment inside whisper.cpp, which is built by this repo
+against NDK 27.2.12479018 with the same `-Wl,-z,max-page-size=16384` alignment
+already proven in the ELF headers.
+
+## Static compliance — PASS
+| Check | Command | Result |
+| --- | --- | --- |
+| Every native library in the shipped APK | `unzip -l` then `llvm-readelf -l` per lib | only two: `lib/arm64-v8a/libcutlyra_whisper.so`, `lib/x86_64/libcutlyra_whisper.so`. Both LOAD segments `0x4000` for every PT_LOAD |
+| Same, from the shipped AAB | `unzip` `base/lib/*` then `llvm-readelf -l` | both ABIs `0x4000` (unchanged from the previous candidate) |
+| APK ZIP alignment, 4-byte | `zipalign -c 4` | "Verification successful" |
+| APK ZIP alignment, 16 KB pages | `zipalign -c -P 16 4` | "Verification successful" |
+| AAB declares 16 KB alignment | `bundletool dump config --bundle=…` (bundletool 1.18.3) | `uncompressNativeLibraries: { enabled: true, alignment: "PAGE_ALIGNMENT_16K" }` |
+| APKs generated from the production AAB | `bundletool build-apks --mode=universal` on the shipped AAB, then the same checks on the generated `universal.apk` | `zipalign -c -P 16 4` → "Verification successful"; both ABIs `0x4000`; model hash `921e4cf8…20b1f` unchanged |
+| Native dependency compatibility | the only shipped native code is whisper.cpp built by this repo with NDK 27.2.12479018; no prebuilt third-party `.so` enters the APK | no unaligned vendor blob to worry about |
+
+The AAB-derived APK is the important row: Play builds its APKs from the bundle,
+so verifying the bundle's own configuration and a bundletool-generated APK is
+verification of what ships, not of a local Gradle output.
+
 ## Runtime compliance — NOT RUN, with the exact reason
 
 A 16 KB environment requires an **arm64 host with a 16 KB system image**. This
