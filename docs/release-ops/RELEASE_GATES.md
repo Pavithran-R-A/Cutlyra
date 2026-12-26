@@ -58,7 +58,9 @@ The remaining blockers are all external: the POCO is offline (gates 10, 11, 12 a
 The device came online and the owner enabled Developer options -> "Install via USB", which
 cleared D-032. The pre-existing `app.cutlyra.editor` 0.1.0 is signed with a different key and
 cannot be uninstalled (its projects would be destroyed), so qualification ran on the `rc3`
-build type: `initWith release`, same R8/minified pipeline, same `CN=Cutlyra Play Upload` key,
+build type: `initWith release`, same `release` build type (`minifyEnabled false`, i.e. the
+shipped APK is unminified - R8 rules are proven by the separate `r8test` CI variant), same
+`CN=Cutlyra Play Upload` key,
 `applicationIdSuffix ".rc3"`. That is the documented equivalent QA variant; the only delta from
 the shipped artifact is the application id.
 

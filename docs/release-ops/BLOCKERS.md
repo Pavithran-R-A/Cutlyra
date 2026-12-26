@@ -11,7 +11,7 @@ Still open, all owner-only or explicitly out of scope:
 | --- | --- | --- |
 | 1 | Low-storage admission refusal (D-010) NOT RUN on hardware | 2.4-2.7 GB stayed free; the exports fit, and deliberately filling the owner's phone is forbidden. Covered by JVM + instrumentation tests. Needs a spare device, a full device, or owner permission to treat the automated coverage as sufficient |
 | 2 | TalkBack runtime session NOT RUN | Requires turning TalkBack on in the owner's accessibility settings on a personal device. The static accessibility-tree audit is done and D-033 is fixed |
-| 3 | D1-D5 performance budgets not remeasured | Needs the same device time plus the documented measurement procedure |
+| 3 | No numeric performance budget exists to measure against | Searched the QA and release docs: the repo defines no cold-start, scrub-latency or frame-rate threshold, and its D1-D5 identifiers are defects, not gates. Export wall-clock is measured on hardware; any further numeric budget has to be set before it can be verified |
 | 4 | QA3 signing | `qa3-apk.yml` dispatch plus `qa3-signing` environment approval; the QA3 keystore password is not on this machine and must never be committed |
 | 5 | Play upload | Needs explicit owner authorization; nothing has been uploaded |
 | 6 | D-014 Data Safety wording | Owner decision on the drafted answers in `docs/PLAY_STORE_RELEASE.md` |

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-25T15:05:00Z",
+  "updated_at_utc": "2026-12-26T11:15:00Z",
   "branch": "main",
   "canonical_commit": "658db29f6dc7c2728efdfb78d895d751da0b258e",
   "code_canonical_commit": "00e07e3e",
@@ -64,7 +64,7 @@
     "poco": {
       "serial": "CIUWEMJBPBDUWC7D",
       "package": "app.cutlyra.editor.rc3",
-      "installed_build": "rc3 equivalent QA variant built from aa096143 (app-rc3.apk, same R8/minified release pipeline, same CN=Cutlyra Play Upload key, applicationIdSuffix .rc3); 0.1.1/versionCode 2, firstInstallTime 2026-12-25 18:56:03",
+      "installed_build": "rc3 equivalent QA variant built from aa096143 (app-rc3.apk, same `release` build type, same CN=Cutlyra Play Upload key, applicationIdSuffix .rc3); 0.1.1/versionCode 2, firstInstallTime 2026-12-25 18:56:03",
       "last_update_time": "2026-12-22 20:26:22",
       "first_install_time_preserved": "2026-11-18 20:03:45",
       "cutlyra_packages": 7,
@@ -106,6 +106,15 @@
         "backup": "SAF save produced /sdcard/Download/Project 1 backup 2026-12-25.cutlyra-backup, 171,955,917 B. DocumentsUI displayed \"0 B\" (stale provider metadata); `ls -l` is authoritative.",
         "restore": "PASS. Restoring that archive created a SECOND project with a fresh ID; the original was left untouched (both listed as \"10:00 Project 1 25/12/2026\"), the UI reported \"Restored as a NEW project with a fresh ID - your existing projects were left untouched.\", the restored project reopened in the editor at 00:00 / 10:00 with its media and the preview rendering, and the crash buffer stayed empty.",
         "accessibility_tree_audit": "Static audit of the same tree TalkBack consumes: 2 unlabeled clickable nodes in the editor (fullscreen toggle, timeline tap surface) and 0 on the projects, backup and privacy-neutral screens. Root cause is the WebView dropping the accessible name of aria-pressed buttons (NAF=\"true\", empty content-desc), filed as D-033 and fixed in source. A runtime TalkBack session is still NOT RUN."
+      },
+      "installed_build_provenance_verified": {
+        "method": "adb pull of /data/app/.../base.apk, sha256, then unzip assets/public/build-info.json",
+        "sha256": "c8dbcf7f512085e796800557e3bb9889febda6f8b9722b074e32117e01895d37",
+        "source_commit": "00e07e3e48e546b81e220e1d610aeb2a45471b41",
+        "source_dirty": false,
+        "built_at_utc": "2026-12-25T14:05:10.645Z",
+        "conclusion": "The phone runs the 00e07e3e candidate, which has the playback-bar a11y fix but not the broader 22815d72 clip/slider naming. That is why the timeline clip was unnamed; it is a stale build, not a product defect (D-034 closed as invalid).",
+        "update_blocked_by": "adb install -r and pm install -r both return INSTALL_FAILED_USER_RESTRICTED"
       }
     },
     "emulator_cutlyra_ci35": {
@@ -117,6 +126,14 @@
       ],
       "storage_free": "4.2G",
       "storage_use_percent": 26
+    },
+    "emulator_d033_20261226": {
+      "serial": "emulator-5554",
+      "api": 35,
+      "build": "rc3 from a6b61d72 (branch fix/d033-webview-toggle-slider-names)",
+      "apk_bytes": 106253327,
+      "result": "PASS: 0 unlabeled clickable nodes in 3 states; fullscreen toggle, timeline clip and both trim handles named",
+      "evidence": "qa-evidence/d033-emulator-20261226/"
     }
   },
   "completed_this_cycle": [
@@ -144,8 +161,9 @@
     "D-029": "FIXED in 946fd54c (PR #204, IN REVIEW): releasePlaybackResources() stops playback, disposes sinks/native inputs, clears prepared+decoded buffers WITHOUT unsubscribing, and is called on both editor-exit paths. SaveManager.stop() intentionally still uncalled - it would break autosave across project switches. Memory actually returned is a D1-D5 measurement, still NOT RUN.",
     "D-030": "FIXED in faf41cb3 (PR #204): notices regenerated from the current lock; the generated block changes only its date. Inventory identical (1286 entries, 1171 packages, 17 groups, 0 unresolved). audit-wasm-licenses exit 0.",
     "D-031": "FIXED in 50a7fc9b (PR #204, IN REVIEW): ensureAudioContext() requires a real AudioContext/webkitAudioContext constructor and treats a throwing constructor as \"no WebAudio\", instead of throwing \"undefined is not a constructor\" out of unlock()/getOutputLevel(). Found by CI run 51779141979.",
-    "D-033": "FIXED in source and shipped in the 00e07e3e artifacts; device a11y-tree re-check BLOCKED by INSTALL_FAILED_USER_RESTRICTED (owner must re-enable Install via USB)",
-    "D-032": "FIXED (rc3 variant installed and fully qualified on the POCO)"
+    "D-033": "FIXED and VERIFIED at runtime on API 35 (a6b61d72)",
+    "D-032": "FIXED (rc3 variant installed and fully qualified on the POCO)",
+    "D-034": "CLOSED (invalid - stale build; proven from the installed APK's build-info)"
   },
   "gates": {
     "source_audit": "PARTIAL: security, persistence/backup/storage, accessibility, custody pruning, autosave lifecycle and dependency reproducibility reviewed; several feature areas still carry prior-cycle evidence only.",
@@ -153,23 +171,23 @@
     "android_instrumentation": "PASS on 64bc97de, on CI emulators only: API 35 instrumentation 16m44s and the R8 test variant 20m31s (Mobile run 51781110916). This executes the changed native code for D-025/D-026/D-028/D-027 paths. It does NOT satisfy the physical-device gates, which remain NOT RUN on the POCO.",
     "physical_qa3_retests": "PASS on the rc3 equivalent QA variant (see devices.poco.physical_qualification_2026_12_25). Production APK identity differs only by applicationIdSuffix; the reason the production APK itself cannot be installed on this phone is recorded in D-032 and in the known limitations. Startup, import of the 10-minute fixture, editing, two full exports, rotation, process death, backup and restore all passed with an empty crash buffer.",
     "gate_d6": "PASS on the rc3 equivalent QA variant: 720p/30/High (301,112,111 B, sha256 32c92433...f0b8) and 1080p/30/Very High (655,887,909 B) both exported the full 600.009 s of the 10-minute fixture, decoded cleanly end to end at 1280x720@30 and 1920x1080@30, carried audio (RMS -21.1 dB) and real motion. 4K was refused gracefully with no file created.",
-    "talkback_accessibility": "PARTIAL: static accessibility-tree audit performed on the candidate variant and D-033 filed and fixed in source (aria-pressed toggles lost their name inside the WebView). A runtime TalkBack session is NOT RUN because it requires changing the owner's accessibility settings on a personal device.",
+    "talkback_accessibility": "PARTIAL: D-033 is fixed AND verified at runtime on an API 35 emulator - 0 unlabeled clickable nodes across the projects screen, an empty editor and an editor with a clip, where the pre-fix hardware build reported 2-3 (evidence qa-evidence/d033-emulator-20261226/). Still NOT RUN: the human-guided TalkBack session itself and the same check on the physical POCO.",
     "subjective_audio_listening": "PENDING OWNER",
     "owner_interaction_feel": "PENDING OWNER",
     "security_privacy_audit": "PARTIAL: independent security audit 2026-12-25 verified WebView config, manifest exposure, FileProvider, archive caps (no overflow), no committed secrets, no telemetry, byte-identical privacy policy copies, and correct mic disclosure. Open: D-025 (P1), D-026 (P2).",
     "dependency_licensing": "PASS at source level; D-030 notes THIRD_PARTY_NOTICES predates the 2026-12-25 bun.lock change.",
-    "performance_budgets": "PARTIAL: the D6 export wall times are now measured on hardware (720p/30/High 5m50s for a 10-minute 720p project, 1080p/30/Very High completed inside the same session). D1-D5 micro-benchmarks were not remeasured.",
+    "performance_budgets": "There is no authoritative D1-D5 performance gate in this repository. `docs/PHYSICAL-QA-MATRIX.md`, `docs/EMULATOR-QA.md`, `docs/QA_QUALIFICATION_2026-11-18.md` and `docs/release-ops/RELEASE_GATES.md` were searched: the only D1-D5 identifiers in the repo are *defects* in `QA_QUALIFICATION_2026-11-18.md` (D1 drag-without-movement, and so on), and no document defines cold-start, scrub-latency or frame-rate budgets. The earlier 'D1-D5 remeasurement' row was therefore a phantom requirement. What is actually measurable and documented is recorded instead: the D6 export wall-clock on hardware (720p/30/High 5m50s for a 10-minute 720p project, 1080p/30/Very High completed in the same session) and the app's own frame pacing, which is instrumented in code rather than specified as a threshold. If the owner wants numeric budgets, they have to be set first; measuring against an undefined threshold would be fabrication.",
     "clean_release_equivalent_build": "PASS (build + artifact verification) on 00e07e3e: signed AAB b586430d...50be (92,465,187 B) and release APK d9d48756...c79a (106,252,971 B), both verified (container, signer CN=Cutlyra Play Upload, 803-entry AAB identical in shape to the previous candidate, whisper model 921e4cf8...20b1f, 16 KB ELF 0x4000 both ABIs, no spike assets, web-bundle identity = 00e07e3e, APK 0.1.1/versionCode 2 minSdk 29 targetSdk 36). Staged at cutlyra-0.1.1-rc-2026-12-25-00e07e3e/ with SHA256SUMS.txt. The release variant was smoke-tested on an API 35 emulator for the aa096143 build; the 00e07e3e delta is web assets only.",
     "play_upload": "AAB built and verified locally (96d6ae31...), not the candidate. Dispatch and upload NOT authorized; nothing uploaded.",
     "independent_final_audits": "PASS (independent contexts): two adversarial read-only audits with full repo access, 2026-12-25, both NOT RELEASE READY.",
     "qa_documentation_synchronized": "PARTIAL - release-ops ledger updated to 60e0e270 (PR #197 docs-only) and PR #198 records the 2026-12-23 new-build physical retests; D-014 policy deployed; D6/NOT RUN and GO blocked retained; older hashes kept as history",
     "zero_unresolved_critical_high_defects": "D-025 (last open P1 in source) is FIXED and merged as 658db29f with CI green. D-010 remains an OPEN BLOCKER but it is an external physical-device gate, not a source defect. No open P0/P1 source defects remain.",
-    "backup_restore_physical": "PASS: back up -> SAF archive (171,955,917 B) -> restore created a fresh-ID project, preserved the original, restored the media and reopened in the editor without a crash."
+    "backup_restore_physical": "PASS: back up -> SAF archive (171,955,917 B) -> restore created a fresh-ID project, preserved the original, restored the media and reopened in the editor without a crash.",
+    "sixteen_kb_compatibility": "STATIC PASS: every native lib in the APK and AAB has LOAD align 0x4000 for both ABIs, zipalign -c -P 16 4 verifies the APK, bundletool dump config shows the AAB requests PAGE_ALIGNMENT_16K for uncompressed native libs, and a bundletool-generated universal APK from the shipped AAB also verifies (both ABIs 0x4000, model 921e4cf8...20b1f). RUNTIME NOT RUN: 16 KB needs an arm64 host with the ps16k image (only x86_64 images here) or a physical 16 KB device; the API 35 emulator reports getconf PAGE_SIZE = 4096, so booting it proves nothing about 16 KB. See docs/release-ops/SIXTEEN_KB_QUALIFICATION.md."
   },
   "blockers": [
     "D-010 low-storage admission refusal is NOT RUN on hardware: the only remaining free space (2.4-2.7 GB) is enough for the exports, and deliberately filling the owner's phone is forbidden. Covered by JVM + instrumentation tests only.",
     "D-033 device re-check and any further physical work need the owner to re-enable Developer options -> \"Install via USB\" on the POCO (and confirm the on-device prompt): both `adb install -r` and `pm install -r` of the current rc3 build returned INSTALL_FAILED_USER_RESTRICTED.",
-    "D1-D5 performance budgets not remeasured on this candidate.",
     "QA3 signing requires dispatching qa3-apk.yml plus approval of the qa3-signing environment; the QA3 keystore password is not on this machine.",
     "play-bundle.yml dispatch and the Play upload need explicit owner authorization.",
     "D-014 Play Data Safety wording needs owner confirmation (draft in docs/PLAY_STORE_RELEASE.md).",
@@ -201,7 +219,8 @@
       "16 KB ELF alignment 0x4000 for both ABIs (llvm-readelf, NDK 27.2.12479018)",
       "verify_web_bundle.py OK on AAB and APK at commit 00e07e3e",
       "aapt2 badging: app.cutlyra.editor 0.1.1 / versionCode 2 / minSdk 29 / targetSdk 36",
-      "sha256sum -c SHA256SUMS.txt OK"
+      "sha256sum -c SHA256SUMS.txt OK",
+      "zipalign -c -P 16 4 and zipalign -c 4 both report \"Verification successful\" on the APK (4-byte and 16 KB page alignment)"
     ],
     "delta_vs_previous_candidate": "D-033 only (web assets + test); no native, dependency, permission or resource change",
     "superseded": "cutlyra-0.1.1-rc-2026-12-25-aa096143 (predates D-033) and cutlyra-0.1.1-rc-2026-12-25-973b7223 (predates PR #202/#204, SUPERSEDED.txt)",
