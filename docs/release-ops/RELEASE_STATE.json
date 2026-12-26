@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-26T09:55:00Z",
+  "updated_at_utc": "2026-12-26T11:15:00Z",
   "branch": "main",
   "canonical_commit": "658db29f6dc7c2728efdfb78d895d751da0b258e",
   "code_canonical_commit": "00e07e3e",
@@ -182,7 +182,8 @@
     "independent_final_audits": "PASS (independent contexts): two adversarial read-only audits with full repo access, 2026-12-25, both NOT RELEASE READY.",
     "qa_documentation_synchronized": "PARTIAL - release-ops ledger updated to 60e0e270 (PR #197 docs-only) and PR #198 records the 2026-12-23 new-build physical retests; D-014 policy deployed; D6/NOT RUN and GO blocked retained; older hashes kept as history",
     "zero_unresolved_critical_high_defects": "D-025 (last open P1 in source) is FIXED and merged as 658db29f with CI green. D-010 remains an OPEN BLOCKER but it is an external physical-device gate, not a source defect. No open P0/P1 source defects remain.",
-    "backup_restore_physical": "PASS: back up -> SAF archive (171,955,917 B) -> restore created a fresh-ID project, preserved the original, restored the media and reopened in the editor without a crash."
+    "backup_restore_physical": "PASS: back up -> SAF archive (171,955,917 B) -> restore created a fresh-ID project, preserved the original, restored the media and reopened in the editor without a crash.",
+    "sixteen_kb_compatibility": "STATIC PASS: every native lib in the APK and AAB has LOAD align 0x4000 for both ABIs, zipalign -c -P 16 4 verifies the APK, bundletool dump config shows the AAB requests PAGE_ALIGNMENT_16K for uncompressed native libs, and a bundletool-generated universal APK from the shipped AAB also verifies (both ABIs 0x4000, model 921e4cf8...20b1f). RUNTIME NOT RUN: 16 KB needs an arm64 host with the ps16k image (only x86_64 images here) or a physical 16 KB device; the API 35 emulator reports getconf PAGE_SIZE = 4096, so booting it proves nothing about 16 KB. See docs/release-ops/SIXTEEN_KB_QUALIFICATION.md."
   },
   "blockers": [
     "D-010 low-storage admission refusal is NOT RUN on hardware: the only remaining free space (2.4-2.7 GB) is enough for the exports, and deliberately filling the owner's phone is forbidden. Covered by JVM + instrumentation tests only.",
