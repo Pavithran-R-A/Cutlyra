@@ -93,12 +93,12 @@ const COMPONENTS_DIR = dirname(fileURLToPath(import.meta.url));
 const UI_ROOT = resolve(COMPONENTS_DIR, "..");
 const COMPONENT_ROOT = resolve(COMPONENTS_DIR, "..", "..", "..", "..", "apps", "mobile", "src");
 
-function tsxFiles(dir: string, out: string[] = []): string[] {
+function tsxFiles({ dir, out = [] }: { dir: string; out?: string[] }): string[] {
 	for (const name of readdirSync(dir)) {
 		const full = join(dir, name);
 		if (statSync(full).isDirectory()) {
 			if (name === "node_modules" || name === "dist" || name === "__tests__") continue;
-			tsxFiles(full, out);
+			tsxFiles({ dir: full, out });
 		} else if ((name.endsWith(".tsx") || name.endsWith(".ts")) && !/\.test\./.test(name)) {
 			out.push(full);
 		}
@@ -108,7 +108,7 @@ function tsxFiles(dir: string, out: string[] = []): string[] {
 
 /** Returns the JSX opening tag containing `index`, tolerating `>` inside
  *  arrows and quotes by tracking braces. */
-function enclosingTag(src: string, index: number): string {
+function enclosingTag({ src, index }: { src: string; index: number }): string {
 	let start = src.lastIndexOf("<", index);
 	while (start >= 0 && !/^[A-Za-z]/.test(src.slice(start + 1))) {
 		start = src.lastIndexOf("<", start - 1);
@@ -133,7 +133,7 @@ function enclosingTag(src: string, index: number): string {
 	return src.slice(start);
 }
 
-function occurrences(src: string, needle: string): number[] {
+function occurrences({ src, needle }: { src: string; needle: string }): number[] {
 	const hits: number[] = [];
 	let at = src.indexOf(needle);
 	while (at >= 0) {
@@ -143,22 +143,22 @@ function occurrences(src: string, needle: string): number[] {
 	return hits;
 }
 
-function isComment(src: string, index: number): boolean {
+function isComment({ src, index }: { src: string; index: number }): boolean {
 	const lineStart = src.lastIndexOf("\n", index);
 	const before = src.slice(lineStart + 1, index);
 	return before.trimStart().startsWith("//") || before.trimStart().startsWith("*") || before.trimStart().startsWith("/*");
 }
 
 describe("D-033 source guard (no aria-label on aria-pressed toggles or sliders)", () => {
-	const files = [...tsxFiles(UI_ROOT), ...tsxFiles(COMPONENT_ROOT)];
+	const files = [...tsxFiles({ dir: UI_ROOT }), ...tsxFiles({ dir: COMPONENT_ROOT })];
 
 	test("every aria-pressed toggle takes its name from text, never aria-label", () => {
 		const violations: string[] = [];
 		for (const file of files) {
 			const src = readFileSync(file, "utf8");
-			for (const at of occurrences(src, "aria-pressed")) {
-				if (isComment(src, at)) continue;
-				const tag = enclosingTag(src, at);
+			for (const at of occurrences({ src, needle: "aria-pressed" })) {
+				if (isComment({ src, index: at })) continue;
+				const tag = enclosingTag({ src, index: at });
 				if (/\baria-label\s*=/.test(tag)) {
 					const line = src.slice(0, at).split("\n").length;
 					violations.push(`${relative(UI_ROOT, file)}:${line}`);
@@ -172,9 +172,9 @@ describe("D-033 source guard (no aria-label on aria-pressed toggles or sliders)"
 		const violations: string[] = [];
 		for (const file of files) {
 			const src = readFileSync(file, "utf8");
-			for (const at of occurrences(src, 'role="slider"')) {
-				if (isComment(src, at)) continue;
-				const tag = enclosingTag(src, at);
+			for (const at of occurrences({ src, needle: 'role="slider"' })) {
+				if (isComment({ src, index: at })) continue;
+				const tag = enclosingTag({ src, index: at });
 				const line = src.slice(0, at).split("\n").length;
 				if (/\baria-label\s*=/.test(tag)) violations.push(`${relative(UI_ROOT, file)}:${line} aria-label`);
 				if (!/\baria-labelledby\s*=/.test(tag)) violations.push(`${relative(UI_ROOT, file)}:${line} no aria-labelledby`);
@@ -185,9 +185,9 @@ describe("D-033 source guard (no aria-label on aria-pressed toggles or sliders)"
 
 	test("the guard actually detects the anti-pattern", () => {
 		const bad = '<button aria-pressed={on} aria-label="Nope">x</button>\n<div role="slider" aria-label="Nope" />';
-		const pressedTag = enclosingTag(bad, bad.indexOf("aria-pressed"));
+		const pressedTag = enclosingTag({ src: bad, index: bad.indexOf("aria-pressed") });
 		expect(/\baria-label\s*=/.test(pressedTag)).toBe(true);
 		const sliderIdx = bad.indexOf('role="slider"');
-		expect(/\baria-label\s*=/.test(enclosingTag(bad, sliderIdx))).toBe(true);
+		expect(/\baria-label\s*=/.test(enclosingTag({ src: bad, index: sliderIdx }))).toBe(true);
 	});
 });
