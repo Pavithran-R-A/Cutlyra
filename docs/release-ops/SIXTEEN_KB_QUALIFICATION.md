@@ -19,7 +19,7 @@ The AAB-derived APK is the important row: Play builds its APKs from the bundle,
 so verifying the bundle's own configuration and a bundletool-generated APK is
 verification of what ships, not of a local Gradle output.
 
-## Runtime compliance — NOT RUN yet, and the earlier reason was wrong
+## Runtime compliance — environment OBTAINED, journey PARTIAL
 
 An earlier revision of this document claimed 16 KB testing needs an arm64 host.
 That was incorrect: Google publishes **x86_64** 16 KB images, and `sdkmanager
@@ -37,13 +37,14 @@ What was actually true, measured:
 | --- | --- |
 | Running `cutlyra_ci35` (ordinary API 35 `google_apis` image) | `getconf PAGE_SIZE` → **4096**, so it is not a 16 KB environment and booting it proves nothing |
 | AVD from the already-installed `android-37.0;google_apis_playstore_ps16k;x86_64` on emulator 36.6.11.0, swiftshader, cold boot | never reached `device` state after ~7 minutes; the log ends mid-bluetooth-config with no fatal error. Abandoned rather than assumed to work |
-| `system-images;android-35;google_apis_ps16k;x86_64` | downloading at the time of writing, chosen because API 35 is the image that demonstrably boots on this host |
+| `system-images;android-35;google_apis_ps16k;x86_64` (3.8 GB from sdkmanager) | **BOOTED, `getconf PAGE_SIZE` → 16384**. Production APK installs (Success) and launches; FirstRun and projects screen render; zero page-size faults in logcat; the app never appears in the crash buffer. The only crash in the buffer is `com.google.android.gms.persistent` (Play Services `ReferenceQueueDaemon` NPE), a platform process |
 
-So the blocker is an environment/boot problem for one specific image, not an
-architecture limitation. Runtime stays **NOT RUN** until an image reaches `device`
-and answers `getconf PAGE_SIZE` = **16384**; only then does the representative
-workflow (startup, project creation, import, edit, preview, transcription,
-export, reopen) run, and only then does this section become a PASS.
+So the original blocker was an environment/boot problem for one image, not an
+architecture limitation, and it was solved by downloading the API 35 x86_64 ps16k
+image. Runtime is now **PARTIAL**: the 16 KB environment exists and the artifact
+installs, launches and renders on it, but the full journey (create, import, edit,
+preview, transcription, export, reopen) has not been driven to completion there yet.
+The remaining gap is test-execution, not environment availability.
 
 Hard-coded 4096 assumptions were also checked: the app's own native code is
 whisper.cpp plus Capacitor's stock bridge, and the only page-size-sensitive
