@@ -11,7 +11,14 @@ import { getLocallyAvailableFonts } from "@cutlyra/editor-core/fonts/local-fonts
 import { setElementParam, setTextShadowEnabled } from "../../editor/actions";
 import { DEFAULT_TEXT_BORDER_WIDTH, DEFAULT_TEXT_SHADOW } from "@cutlyra/editor-core/text/typography";
 
-const SWATCHES = ["#f5f5f5", "#7c5cff", "#ff5a5f", "#ffd54a", "#4ade80", "#000000"];
+const SWATCHES = [
+	{ value: "#f5f5f5", label: "White" },
+	{ value: "#7c5cff", label: "Purple" },
+	{ value: "#ff5a5f", label: "Red" },
+	{ value: "#ffd54a", label: "Yellow" },
+	{ value: "#4ade80", label: "Green" },
+	{ value: "#000000", label: "Black" },
+] as const;
 
 interface TextPanelProps {
 	editor: EditorCore;
@@ -100,14 +107,16 @@ export function TextPanel({ editor, elementRef, element, onClose, onAddText }: T
 						<div className="cc-swatch-row">
 							{SWATCHES.map((swatch) => (
 								<button
-									key={swatch}
+									key={swatch.value}
 									type="button"
 									className="cc-swatch"
-									style={{ background: swatch, outline: color === swatch ? "2px solid var(--cc-accent)" : undefined }}
-									aria-label={swatch}
-									aria-pressed={color === swatch}
-									onClick={() => setElementParam({ editor, ref: elementRef, key: "color", value: swatch })}
-								/>
+									style={{ background: swatch.value, outline: color === swatch.value ? "2px solid var(--cc-accent)" : undefined }}
+									aria-pressed={color === swatch.value}
+									onClick={() => setElementParam({ editor, ref: elementRef, key: "color", value: swatch.value })}
+								>
+									{/* D-033: aria-pressed toggle named by a real text node; no aria-label. */}
+									<span className="cc-sr-only">{`${swatch.label} color, ${swatch.value}`}</span>
+								</button>
 							))}
 						</div>
 					</div>

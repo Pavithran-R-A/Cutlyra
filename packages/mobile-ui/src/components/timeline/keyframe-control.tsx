@@ -58,12 +58,15 @@ export function KeyframeControl({
 				)}
 				onClick={onToggle}
 				aria-pressed={isOnKeyframe}
-				aria-label={isOnKeyframe ? "Remove keyframe" : "Add keyframe"}
 			>
 				<KeyframeDiamondIcon size={22} strokeWidth={CC_ICON_STROKE} filled={isOnKeyframe} />
 				<span className="cc-keyframe-control__glyph" aria-hidden="true">
 					{isOnKeyframe ? "−" : "+"}
 				</span>
+				{/* D-033: an aria-pressed toggle is an Android ToggleButton, whose
+				    attribute-derived name is not exposed as the node name. The
+				    sr-only text node is the name; no aria-label here. */}
+				<span className="cc-sr-only">{isOnKeyframe ? "Remove keyframe" : "Add keyframe"}</span>
 			</button>
 			{showArrows && (
 				<button

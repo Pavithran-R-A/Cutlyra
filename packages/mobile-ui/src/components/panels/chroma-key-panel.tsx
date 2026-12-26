@@ -91,7 +91,6 @@ export function ChromaKeyPanel({
 								<button
 									key={preset.value}
 									type="button"
-									aria-label={preset.label}
 									aria-pressed={keyColor.toLowerCase() === preset.value}
 									onClick={() =>
 										updateEffectParam({
@@ -112,7 +111,10 @@ export function ChromaKeyPanel({
 												? "2px solid var(--cc-accent, #fff)"
 												: "1px solid rgba(255,255,255,0.35)",
 									}}
-								/>
+								>
+									{/* D-033: aria-pressed toggle named by a real text node; no aria-label. */}
+									<span className="cc-sr-only">{`${preset.label} key colour`}</span>
+								</button>
 							))}
 							<input
 								type="color"
