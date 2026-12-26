@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-26T11:15:00Z",
+  "updated_at_utc": "2026-12-26T15:10:00Z",
   "branch": "main",
   "canonical_commit": "658db29f6dc7c2728efdfb78d895d751da0b258e",
   "code_canonical_commit": "00e07e3e",
@@ -115,6 +115,17 @@
         "built_at_utc": "2026-12-25T14:05:10.645Z",
         "conclusion": "The phone runs the 00e07e3e candidate, which has the playback-bar a11y fix but not the broader 22815d72 clip/slider naming. That is why the timeline clip was unnamed; it is a stale build, not a product defect (D-034 closed as invalid).",
         "update_blocked_by": "adb install -r and pm install -r both return INSTALL_FAILED_USER_RESTRICTED"
+      },
+      "candidate_installed_2026_12_26": {
+        "package": "app.cutlyra.editor.rc3",
+        "installed_sha256": "3fd4e5bd87b0fe371d549bf233785c850669f1a7905d475c986183fb21152b43",
+        "source_commit_web_bundle": "e34d9798f7ac575d2a6ffd980930fa274db3ddfa",
+        "signer": "9001715e20cf3303f14a4a50f2b3ab11550b6543f2bee3158713b88bf5e6bcda (CN=Cutlyra Play Upload)",
+        "install_time": "2026-12-26 15:02:12",
+        "provenance_check": "verify_installed_build.py -> OK, installed artifact matches the intended candidate",
+        "data_preserved": true,
+        "old_app_untouched": "app.cutlyra.editor 0.1.0 still installed, never uninstalled",
+        "transport_note": "the USB link dropped to offline/unauthorized repeatedly right after the install; install and provenance both completed before the drop"
       }
     },
     "emulator_cutlyra_ci35": {
