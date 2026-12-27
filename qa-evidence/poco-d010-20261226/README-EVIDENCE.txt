@@ -48,3 +48,43 @@ refusal message, zero new gallery files, and a successful normal export after.
 
 Status: NOT RUN for D-010. The environment and the arithmetic are now correct;
 only the timeline-extension step is unsolved.
+
+=== THIRD ATTEMPT - condition created, protection did NOT engage (2026-12-27) ===
+
+The refusal condition was finally created correctly, and the result is a defect.
+
+Setup (all asserted, not assumed):
+  candidate      : app.cutlyra.editor.rc3, embedded source 00e07e3e (web bundle
+                   built 2026-12-25T14:05Z), 156.6 MB installed base.apk
+  fixture        : d010-long-20min.mp4, 1200.000 s, 9,898,763 B, 320x240 @ 5 fps
+                   (duration drives the estimate; the media itself is 10 MB)
+  project        : fresh project, one clip, timeline asserted as 00:00 / 20:00
+  quality        : Very High, VISUALLY confirmed selected (screenshot
+                   04-export-sheet-veryhigh-and-truncation-error.png). The
+                   uiautomator `checked` attribute is always false for these
+                   WebView radios and cannot be used to verify selection.
+  free space     : 2,913 MB before the tap (2,846,412 KiB on /data/user/0)
+  required       : 2*ceil((20,000,000+192,000)/8) * 1200 + 64 MiB + 16 MiB
+                   = 6,141,486,080 B = 6.14 GB  -- 2.1x the free space
+  provenance     : preflight class AND its call-site log string both present in
+                   the installed dex; installed JS bundle passes
+                   `bitrate: QUALITY_BITRATE[quality]` = 2e7 into the EDL
+
+Result: NO REFUSAL.
+  - `storage preflight refused export` never appears in logcat.
+  - the export STARTED ENCODING: free space fell 2913 -> 2729 MB (~180 MB),
+    MediaCodec reported 6001 encoded frames, c2.mtk.avc.encoder destroyed.
+  - it then failed its own semantic check and deleted the temp file:
+    "semantic verification failed ... export video ends at 1199800.0s but the
+     timeline should reach 1200000.0s - the export is truncated"
+  - gallery count 176 -> 176 (no partial output published: correct).
+  - free space recovered to 2912 MB (temp removed: correct).
+
+So two distinct defects are now on record, both reproduced on hardware:
+  D-036 (release-blocking): the global storage preflight did not refuse an
+        export requiring 2.1x the free space.
+  D-037 (usability): a 5 fps source is rejected as "truncated" (200 ms short =
+        exactly one source frame) and the user gets no file.
+
+A13 / D-010 status: FAIL on hardware. The protection did not engage, so this is
+not a passed gate; it is a defect that must be repaired and requalified.

@@ -66,6 +66,20 @@ def build_info(apk: Path) -> dict:
         raise RuntimeError(f"no readable build-info.json in {apk.name}: {exc}") from exc
 
 
+def find_adb() -> str | None:
+    found = shutil.which("adb") or shutil.which("adb.exe")
+    if found:
+        return found
+    # Same SDK fallback as apksigner: a shell whose PATH omits platform-tools
+    # must not turn a provenance check into a traceback.
+    for root in filter(None, (os.environ.get("ANDROID_HOME"), os.environ.get("ANDROID_SDK_ROOT"))):
+        for name in ("adb.exe", "adb"):
+            binary = Path(root) / "platform-tools" / name
+            if binary.is_file():
+                return str(binary)
+    return None
+
+
 def find_apksigner() -> str | None:
     found = shutil.which("apksigner") or shutil.which("apksigner.bat")
     if found:
@@ -101,11 +115,20 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
     parser.add_argument("--package", required=True)
-    parser.add_argument("--adb", default="adb")
+    parser.add_argument("--adb", help="adb binary (default: PATH, then the Android SDK)")
     parser.add_argument("--expect-commit")
     parser.add_argument("--expect-sha256")
     parser.add_argument("--keep", action="store_true", help="keep the pulled APK and print its path")
     args = parser.parse_args(argv)
+
+    if not args.adb:
+        args.adb = find_adb()
+        if not args.adb:
+            print(
+                "adb not found: pass --adb, or set ANDROID_HOME/ANDROID_SDK_ROOT",
+                file=sys.stderr,
+            )
+            return 2
 
     try:
         paths = installed_paths(args.adb, args.serial, args.package)

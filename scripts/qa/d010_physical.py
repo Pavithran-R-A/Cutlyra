@@ -1,11 +1,21 @@
 #!/usr/bin/env python3
 """D-010 physical refusal, sized by calculation rather than by guesswork.
 
-Threshold arithmetic (from ExportStoragePreflight.requiredBytes):
-    estimate(d) = ((video_bps + 192_000) * d / 8) + 64 MiB
-Very-high is 20 Mbps, so with F free bytes the refusal needs
+Threshold arithmetic, copied from ExportStoragePreflight.requiredBytes:
 
-    d > (F - 64 MiB) / ((20_000_000 + 192_000) / 8)  seconds
+    bps        = ceil((video_bps + 192_000) / 8)          # bytes per second
+    encoded    = bps * duration_s
+    required   = 2 * encoded + 64 MiB + 16 MiB
+
+PEAK_COPIES is 2 because Media3 writes the temporary MP4 into
+noBackupFilesDir/exports and GalleryExportPublisher then COPIES it into
+MediaStore on the same /data partition, so both copies coexist. The first
+version of this driver forgot that factor and under-counted by half: at 20 Mbps
+it computed a 1227 s threshold where the real one is 610 s.
+
+Refusal needs free < required, i.e.
+
+    duration_s > (free - 80 MiB) / (2 * 2_524_000)
 
 The driver measures F, computes the needed duration, imports the 10-minute
 fixture until the project exceeds it with margin, asserts the timeline duration
@@ -26,7 +36,19 @@ OUT = "qa-evidence/poco-d010-20261226"
 RESERVE = 1500 * 1024 * 1024
 VERY_HIGH_BPS = 20_000_000
 AUDIO_BPS = 192_000
-OVERHEAD = 64 * 1024 * 1024
+INTERMEDIATES = 64 * 1024 * 1024
+PREFLIGHT_RESERVE = 16 * 1024 * 1024
+PEAK_COPIES = 2
+
+
+def bytes_per_second(bitrate_bps):
+    return -(-(bitrate_bps + AUDIO_BPS) // 8)
+
+
+def required_bytes(bitrate_bps, duration_s):
+    """Mirror of ExportStoragePreflight.requiredBytes for a whole-second duration."""
+    encoded = bytes_per_second(bitrate_bps) * duration_s
+    return encoded * PEAK_COPIES + INTERMEDIATES + PREFLIGHT_RESERVE
 
 SERIAL = sys.argv[1]
 
@@ -137,10 +159,22 @@ def add_clip_once():
 
 def main():
     free = free_bytes()
-    need = int((free - OVERHEAD) / ((VERY_HIGH_BPS + AUDIO_BPS) / 8))  # seconds
+    if free <= 0:
+        raise SystemExit("could not read free space")
+    slack = INTERMEDIATES + PREFLIGHT_RESERVE
+    need = int((free - slack) / (PEAK_COPIES * bytes_per_second(VERY_HIGH_BPS)))
     print(f"free={free/1e6:.0f} MB  refusal needs duration > {need}s ({need/60:.1f} min)")
-    target = need + 600  # ten minutes of margin
+    # The fixture is a 10-minute clip, so the reachable durations are multiples
+    # of 600 s. Take the smallest whole number of blocks that clears the
+    # threshold by at least 25%, so the refusal cannot hinge on a few seconds of
+    # rounding or on free space drifting between the measurement and the tap.
+    blocks = max(2, -(-int(need * 1.25) // 600))
+    target = blocks * 600
     print(f"target project duration: {target}s ({target/60:.1f} min)")
+    print(f"  required at target = {required_bytes(VERY_HIGH_BPS, target)/1e6:.0f} MB"
+          f" vs free {free/1e6:.0f} MB")
+    if required_bytes(VERY_HIGH_BPS, target) <= free:
+        raise SystemExit("target duration would not be refused - refusing to run")
 
     shell(f"am force-stop {PKG}")
     shell(f"am start -n {PKG}/app.cutlyra.editor.FirstRunActivity >/dev/null 2>&1")
@@ -185,8 +219,8 @@ def main():
         raise SystemExit("no export confirm")
     tap(start)
 
-    estimate = int((VERY_HIGH_BPS + AUDIO_BPS) * dur / 8) + OVERHEAD
-    print(f"estimate={estimate/1e6:.0f} MB vs free={free/1e6:.0f} MB")
+    estimate = required_bytes(VERY_HIGH_BPS, dur)
+    print(f"required={estimate/1e6:.0f} MB vs free={free/1e6:.0f} MB")
     assert estimate > free, "estimate does not exceed free space - condition not created"
 
     g0 = gallery()

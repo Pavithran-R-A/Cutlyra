@@ -1,6 +1,8 @@
 package app.cutlyra.editor.export
 
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -111,5 +113,28 @@ class ExportStoragePreflightTest {
         assertEquals(Long.MAX_VALUE, required)
         val message = ExportStoragePreflight.refusalMessage(4L * 1024L * 1024L * 1024L, required)
         assertNotNull("an impossible requirement must refuse, not wrap to a small number", message)
+    }
+
+    /**
+     * D-036: `availableBytes` used to fall back to `Long.MAX_VALUE`, so a failed
+     * measurement read as "unlimited space" and the gate silently admitted an
+     * export that needed twice the free space. A check that cannot measure must
+     * fail closed.
+     */
+    @Test
+    fun unmeasurable_directory_fails_closed_instead_of_reporting_unlimited_space() {
+        ExportStoragePreflight.freeBytesOverrideForTest = null
+        val available = ExportStoragePreflight.availableBytes(
+            File("this-path-cannot-be-measured-by-statfs"),
+        )
+        assertNotEquals(
+            "a failed measurement must never read as unlimited space",
+            Long.MAX_VALUE,
+            available,
+        )
+        assertEquals(0L, available)
+        // And 0 available must produce an ordinary refusal for any real request.
+        val required = ExportStoragePreflight.requiredBytes(20_000_000, 1_200_000_000L)
+        assertNotNull(ExportStoragePreflight.refusalMessage(available, required))
     }
 }

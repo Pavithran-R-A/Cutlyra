@@ -225,7 +225,22 @@ object Media3Exporter {
 								"required=$requiredBytes ($message)",
 						)
 					}
-				}.getOrNull()
+				}.getOrElse { error ->
+					// FAIL CLOSED (D-036). `getOrNull()` here turned any failure
+					// inside the admission check into `null`, which is the same
+					// value that means "there is enough space" - so a broken
+					// check exported blind. Measured on the POCO: a 1200 s
+					// export at 20 Mbps requiring 6.14 GB was admitted with
+					// 2.91 GB free. A check that cannot decide must refuse.
+					android.util.Log.e(
+						"cutlyra-export",
+						"storage preflight failed; refusing the export instead of " +
+							"exporting without a storage check",
+						error,
+					)
+					"Could not check free storage before exporting. " +
+						"Free some space and try again."
+				}
 				if (storageRefusal != null) {
 					mainHandler.post { finish(session, Event.Error(storageRefusal)) }
 					return@execute
