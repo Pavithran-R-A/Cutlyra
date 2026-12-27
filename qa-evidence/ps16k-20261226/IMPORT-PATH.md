@@ -48,3 +48,36 @@ contains synthesised speech. Pushed and media-scanned from the host.
 Import not yet completed end-to-end on this environment. The navigation above is
 verified step by step (each screen was reached and dumped); the final select is
 the remaining step. A12 stays open.
+
+## WebView native crash seen on this emulator (2026-12-27)
+
+While driving the import, the app process died and the launcher came back.
+
+    F libc : Fatal signal 5 (SIGTRAP), code 128 (SI_KERNEL), fault addr 0x0
+             in tid 9094 (MemoryInfra), pid 9047 (.cutlyra.editor)
+    crash  : -----BEGIN CRASHPAD MINIDUMP-----
+    DEBUG  : #04..#09 pc ... /data/app/...TrichromeLibrary.apk!libmonochrome_64.so
+    exit   : process=app.cutlyra.editor reason=5 (APP CRASH(NATIVE)) subreason=0
+
+Classification on the evidence available:
+  - The faulting thread is Chromium's `MemoryInfra` and every frame below it is
+    in `libmonochrome_64.so`. No Cutlyra native library appears in the stack.
+    This is a WebView (Chromium) crash, not a Cutlyra code defect.
+  - It is INTERMITTENT: the identical flow (launch -> new project -> Add clip)
+    succeeded on the immediately following attempt, and had also succeeded
+    earlier in the day on this same AVD.
+  - Environment: AVD `cutlyra_ps16k`, `hw.ramSize = 1536M`, MemTotal 2.5 GB,
+    MemAvailable 1.5 GB, WebView `com.google.android.webview 124.0.6367.219`.
+  - Not yet separated: whether this is 16 KB-page specific, a WebView 124 bug, or
+    memory pressure on a 1.5 GB AVD. Ruling out the last one needs a larger
+    `-memory` setting, which is a cheap retry, not a code change.
+
+Do NOT file this as a Cutlyra defect without that separation. Tracked here, not
+in the defect ledger, for exactly that reason.
+
+## Driver note
+
+The automation drifted into the `More options` popup ("Sort by...", "Select all",
+"Show hidden files") when a tap missed `Show roots`. Assert the focused window is
+still `documentsui` and the expected drawer node exists before each tap; the
+picker is easy to steer wrong with blind coordinates.
