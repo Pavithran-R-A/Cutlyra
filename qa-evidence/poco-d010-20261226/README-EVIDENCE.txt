@@ -88,3 +88,29 @@ So two distinct defects are now on record, both reproduced on hardware:
 
 A13 / D-010 status: FAIL on hardware. The protection did not engage, so this is
 not a passed gate; it is a defect that must be repaired and requalified.
+
+=== candidate built from the D-036/D-037 fix (2026-12-27) ===
+
+source commit : 427be191 (pushed to fix/d033-webview-toggle-slider-names)
+artifact      : qa-evidence/cutlyra-rc3-427be191.apk
+sha256        : 6ba4d14c2bf6749025da2bb295b4232a01c14e159afcde38a5aea2344347b680
+size          : 106,245,135 B unsigned -> zipalign -p -f 4 -> apksigner (v2)
+signer        : CN=Cutlyra Play Upload, O=Cutlyra
+signer sha256 : 9001715e20cf3303f14a4a50f2b3ab11550b6543f2bee3158713b88bf5e6bcda
+variant       : rc3, applicationId app.cutlyra.editor.rc3 (release twin)
+dex check     : "Could not check free storage before exporting" present (1 dex)
+                "ExportStorageAdmission" present (1 dex)
+
+NOTE the embedded build-info still says source_commit e34d9798 / built
+2026-12-26T07:07:34Z. That is the WEB BUNDLE commit: the web asset task was
+UP-TO-DATE, so only native/Kotlin changed and build-info.json was not
+regenerated. The native fix IS in this APK (verified by dex string), but the
+artifact cannot yet claim full provenance for commit 427be191 - see A14.
+
+INSTALL BLOCKED: `adb install -r` returns
+  INSTALL_FAILED_USER_RESTRICTED: Install canceled by user
+twice, with no on-device confirmation prompt appearing and
+install_non_market_apps=1. That combination means the MIUI developer option
+"Install via USB" is off, not a missing dialog tap. A13 therefore remains
+requalification-pending on this candidate; no device-side test was run against
+it and none is claimed.
