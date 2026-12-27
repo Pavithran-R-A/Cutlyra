@@ -28,3 +28,23 @@ Exact next action
 
 JVM + instrumentation evidence for the same preflight remains valid and unchanged:
 ExportStoragePreflightTest and the D-025 archive tests.
+
+--- second attempt, USB with the new cable (2026-12-26) ---
+Link     : USB CIUWEMJBPBDUWC7D, `device`, works with the replacement cable
+Free     : 3167 MB parsed correctly from `df -k /data/user/0`
+Threshold: refusal needs duration > 1227 s (20.4 min) at 20 Mbps
+Target   : 1827 s (30.4 min), i.e. two more 10-minute imports
+
+Blocker found, precisely: with a clip already on the timeline the "Add clip"
+button reports bounds [0,0][0,0] - it is positioned past the last clip
+(`left = edgePadding + mainTrackEnd + 8`) and is off-screen, so a tap does
+nothing. Horizontal swipes at y=1660 did not bring it into view, which suggests
+the swipe is landing on the ruler rather than the track's scroll container.
+
+Next executable step: scroll the track container itself (or use the clip action
+row's Duplicate with an assertion that the timecode changes) until the timecode
+reads 30:00, then continue: export sheet -> Very High -> Export -> assert the
+refusal message, zero new gallery files, and a successful normal export after.
+
+Status: NOT RUN for D-010. The environment and the arithmetic are now correct;
+only the timeline-extension step is unsolved.

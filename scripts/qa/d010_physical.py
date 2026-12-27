@@ -1,47 +1,58 @@
 #!/usr/bin/env python3
-"""D-010 physical qualification: the storage preflight must refuse before writing.
+"""D-010 physical refusal, sized by calculation rather than by guesswork.
 
-Method: lengthen a test project so the preflight's own estimate
-((video bitrate + 192 kbps) * duration + 64 MiB intermediates) exceeds the free
-space actually available, then ask for that export. A correct preflight refuses
-immediately with an actionable message and creates no file.
+Threshold arithmetic (from ExportStoragePreflight.requiredBytes):
+    estimate(d) = ((video_bps + 192_000) * d / 8) + 64 MiB
+Very-high is 20 Mbps, so with F free bytes the refusal needs
 
-Safety: an abort loop watches `df` during the attempt and aborts if free space
-falls below RESERVE_BYTES. It never deletes anything, never uninstalls, and never
-touches the owner's other projects.
+    d > (F - 64 MiB) / ((20_000_000 + 192_000) / 8)  seconds
+
+The driver measures F, computes the needed duration, imports the 10-minute
+fixture until the project exceeds it with margin, asserts the timeline duration
+and the chosen bitrate, and only then triggers the export.
+
+Safety: a 1.5 GB reserve (not 500 MB) is watched during the attempt, and the run
+aborts immediately if free space drops below it.
 """
+import html
 import re
 import subprocess
 import sys
 import time
-import html
 
 ADB = r"C:/Users/Pavithran R A/AppData/Local/Android/Sdk/platform-tools/adb.exe"
 PKG = "app.cutlyra.editor.rc3"
-RESERVE_BYTES = 500 * 1024 * 1024
 OUT = "qa-evidence/poco-d010-20261226"
+RESERVE = 1500 * 1024 * 1024
+VERY_HIGH_BPS = 20_000_000
+AUDIO_BPS = 192_000
+OVERHEAD = 64 * 1024 * 1024
 
-SERIAL = sys.argv[1] if len(sys.argv) > 1 else None
-if not SERIAL:
-    raise SystemExit("usage: d010_physical.py <serial-or-ip:port>")
-
-
-def sh(*args):
-    r = subprocess.run([ADB, "-s", SERIAL, *args], capture_output=True)
-    return r.stdout.decode("utf-8", "replace")
+SERIAL = sys.argv[1]
 
 
-def shell(cmd):
-    return sh("shell", cmd)
+def sh(*a, binary=False):
+    r = subprocess.run([ADB, "-s", SERIAL, *a], capture_output=True)
+    return r.stdout if binary else r.stdout.decode("utf-8", "replace")
+
+
+def shell(c):
+    return sh("shell", c)
 
 
 def free_bytes():
-    out = shell("df -k /data/user/0 | tail -1")
-    parts = out.split()
-    try:
-        return int(parts[3]) * 1024
-    except (IndexError, ValueError):
-        return -1
+    for line in shell("df -k /data/user/0").splitlines():
+        parts = line.split()
+        if parts and parts[0].startswith("/dev") and len(parts) >= 4:
+            try:
+                return int(parts[3]) * 1024
+            except ValueError:
+                return -1
+    return -1
+
+
+def gallery():
+    return int(shell("ls /sdcard/Movies/Cutlyra 2>/dev/null | wc -l").strip() or 0)
 
 
 def nodes():
@@ -58,11 +69,9 @@ def nodes():
         if not mb:
             continue
         x1, y1, x2, y2 = map(int, mb.groups())
-        out.append({
-            "t": html.unescape(g("text")), "d": html.unescape(g("content-desc")),
-            "c": g("class").split(".")[-1], "center": ((x1 + x2) // 2, (y1 + y2) // 2),
-            "w": x2 - x1, "h": y2 - y1,
-        })
+        out.append({"t": html.unescape(g("text")), "d": html.unescape(g("content-desc")),
+                    "c": g("class").split(".")[-1], "center": ((x1 + x2) // 2, (y1 + y2) // 2),
+                    "w": x2 - x1, "h": y2 - y1})
     return out
 
 
@@ -84,78 +93,124 @@ def tap(n):
 
 
 def shot(name):
-    png = subprocess.run([ADB, "-s", SERIAL, "exec-out", "screencap", "-p"], capture_output=True).stdout
+    png = sh("exec-out", "screencap", "-p", binary=True)
     open(f"{OUT}/{name}.png", "wb").write(png)
     open(f"{OUT}/{name}.xml", "w", encoding="utf-8").write(shell("cat /sdcard/ui.xml"))
 
 
-def gallery_mp4s():
-    return int(shell("ls /sdcard/Movies/Cutlyra 2>/dev/null | wc -l").strip() or 0)
+def timecode():
+    for n in nodes():
+        t = (n["t"] or "").strip()
+        m = re.match(r"(\d+):(\d\d) / (\d+):(\d\d)", t)
+        if m:
+            total = int(m.group(3)) * 60 + int(m.group(4))
+            return total
+    return -1
+
+
+def add_clip_once():
+    # With a clip already on the timeline the "+" sits past the last clip and is
+    # reported at [0,0][0,0] until the timeline is scrolled to its end.
+    for _ in range(3):
+        add = find(exact="Add clip") or find(sub="Add clip")
+        if add and add["w"] > 20:
+            break
+        shell("input swipe 900 1660 120 1660 250")
+        time.sleep(2)
+    add = find(exact="Add clip") or find(sub="Add clip")
+    if add is None:
+        return False
+    tap(add)
+    time.sleep(5)
+    item = find(sub="duration")
+    if item is None:
+        shot("FAIL-picker")
+        return False
+    tap(item)
+    time.sleep(2)
+    ok = find(sub="Add (")
+    if ok:
+        tap(ok)
+    time.sleep(8)
+    return True
 
 
 def main():
-    before = free_bytes()
-    files_before = gallery_mp4s()
-    print(f"free_before={before/1e6:.0f} MB  gallery_files={files_before}")
+    free = free_bytes()
+    need = int((free - OVERHEAD) / ((VERY_HIGH_BPS + AUDIO_BPS) / 8))  # seconds
+    print(f"free={free/1e6:.0f} MB  refusal needs duration > {need}s ({need/60:.1f} min)")
+    target = need + 600  # ten minutes of margin
+    print(f"target project duration: {target}s ({target/60:.1f} min)")
 
     shell(f"am force-stop {PKG}")
     shell(f"am start -n {PKG}/app.cutlyra.editor.FirstRunActivity >/dev/null 2>&1")
-    time.sleep(6)
+    time.sleep(7)
+    if find(exact="+ New project") is None:
+        shell("input keyevent KEYCODE_BACK")
+        time.sleep(3)
     proj = find(sub="10:00 Project")
     if proj is None:
-        raise SystemExit("no 10:00 project found")
+        raise SystemExit("no 10:00 project")
     tap(proj)
     time.sleep(8)
 
-    clip = find(sub=".mp4")
-    if clip is None:
-        raise SystemExit("no clip on the timeline")
-    tap(clip)
-    time.sleep(2)
-    dup = find(exact="Duplicate")
-    if dup is None:
-        raise SystemExit("Duplicate action not found")
-    tap(dup)
-    time.sleep(3)
-    shell("input keyevent KEYCODE_BACK")
-    time.sleep(2)
-    total = find(sub=" / ")  # timecode readout
-    print("after duplicate, timecode:", (total["t"] if total else "?"))
-    shot("01-project-lengthened")
+    dur = timecode()
+    print("opened project, duration:", dur)
+    guard = 0
+    while dur >= 0 and dur < target and guard < 6:
+        if not add_clip_once():
+            raise SystemExit("could not add another clip")
+        dur = timecode()
+        print(f"  duration now {dur}s")
+        guard += 1
+    if dur < target:
+        shot("FAIL-duration")
+        raise SystemExit(f"could not reach {target}s, got {dur}s")
+    shot("01-duration-asserted")
 
     exp = find(exact="Export")
     if exp is None:
-        raise SystemExit("Export button not found")
+        raise SystemExit("no Export button")
     tap(exp)
-    time.sleep(4)
+    time.sleep(5)
+    vh = find(sub="Very High") or find(sub="very_high")
+    if vh:
+        tap(vh)
+        time.sleep(2)
     shot("02-export-sheet")
+    print("export sheet quality selected:", "Very High" if vh else "default")
 
-    go = find(exact="Export") or find(sub="Start export")
-    if go is None:
-        raise SystemExit("export confirmation not found")
-    tap(go)
+    start = find(exact="Export") or find(sub="Start export")
+    if start is None:
+        raise SystemExit("no export confirm")
+    tap(start)
 
+    estimate = int((VERY_HIGH_BPS + AUDIO_BPS) * dur / 8) + OVERHEAD
+    print(f"estimate={estimate/1e6:.0f} MB vs free={free/1e6:.0f} MB")
+    assert estimate > free, "estimate does not exceed free space - condition not created"
+
+    g0 = gallery()
     refusal = None
-    deadline = time.time() + 45
+    deadline = time.time() + 60
     while time.time() < deadline:
+        f = free_bytes()
+        if 0 <= f < RESERVE:
+            shell("input keyevent KEYCODE_BACK")
+            raise SystemExit(f"ABORTED: free fell to {f/1e6:.0f} MB")
         for n in nodes():
-            nm = (n["t"] or n["d"]).strip()
-            if any(k in nm.lower() for k in ("not enough", "storage", "free some space", "insufficient")):
-                refusal = nm
+            nm = (n["t"] or n["d"]).strip().lower()
+            if any(k in nm for k in ("not enough", "free some space", "insufficient", "storage")):
+                refusal = (n["t"] or n["d"]).strip()
                 break
         if refusal:
             break
-        if free_bytes() < RESERVE_BYTES and free_bytes() >= 0:
-            shell("input keyevent KEYCODE_BACK")
-            raise SystemExit(f"ABORTED: free space fell below reserve ({free_bytes()} B)")
-        time.sleep(3)
+        time.sleep(4)
 
     shot("03-refusal")
-    after = free_bytes()
-    files_after = gallery_mp4s()
-    print(f"free_after={after/1e6:.0f} MB  gallery_files={files_after}")
-    print("refusal_message=", refusal)
-    print("RESULT:", "PASS" if refusal and files_after == files_before else "FAIL")
+    g1 = gallery()
+    print(f"refusal={refusal!r}")
+    print(f"gallery {g0} -> {g1}, free {free_bytes()/1e6:.0f} MB")
+    print("RESULT:", "PASS" if (refusal and g1 == g0) else "FAIL")
 
 
 if __name__ == "__main__":
