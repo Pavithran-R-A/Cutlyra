@@ -94,7 +94,7 @@ object ExportStoragePreflight {
      */
     fun availableBytes(directory: File): Long =
         freeBytesOverrideForTest ?: runCatching {
-            StatFs(directory.absolutePath).availableBytes
+            StatFs(existingAncestor(directory).absolutePath).availableBytes
         }.getOrElse {
             // Deliberately silent: logging from inside a recovery path can
             // itself throw under JVM unit tests (`android.util.Log` is not
@@ -102,6 +102,26 @@ object ExportStoragePreflight {
             // reports the resulting refusal.
             0L
         }
+
+    /**
+     * The file itself, or its nearest ancestor that exists.
+     *
+     * `StatFs(path)` throws `IllegalArgumentException` when `path` does not
+     * exist, and the caller naturally passes the export's OUTPUT file, which is
+     * created later by the encoder. Measuring it directly therefore failed on
+     * every real export: the old code turned that into `Long.MAX_VALUE`
+     * ("unlimited space", so the gate never refused - D-036), and the first
+     * fail-closed version turned it into 0 ("no space at all", so every export
+     * was refused). The partition is the same for the parent, so measuring the
+     * nearest existing ancestor is both correct and total.
+     */
+    internal fun existingAncestor(file: File): File {
+        var current: File? = file.absoluteFile
+        while (current != null && !current.exists()) {
+            current = current.parentFile
+        }
+        return current ?: file.absoluteFile
+    }
 
     /**
      * Returns a user-facing refusal sentence when [freeBytes] cannot cover

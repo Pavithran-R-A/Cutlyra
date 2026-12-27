@@ -137,4 +137,41 @@ class ExportStoragePreflightTest {
         val required = ExportStoragePreflight.requiredBytes(20_000_000, 1_200_000_000L)
         assertNotNull(ExportStoragePreflight.refusalMessage(available, required))
     }
+
+    /**
+     * D-036 follow-up: the caller passes the export OUTPUT file, which does not
+     * exist until the encoder creates it. `StatFs` throws on a missing path, so
+     * measuring the file directly failed on every real export - first as
+     * "unlimited space" (the gate never refused) and then, once fail-closed, as
+     * "0 bytes free" (the gate refused everything). Measure the partition via
+     * the nearest existing ancestor instead.
+     */
+    @Test
+    fun a_not_yet_created_output_file_is_measured_through_its_existing_parent() {
+        val parent = kotlin.io.path.createTempDirectory("preflight").toFile()
+        try {
+            val notCreated = File(File(parent, "exports"), "export-abc.mp4")
+            assertTrue("precondition: the output file must not exist", !notCreated.exists())
+
+            val ancestor = ExportStoragePreflight.existingAncestor(notCreated)
+
+            assertEquals(
+                "the nearest existing ancestor is the partition to measure",
+                parent.absoluteFile,
+                ancestor.absoluteFile,
+            )
+        } finally {
+            parent.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun an_existing_directory_is_measured_as_itself() {
+        val dir = kotlin.io.path.createTempDirectory("preflight2").toFile()
+        try {
+            assertEquals(dir.absoluteFile, ExportStoragePreflight.existingAncestor(dir).absoluteFile)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
