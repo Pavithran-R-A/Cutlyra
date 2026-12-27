@@ -81,3 +81,32 @@ The automation drifted into the `More options` popup ("Sort by...", "Select all"
 "Show hidden files") when a tap missed `Show roots`. Assert the focused window is
 still `documentsui` and the expected drawer node exists before each tap; the
 picker is easy to steer wrong with blind coordinates.
+
+## SIGTRAP: controlled-run results so far (2026-12-27)
+
+Original failure preserved verbatim in `crash-before-ram-increase.txt`, captured
+BEFORE any environment change (115 lines, AVD `hw.ramSize = 1536M`,
+WebView 124.0.6367.219).
+
+Run 1 - 1536 MB (as configured): SIGTRAP in Chromium `MemoryInfra`,
+`reason=5 (APP CRASH(NATIVE))`, stack entirely in `libmonochrome_64.so`.
+Seen once; the same flow then succeeded twice on the same AVD.
+
+Run 2 - 3072 MB (`-memory 3072`, same AVD, same image, PAGE_SIZE still 16384,
+MemTotal now 3,048,048 kB): crash buffer stayed empty across the launch /
+new-project / Add-clip / picker flow, and a cold `am start -W` completed with
+`Status: ok` and a live pid. No SIGTRAP observed.
+
+Direction of evidence: consistent with memory pressure on the 1.5 GB AVD rather
+than a 16 KB page-size incompatibility. NOT proven - the 1.5 GB failure was
+intermittent, so "it did not recur at 3 GB" is weak evidence on its own. A fair
+test needs N repeated full-flow trials at each memory size and a failure count,
+which is not yet run.
+
+What is NOT in question:
+  - The 16 KB runtime itself is fine for Cutlyra: `getconf PAGE_SIZE` = 16384 and
+    the app launches, renders and creates projects on it.
+  - The faulting frames are Chromium's, not Cutlyra's.
+
+Keep the AVD at 3072 MB for the remainder of A12; that is also the config the
+crash did not appear under.
