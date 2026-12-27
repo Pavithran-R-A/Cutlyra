@@ -208,38 +208,36 @@ object Media3Exporter {
 				// work: the export must refuse with one clear message when the
 				// device cannot hold the estimated output, its Gallery copy and
 				// the shared reserve (see ExportStoragePreflight).
-				val storageRefusal = runCatching {
+				//
+				// FAIL CLOSED in every direction (D-036). The decision itself
+				// lives in ExportStorageAdmission so a plain JVM test can drive
+				// it; `null` from here means "measured, and there is room".
+				val sizing = runCatching {
 					val expectedStorage = ExportOutputVerifier.expectedFor(edl)
-					val freeBytes = ExportStoragePreflight.availableBytes(outputFile)
-					val requiredBytes = ExportStoragePreflight.requiredBytes(
-						bitrateBitsPerSecond = edl.output.bitrate,
-						durationUs = maxOf(
-							expectedStorage.visualEndUs,
-							expectedStorage.audioEndUs,
-						),
-					)
-					ExportStoragePreflight.refusalMessage(freeBytes, requiredBytes)?.also { message ->
-						android.util.Log.w(
-							"cutlyra-export",
-							"storage preflight refused export: free=$freeBytes " +
-								"required=$requiredBytes ($message)",
-						)
-					}
+					maxOf(expectedStorage.visualEndUs, expectedStorage.audioEndUs)
 				}.getOrElse { error ->
-					// FAIL CLOSED (D-036). `getOrNull()` here turned any failure
-					// inside the admission check into `null`, which is the same
-					// value that means "there is enough space" - so a broken
-					// check exported blind. Measured on the POCO: a 1200 s
-					// export at 20 Mbps requiring 6.14 GB was admitted with
-					// 2.91 GB free. A check that cannot decide must refuse.
 					android.util.Log.e(
 						"cutlyra-export",
-						"storage preflight failed; refusing the export instead of " +
-							"exporting without a storage check",
+						"could not size the export for the storage preflight; refusing " +
+						"rather than exporting without a storage check",
 						error,
 					)
-					"Could not check free storage before exporting. " +
-						"Free some space and try again."
+					null
+				}
+				val storageRefusal = if (sizing == null) {
+					ExportStorageAdmission.UNMEASURABLE_MESSAGE
+				} else {
+					ExportStorageAdmission.refusalFor(
+						probe = outputFile,
+						bitrateBitsPerSecond = edl.output.bitrate,
+						durationUs = sizing,
+					)?.also { message ->
+						android.util.Log.w(
+							"cutlyra-export",
+							"storage preflight refused export: " +
+								"(required for ${sizing}us at ${edl.output.bitrate}bps) $message",
+						)
+					}
 				}
 				if (storageRefusal != null) {
 					mainHandler.post { finish(session, Event.Error(storageRefusal)) }
