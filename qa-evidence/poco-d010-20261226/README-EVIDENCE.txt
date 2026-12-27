@@ -114,3 +114,45 @@ install_non_market_apps=1. That combination means the MIUI developer option
 "Install via USB" is off, not a missing dialog tap. A13 therefore remains
 requalification-pending on this candidate; no device-side test was run against
 it and none is claimed.
+
+=== A13 REQUALIFIED - PASS (2026-12-27, candidate 0e5ff31c) ===
+
+Candidate : app.cutlyra.editor.rc3 built from 0e5ff31c
+            sha256 0c9de27cb57faa3e4fa69ab1cf1af01cbc38548e1dc7d789720cd0d1e3ac9734
+            signer CN=Cutlyra Play Upload, cert 9001715e...e6bcda
+            installed over the existing rc3 (data preserved, all 4 projects intact)
+Project   : "20:00 Project 3", asserted 00:00 / 20:00 in the editor
+Quality   : Very High selected (20 Mbps), confirmed on screen
+Free      : 2740 MB before the tap
+
+REFUSAL (right reason, right numbers this time):
+  "Not enough free storage to export this video
+   (2613 MB available, needs 5857 MB). Free some space and try again."
+  logcat: storage preflight refused export:
+          (required for 1200000000us at 20000000bps) <same sentence>
+
+  5857 MiB == 2*ceil((20,000,000+192,000)/8)*1200 + 64 MiB + 16 MiB
+  == 6,141,486,080 B, i.e. the production formula verbatim.
+  2613 MB available is a REAL measurement (df reported 2740 MB; StatFs
+  subtracts reserved blocks).
+
+ACCEPTANCE CRITERIA
+  refusal before unsafe allocation ...... PASS  encoder mentions in logcat: 0
+  no partial output ..................... PASS  gallery 176 -> 176
+  no substantial allocation ............. PASS  free 2740 -> 2739 MB (-0.4 MB)
+  actionable error ...................... PASS  names available and required MB
+  project intact ........................ PASS  4 projects preserved, still 20:00
+  next export succeeds .................. PASS  0:11 project at Low: gallery
+                                                 176 -> 177, pulled and validated:
+                                                 h264 720x720 + AAC, 11.230708 s,
+                                                 2,963,312 B, ffprobe clean
+
+TWO DEFECTS FOUND *BY* THIS REQUALIFICATION, BOTH FIXED HERE
+  D-036  gate failed open  -> fails closed (ExportStorageAdmission)
+  D-038  StatFs was called on the export OUTPUT file, which does not exist yet,
+         so the measurement threw on every real export. The old code hid it as
+         Long.MAX_VALUE ("unlimited"), the first fail-closed build surfaced it as
+         "0 MB available" (refuse everything). availableBytes now measures the
+         nearest existing ancestor. Both numbers in the PASS above are real.
+
+A13: PASS on hardware. D-010 closed.
