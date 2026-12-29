@@ -4,6 +4,16 @@ type SaveManagerOptions = {
 	debounceMs?: number;
 };
 
+/**
+ * A write that keeps failing must not re-arm itself forever (D-053): before
+ * this, a permanently full disk retried the whole project serialise every
+ * 800 ms for the life of the process. After the last retry the timer stops and
+ * `hasPendingSave` stays set, so `getIsDirty()` keeps telling the truth and an
+ * explicit flush() or the user's next edit tries again.
+ */
+const MAX_AUTOSAVE_RETRIES = 5;
+const MAX_AUTOSAVE_BACKOFF_MS = 30_000;
+
 export class SaveManager {
 	private debounceMs: number;
 	private isPaused = false;
@@ -12,6 +22,7 @@ export class SaveManager {
 	// The write currently in flight, so a flush that arrives mid-save can wait
 	// for it instead of returning while nothing is written (D-044).
 	private inFlightSave: Promise<void> | null = null;
+	private consecutiveSaveFailures = 0;
 	private saveTimer: ReturnType<typeof setTimeout> | null = null;
 	private unsubscribeHandlers: Array<() => void> = [];
 
@@ -65,6 +76,20 @@ export class SaveManager {
 		this.queueSave();
 	}
 
+	/**
+	 * Resolve once no write is in flight.
+	 *
+	 * The delete path uses this as a barrier: a save that lands between the
+	 * "no other project references this media" check and the media delete can
+	 * re-create the record, which would delete media for a project that is still
+	 * listed (D-054).
+	 */
+	async awaitIdle(): Promise<void> {
+		if (this.inFlightSave) {
+			await this.inFlightSave;
+		}
+	}
+
 	async flush(): Promise<void> {
 		// A save already running has a snapshot that predates the edit which
 		// made this flush necessary, and saveNow() returns early while a save is
@@ -76,6 +101,9 @@ export class SaveManager {
 		if (this.inFlightSave) {
 			await this.inFlightSave;
 		}
+		// An explicit flush (backgrounding, leaving the editor) is a deliberate
+		// retry, so it gets a fresh budget.
+		this.consecutiveSaveFailures = 0;
 		this.hasPendingSave = true;
 		await this.saveNow();
 	}
@@ -88,7 +116,17 @@ export class SaveManager {
 		if (this.isSaving) return;
 		if (this.saveTimer) {
 			clearTimeout(this.saveTimer);
+			this.saveTimer = null;
 		}
+		if (this.consecutiveSaveFailures > MAX_AUTOSAVE_RETRIES) {
+			// Budget spent: stop spinning. The edit is still owed, so the flag
+			// stays set and the UI can keep saying "not saved".
+			return;
+		}
+		const delay = Math.min(
+			this.debounceMs * 2 ** Math.max(0, this.consecutiveSaveFailures - 1),
+			MAX_AUTOSAVE_BACKOFF_MS,
+		);
 		this.saveTimer = setTimeout(() => {
 			// A failed write must not become a bare unhandled rejection: the
 			// app's window-level handler turns a pre-mount rejection into the
@@ -97,7 +135,7 @@ export class SaveManager {
 			void this.saveNow().catch((error) => {
 				console.error("Autosave failed:", error);
 			});
-		}, this.debounceMs);
+		}, delay);
 	}
 
 	private async saveNow(): Promise<void> {
@@ -134,12 +172,14 @@ export class SaveManager {
 		);
 		try {
 			await attempt;
+			this.consecutiveSaveFailures = 0;
 		} catch (error) {
 			// The write failed, so the state is still owed: restore the pending flag
 			// (the finally below re-queues it) and keep getIsDirty() honest. Without
 			// this, a failed save cleared the flag and nothing ever retried the
 			// edit, while the UI reported the project as saved (D-052).
 			this.hasPendingSave = true;
+			this.consecutiveSaveFailures += 1;
 			throw error;
 		} finally {
 			this.inFlightSave = null;

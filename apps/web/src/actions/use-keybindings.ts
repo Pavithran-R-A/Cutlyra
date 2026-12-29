@@ -22,6 +22,13 @@ export function useKeybindingsListener() {
 	useEffect(() => {
 		const eventOptions: AddEventListenerOptions = { capture: true };
 		const handleKeyDown = (ev: KeyboardEvent) => {
+			// A control that already handled this key (the timeline trim handles
+			// call preventDefault on Arrow/Home/End) must not also drive the global
+			// bindings. This listener is registered in the CAPTURE phase, so the
+			// control's own stopPropagation cannot stop it - preventDefault is the
+			// signal that does reach us (D-057).
+			if (ev.defaultPrevented) return;
+
 			const normalizedKey = (ev.key ?? "").toLowerCase();
 
 			if (overlayDepth > 0 || isLoadingProject || isRecording) {

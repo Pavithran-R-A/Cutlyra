@@ -57,6 +57,21 @@ describe("ProjectManager project-list failure state", () => {
 		EditorCore.reset();
 	});
 
+	it("clears the migrating flag when the runner throws (D-051)", async () => {
+		// SaveManager skips every save while isMigrating is set, and the runner
+		// only reports isMigrating:false on a clean finish. A throw therefore used
+		// to wedge autosave for the rest of the process.
+		failAlways = true;
+		failNext = false;
+
+		const editor = EditorCore.getInstance();
+		await editor.project.loadProject({ id: "unreachable" }).catch(() => undefined);
+
+		expect(editor.project.getMigrationState().isMigrating).toBe(false);
+
+		failAlways = false;
+	});
+
 	it("distinguishes a failed read from an empty list and recovers on retry (D-046)", async () => {
 		// Migrations are the first thing a list load touches, and this is the
 		// transient-fault path D-039 made retryable. The user-facing half: the UI

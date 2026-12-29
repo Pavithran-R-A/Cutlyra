@@ -61,6 +61,7 @@ export class ProjectManager {
 	private savedProjects: TProjectMetadata[] = [];
 	private isLoading = true;
 	private loadFailure: string | null = null;
+	private loadGeneration = 0;
 	private isInitialized = false;
 	private invalidProjectIds = new Set<string>();
 	private storageMigrationPromise: Promise<void> | null = null;
@@ -394,6 +395,9 @@ export class ProjectManager {
 		// projects": the list rendered the first-run empty state with no error
 		// and no retry (D-046). Track the failure so the UI can say so.
 		let failure: string | null = null;
+		// An older run must not overwrite a newer one's result (D-055): the retry
+		// can start while the first load is still settling.
+		const generation = ++this.loadGeneration;
 
 		try {
 			await this.ensureStorageMigrations();
@@ -407,7 +411,9 @@ export class ProjectManager {
 			} finally {
 				this.isLoading = false;
 				this.isInitialized = true;
-				this.loadFailure = failure;
+				if (generation === this.loadGeneration) {
+					this.loadFailure = failure;
+				}
 				this.notify();
 			}
 		} catch (error) {
@@ -415,7 +421,9 @@ export class ProjectManager {
 			failure = describeStorageFailure({ error });
 			this.isLoading = false;
 			this.isInitialized = true;
-			this.loadFailure = failure;
+			if (generation === this.loadGeneration) {
+				this.loadFailure = failure;
+			}
 			this.notify();
 		}
 
@@ -521,8 +529,20 @@ export class ProjectManager {
 		// interruption anywhere after this point is recoverable at next launch.
 		// If it cannot be written, nothing is deleted for that id: an
 		// unrecoverable orphan is worse than a delete the user can retry.
-		await Promise.all(
-			uniqueIds.map(async (id) => {
+		// Barrier (D-054): a save already in flight can write a project record
+		// back AFTER the reference check saw it gone, which would delete the media
+		// of a project that is still listed. Pausing stops new debounced saves and
+		// awaitIdle drains the one running; the finally resumes.
+		this.editor.save.pause();
+		try {
+			await this.editor.save.awaitIdle();
+		} catch {
+			// A failed save is exactly what we are trying to get past.
+		}
+
+		try {
+			await Promise.all(
+				uniqueIds.map(async (id) => {
 				try {
 					await storageService.markMediaCleanupPending({ projectId: id });
 				} catch (error) {
@@ -565,8 +585,11 @@ export class ProjectManager {
 						error,
 					);
 				}
-			}),
-		);
+				}),
+			);
+		} finally {
+			this.editor.save.resume();
+		}
 
 		if (failed.length > 0) {
 			toast.error({

@@ -406,6 +406,10 @@ export function TimelineClip({
 				edge === "start"
 					? effectiveStartSec
 					: effectiveStartSec + effectiveDurationSec;
+			// A clip already shorter than MIN_CLIP_DURATION_SEC has lower > upper;
+			// clamping would then return upper and move the boundary BACKWARDS past
+			// the source in-point. Refuse instead of clamping (D-056).
+			if (lowerBound > upperBound) return;
 			const next = Math.min(upperBound, Math.max(lowerBound, targetSec));
 			if (Math.abs(next - current) < 1e-6) return;
 
