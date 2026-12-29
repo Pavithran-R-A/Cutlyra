@@ -67,6 +67,10 @@ export function createCapacitorBillingPort(): ProStorePort {
 				return started?.started ? { kind: "started" } : { kind: "pending" };
 			} catch (error) {
 				const message = error instanceof Error ? error.message : "purchase_failed";
+				// Owning the product already is success, not failure: Play refuses a
+				// second purchase of a non-consumable with ITEM_ALREADY_OWNED, and the
+				// user should simply end up Pro after the refresh that follows.
+				if (message.includes("ITEM_ALREADY_OWNED")) return { kind: "started" };
 				// A cancelled sheet is the most common path and is not an error the
 				// user needs shouted at them.
 				return { kind: "failed", message };

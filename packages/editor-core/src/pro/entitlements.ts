@@ -53,7 +53,17 @@ export type EntitlementCache = {
  * asks the store again on the next launch.
  */
 export function cacheToState({ cache }: { cache: EntitlementCache | null }): ProState {
-	if (!cache || !cache.pro) return INITIAL_PRO_STATE;
+	// Validate the shape here, not only in the caller: this module is importable
+	// from anywhere via the `@/` alias, and "the caller checks" is one refactor
+	// away from a giveaway.
+	if (
+		!cache ||
+		cache.schema !== 1 ||
+		cache.pro !== true ||
+		(cache.source !== "purchase" && cache.source !== "restore" && cache.source !== "cache")
+	) {
+		return INITIAL_PRO_STATE;
+	}
 	return {
 		pro: true,
 		source: "cache",

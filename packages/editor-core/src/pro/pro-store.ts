@@ -50,6 +50,9 @@ export function createProStore({ readCache, writeCache, port, now = Date.now }: 
 	let token: string | null = safeRead(readCache)?.purchaseToken ?? null;
 	const listeners = new Set<(state: ProState) => void>();
 	let lastPurchaseStartedAt: number | null = null;
+	// Monotonic request id: an older store answer must never overwrite a newer
+	// one (two refreshes can be in flight after a purchase plus a Restore tap).
+	let refreshGeneration = 0;
 
 	function safeRead(read: () => EntitlementCache | null): EntitlementCache | null {
 		try {
@@ -87,6 +90,7 @@ export function createProStore({ readCache, writeCache, port, now = Date.now }: 
 	}
 
 	async function refresh(): Promise<ProState> {
+		const generation = ++refreshGeneration;
 		let outcome: StoreOutcome;
 		try {
 			outcome = await port.query();
@@ -95,6 +99,10 @@ export function createProStore({ readCache, writeCache, port, now = Date.now }: 
 				kind: "error",
 				message: error instanceof Error ? error.message : "store_unavailable",
 			};
+		}
+		if (generation !== refreshGeneration) {
+			// A newer refresh already answered; this snapshot is history.
+			return state;
 		}
 		const snapshotToken =
 			outcome.kind === "ok" ? outcome.snapshot.purchaseToken : null;

@@ -145,6 +145,22 @@ describe("Pro entitlement state", () => {
 		expect(state.verifiedAt).toBeNull();
 	});
 
+	it("rejects a cache whose schema or flag is not exactly right", () => {
+		// The shape check lives in cacheToState, so a second caller cannot leak Pro.
+		const wrongSchema = cacheToState({
+			cache: { schema: 9 as unknown as 1, pro: true, source: "purchase", verifiedAt: NOW, purchaseToken: "t" },
+		});
+		expect(wrongSchema.pro).toBe(false);
+		const wrongFlag = cacheToState({
+			cache: { schema: 1, pro: "yes" as unknown as boolean, source: "purchase", verifiedAt: NOW, purchaseToken: "t" },
+		});
+		expect(wrongFlag.pro).toBe(false);
+		const wrongSource = cacheToState({
+			cache: { schema: 1, pro: true, source: "none", verifiedAt: NOW, purchaseToken: "t" },
+		});
+		expect(wrongSource.pro).toBe(false);
+	});
+
 	it("keeps an unknown future cache schema from granting Pro", () => {
 		const state = cacheToState({ cache: { schema: 1, pro: false, source: "none", verifiedAt: null, purchaseToken: null } });
 		expect(state.pro).toBe(false);

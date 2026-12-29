@@ -37,6 +37,14 @@ class CutlyraBillingPlugin : Plugin(), PurchasesUpdatedListener {
     private var client: BillingClient? = null
     private var connected = false
 
+    /**
+     * The purchase flow's call, held open until Play answers. Resolving at
+     * `launchBillingFlow` time was a real defect: the sheet returns
+     * immediately, the JS then queried Play before the purchase existed and
+     * cached "not owned", so a payer stayed non-Pro until they hit Restore.
+     */
+    private var pendingPurchaseCall: PluginCall? = null
+
     override fun load() {
         client = BillingClient.newBuilder(context)
             .setListener(this)
@@ -179,14 +187,19 @@ class CutlyraBillingPlugin : Plugin(), PurchasesUpdatedListener {
                             ),
                         )
                         .build()
+                    if (pendingPurchaseCall != null) {
+                        call.reject("purchase_in_progress")
+                        return@queryProductDetailsAsync
+                    }
                     val launch = billing.launchBillingFlow(activity, flowParams)
                     if (launch.responseCode != BillingClient.BillingResponseCode.OK) {
+                        // ITEM_ALREADY_OWNED is not a failure: the account owns it
+                        // already, so the caller should refresh instead of showing
+                        // an error to someone who has paid.
                         call.reject("launch_failed:" + responseName(launch))
                     } else {
-                        // The sheet is open; the answer arrives via onPurchasesUpdated.
-                        val ret = JSObject()
-                        ret.put("started", true)
-                        call.resolve(ret)
+                        // Settled in onPurchasesUpdated, when Play actually knows.
+                        pendingPurchaseCall = call
                     }
                 }
             },
@@ -216,6 +229,16 @@ class CutlyraBillingPlugin : Plugin(), PurchasesUpdatedListener {
         payload.put("pendingProductIds", pending.toTypedArray())
         payload.put("purchaseToken", token)
         payload.put("message", result.debugMessage)
+        val call = pendingPurchaseCall
+        pendingPurchaseCall = null
+        if (call != null) {
+            if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                // Report the snapshot so JS does not need a second round trip.
+                report(call, true, owned, pending, token, null)
+            } else {
+                call.reject("purchase_failed:" + responseName(result))
+            }
+        }
         notifyListeners("purchaseUpdated", payload)
     }
 
