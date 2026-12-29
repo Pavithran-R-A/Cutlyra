@@ -36,7 +36,7 @@ verdicts (see the end).
 | A20 | QA3 signing | historic policy | determine if QA3 is mandatory or rc3 equivalent suffices | policy review | PASS (determination) | — | see below | — |
 | A21 | Final customer journey | G8 | install → … → restore without developer intervention | device session | PASS on the `0c9de27c` candidate (`0e5ff31c`); BLOCKED on the newer candidate - the phone refuses installs again | rc3 `aa096143` | evidence dirs | phone install |
 | A22 | Play submission materials | G10 | listing text, icon, screenshots, declarations prepared | document review | PARTIAL | — | `docs/PLAY_STORE_LISTING.md`, `PLAY_STORE_RELEASE.md`, `PLAY_DATA_SAFETY.md` | final artifacts + owner account details |
-| A23 | Independent final review | G11 | no unresolved release blocker found by an adversarial read | review of the frozen candidate | FAIL - 2 P1 + 4 P2 found, all data-integrity; fixes in PR #207 | `main` `5c2a7e17` + PR #207 `c6c88925` | `docs/release-ops/DEFECT_LEDGER.md` D-039..D-044 | re-review the merged candidate; A23 cannot pass on unmerged fixes |
+| A23 | Independent final review | G11 | no unresolved release blocker found by an adversarial read | review of the frozen candidate | FAIL on `5c2a7e17` (2 P1 + 4 P2 found); fixes merged in `d79c33a0`; re-review of `d79c33a0` in progress | `d79c33a0` | `DEFECT_LEDGER.md` D-039..D-044 | A23 flips to PASS only when the re-review returns clean |
 ## Requirements removed, with the audit trail
 
 | Removed | Why |

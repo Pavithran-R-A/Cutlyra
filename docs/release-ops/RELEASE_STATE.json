@@ -1,16 +1,16 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-29T07:35:00Z",
+  "updated_at_utc": "2026-12-29T08:25:00Z",
   "branch": "main",
-  "canonical_commit": "5c2a7e17",
-  "code_canonical_commit": "5c2a7e17",
-  "main_head_note": "main 5c2a7e17 = squash of PR #206 (WebView 159 a11y naming). PR #207 c6c88925 (branch fix/project-lifecycle-data-loss) is open on top and fixes D-039..D-044.",
+  "canonical_commit": "d79c33a0",
+  "code_canonical_commit": "d79c33a0",
+  "main_head_note": "main d79c33a0 = squash of PR #207 (D-039..D-044 storage data-loss fixes) on top of 5c2a7e17 (PR #206, WebView-159 a11y naming).",
   "pending_pr": {
     "number": 207,
-    "head": "c6c88925",
-    "fixes": "D-039..D-044",
-    "ci": "running",
-    "hardware": "not installed"
+    "state": "merged",
+    "merge_commit": "d79c33a0",
+    "head": "46db2fb5",
+    "checks": "7/7 green"
   },
   "status": "BLOCKED - NOT RELEASE READY",
   "ci": {
@@ -90,40 +90,40 @@
   "completed_this_cycle": [
     "A23 adversarial independent review executed; 2 P1 + 4 P2 data-integrity defects found (D-039..D-044)",
     "All six fixed with regression tests that fail on the pre-fix code; suite 1391 pass / 0 fail",
-    "D-033/PR #206 merged to main after 7/7 checks green",
-    "rc3 APK built from the D-033 branch on this host (JAVA_HOME must be JDK 21): sha256 c5dffcfb...eedfa2",
-    "A21 verified complete on the installed 0c9de27c candidate (restore contents, mid-clip split persistence, system share sheet)"
+    "PR #206 (D-033 WebView-159 a11y naming) merged: 5c2a7e17",
+    "PR #207 (D-039..D-044) merged with 7/7 checks green: d79c33a0",
+    "Signed production variant ac726439 (sha256 d9499d8c...2c38) verified on the API 35 16 KB emulator: clip restructure keeps tap/select working, trim handles named, editor 38 clickable / 0 unnamed, A12 split halves survive upgrade, D-044 edit survives HOME+force-stop"
   ],
   "defects_this_cycle": [
     {
       "id": "D-039",
       "severity": "P1",
-      "state": "IN REVIEW (PR #207)"
+      "state": "FIXED (d79c33a0)"
     },
     {
       "id": "D-040",
       "severity": "P1",
-      "state": "IN REVIEW (PR #207)"
+      "state": "FIXED (d79c33a0)"
     },
     {
       "id": "D-041",
       "severity": "P2",
-      "state": "IN REVIEW (PR #207)"
+      "state": "FIXED (d79c33a0)"
     },
     {
       "id": "D-042",
       "severity": "P2",
-      "state": "IN REVIEW (PR #207)"
+      "state": "FIXED (d79c33a0)"
     },
     {
       "id": "D-043",
       "severity": "P2",
-      "state": "IN REVIEW (PR #207)"
+      "state": "FIXED (d79c33a0)"
     },
     {
       "id": "D-044",
       "severity": "P2",
-      "state": "IN REVIEW (PR #207)"
+      "state": "FIXED (d79c33a0)"
     }
   ],
   "gates": {

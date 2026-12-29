@@ -2,11 +2,12 @@
 
 ## Current checkpoint (2026-12-29, after the A23 adversarial review)
 
-`main` is `5c2a7e17` (squash of PR #206, the WebView-159 a11y naming fix). PR #207
-(`c6c88925`, branch `fix/project-lifecycle-data-loss`) is open on top of it and fixes the
-six data-integrity defects the A23 review found - **D-039..D-044**, two of them P1. It is
-test-verified (4 regression tests, each failing on the pre-fix code; canonical suite
-1391 pass / 0 fail; `tsc --noEmit` clean in 5 packages) and **not yet on hardware**.
+`main` is `d79c33a0`: PR #207 squashed on top of PR #206 (`5c2a7e17`). Both are merged with
+all 7 checks green. `d79c33a0` carries the WebView-159 a11y naming fix (D-033) and the six
+data-integrity fixes D-039..D-044 (two P1). Test evidence: 4 regression tests that each
+fail on the pre-fix code, canonical suite 1391 pass / 0 fail, `tsc --noEmit` clean in 5
+packages. Hardware: the signed production variant from `ac726439` (sha256 `d9499d8c...2c38`)
+was exercised on the API 35 16 KB emulator, not on the phone.
 
 ### Blocked on the owner (one action, then three gates unblock at once)
 
@@ -21,8 +22,7 @@ Ask the owner to re-enable **Developer options -> "Install via USB"** (and turn 
 
 ### Then, in this order
 
-1. Merge PR #207 once CI is green (`gh pr merge 207 --squash`), then rebuild `assembleRc3`
-   from the merged `main` with `JAVA_HOME=C:/Users/Pavithran R A/.jdks/jdk-21.0.12.1+1`
+1. Rebuild `assembleRc3` from `d79c33a0` with `JAVA_HOME=C:/Users/Pavithran R A/.jdks/jdk-21.0.12.1+1`
    (the default JDK 17 on PATH fails `:capacitor-android:compileReleaseJavaWithJavac` with
    `invalid source release: 21`).
 2. `adb install -r` the new `app-rc3.apk`; verify provenance with
