@@ -97,4 +97,35 @@ describe("ProPanel", () => {
 		expect(ui.getByText(/Offline\? Everything keeps working/)).toBeTruthy();
 		expect(ui.queryByRole("button", { name: "Unlock Pro" })).toBeNull();
 	});
+	it("hides Play's raw code 3 and stops offering a purchase when the store is missing", () => {
+		// Found on a device with no Play Store: the panel rendered the raw
+		// "3:Billing service unavailable on device." and left an Unlock button
+		// whose only possible outcome was failure.
+		const ui = render(
+			<ProPanel
+				{...baseProps}
+				state={{
+					...INITIAL_PRO_STATE,
+					lastError: "3:Billing service unavailable on device.",
+				}}
+			/>,
+		);
+		expect(ui.queryByText(/Billing service unavailable/)).toBeNull();
+		expect(ui.getByText(/Google Play isn’t available on this device/)).toBeTruthy();
+		const buy = ui.getByRole("button", { name: "Unlock Pro" });
+		expect(buy.hasAttribute("disabled")).toBe(true);
+		// Restore stays reachable: it is the path back once Play is available.
+		expect(ui.getByRole("button", { name: "Restore purchase" })).toBeTruthy();
+	});
+
+	it("still shows an ordinary store error verbatim", () => {
+		const ui = render(
+			<ProPanel
+				{...baseProps}
+				state={{ ...INITIAL_PRO_STATE, lastError: "Network error. Please retry." }}
+			/>,
+		);
+		expect(ui.getByText("Network error. Please retry.")).toBeTruthy();
+		expect(ui.getByRole("button", { name: "Unlock Pro" }).hasAttribute("disabled")).toBe(false);
+	});
 });

@@ -29,6 +29,22 @@ export type ProState = {
 	lastError: string | null;
 };
 
+/** Play's `BILLING_UNAVAILABLE` (code 3) surfaces as "3:<message>". */
+const STORE_UNAVAILABLE_HINTS = ["billing service unavailable", "billing_unavailable"];
+
+/**
+ * True when the store itself is missing rather than the purchase being wrong.
+ * Observed on a device with no Play Store: Play returns code 3 and the raw
+ * string reached the UI, leaving a buy button that could only fail.
+ */
+export function isStoreUnavailable(state: ProState): boolean {
+	if (state.pro) return false;
+	if (state.lastError === null) return false;
+	const reason = state.lastError.trimStart().toLowerCase();
+	if (reason.startsWith("3:")) return true;
+	return STORE_UNAVAILABLE_HINTS.some((hint) => reason.includes(hint));
+}
+
 export const INITIAL_PRO_STATE: ProState = {
 	pro: false,
 	source: "none",

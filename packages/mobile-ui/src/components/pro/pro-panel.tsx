@@ -1,4 +1,4 @@
-import type { ProState } from "@/pro/entitlements";
+import { isStoreUnavailable, type ProState } from "@/pro/entitlements";
 import type { BrandKit } from "@/pro/brand-kit";
 
 /**
@@ -27,6 +27,7 @@ export function ProPanel({
 	onApplyKit,
 }: ProPanelProps) {
 	const status = describeStatus(state);
+	const storeMissing = isStoreUnavailable(state);
 	return (
 		<section className="kc-pro" aria-label="Cutlyra Pro">
 			<header className="kc-pro__head">
@@ -49,7 +50,7 @@ export function ProPanel({
 						type="button"
 						className="kc-pro__buy"
 						onClick={onBuy}
-						disabled={state.pending}
+						disabled={state.pending || storeMissing}
 					>
 						{state.pending ? "Waiting for Play…" : "Unlock Pro"}
 					</button>
@@ -108,6 +109,9 @@ function describeStatus(state: ProState): string {
 	}
 	if (state.pending) {
 		return "Play is still processing your purchase. You keep current access meanwhile.";
+	}
+	if (isStoreUnavailable(state)) {
+		return "Google Play isn’t available on this device, so Pro can’t be bought here. Editing, export and your projects stay free and unaffected.";
 	}
 	if (state.lastError) return state.lastError;
 	return "Pro unlocks brand kits, reusable templates and batch export.";

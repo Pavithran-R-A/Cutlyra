@@ -3,6 +3,7 @@ import {
 	cacheToState,
 	canUseProFeature,
 	INITIAL_PRO_STATE,
+	isStoreUnavailable,
 	markFailure,
 	markPending,
 	markPurchased,
@@ -164,5 +165,25 @@ describe("Pro entitlement state", () => {
 	it("keeps an unknown future cache schema from granting Pro", () => {
 		const state = cacheToState({ cache: { schema: 1, pro: false, source: "none", verifiedAt: null, purchaseToken: null } });
 		expect(state.pro).toBe(false);
+	});
+	describe("isStoreUnavailable", () => {
+		it("recognises Play's code 3 preamble", () => {
+			expect(isStoreUnavailable({ ...INITIAL_PRO_STATE, lastError: "3:Billing service unavailable on device." })).toBe(true);
+		});
+
+		it("recognises the message without a code", () => {
+			expect(isStoreUnavailable({ ...INITIAL_PRO_STATE, lastError: "BILLING_UNAVAILABLE" })).toBe(true);
+		});
+
+		it("leaves ordinary errors alone", () => {
+			expect(isStoreUnavailable({ ...INITIAL_PRO_STATE, lastError: "Network error. Please retry." })).toBe(false);
+			expect(isStoreUnavailable(INITIAL_PRO_STATE)).toBe(false);
+		});
+
+		it("never reports a missing store once Pro is active", () => {
+			expect(
+				isStoreUnavailable({ pro: true, source: "cache", pending: false, verifiedAt: NOW, lastError: "3:Billing service unavailable on device." }),
+			).toBe(false);
+		});
 	});
 });
