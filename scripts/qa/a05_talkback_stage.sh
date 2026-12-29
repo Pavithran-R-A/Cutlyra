@@ -18,6 +18,7 @@ set -euo pipefail
 SERIAL=""
 OUT="qa-evidence/a05-talkback"
 FROM=""
+PACKAGE="app.cutlyra.editor"
 CMD="${1:-}"
 shift || true
 
@@ -26,6 +27,7 @@ while [ $# -gt 0 ]; do
 	--serial) SERIAL="$2"; shift 2 ;;
 	--out) OUT="$2"; shift 2 ;;
 	--from) FROM="$2"; shift 2 ;;
+	--package) PACKAGE="$2"; shift 2 ;;
 	*) echo "unknown argument: $1" >&2; exit 2 ;;
 	esac
 done
@@ -83,7 +85,7 @@ stage)
 	echo "PASS: TalkBack attached"
 	# MainActivity is not exported (PERMISSION DENIAL via `am start -n`), so go
 	# through the launcher intent like the other QA drivers do.
-	$ADB shell monkey -p app.cutlyra.editor -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+	$ADB shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
 	echo
 	echo "Owner script for the listening session (each step must be understandable by ear alone):"
 	echo "  1. Home list: does it say the project name, duration and that it is a button?"

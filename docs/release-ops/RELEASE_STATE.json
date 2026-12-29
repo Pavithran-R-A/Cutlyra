@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-29T16:55:00Z",
+  "updated_at_utc": "2026-12-29T13:35:00Z",
   "branch": "main",
   "canonical_commit": null,
   "code_canonical_commit": "74bbfc8f",
@@ -26,9 +26,10 @@
     },
     "poco_22031116AI": {
       "serial": "CIUWEMJBPBDUWC7D",
-      "installed": "app.cutlyra.editor.rc3 0c9de27c...9734 from 0e5ff31c (predates every fix)",
-      "install": "BLOCKED - INSTALL_FAILED_USER_RESTRICTED retried on ad485624 (rc3) and with --user 0; verifier already 0, so this is MIUI's Install-via-USB toggle",
-      "owner_action": "Developer options -> Install via USB (HyperOS revokes it); also disable Verify apps over USB if it re-blocks"
+      "installed_sha256": "629ccd35486a5445f96387e32437cfc5148d122c6ef2de9646aa2e6fcd24b706",
+      "installed_commit": "f750b60b",
+      "install": "SUCCESS once the owner enabled Install via USB",
+      "state": "A04 PASS (28/0), A21 PASS (split/playback/export validated/persistence/share), A05 STAGED awaiting the owner's ear, 0 crash lines"
     }
   },
   "completed_this_cycle": [
@@ -156,29 +157,29 @@
     "sixteen_kb_compatibility": "STATIC PASS: every native lib in the APK and AAB has LOAD align 0x4000 for both ABIs, zipalign -c -P 16 4 verifies the APK, bundletool dump config shows the AAB requests PAGE_ALIGNMENT_16K for uncompressed native libs, and a bundletool-generated universal APK from the shipped AAB also verifies (both ABIs 0x4000, model 921e4cf8...20b1f). RUNTIME NOT RUN: 16 KB needs an arm64 host with the ps16k image (only x86_64 images here) or a physical 16 KB device; the API 35 emulator reports getconf PAGE_SIZE = 4096, so booting it proves nothing about 16 KB. See docs/release-ops/SIXTEEN_KB_QUALIFICATION.md."
   },
   "blockers": [
-    "MIUI Install-via-USB toggle (owner) - the only way to run A04/A05/A21 on the phone",
-    "A05 needs the owner's ear on a phone that can install the candidate",
-    "D-064 needs a rebuild + CI run before the final candidate",
-    "AAB not yet built; Play submission needs owner signing authorization"
+    "A05 needs the owner's ear - the stage is ready on the phone",
+    "A13 low-storage refusal and backup/restore owe a re-run on this candidate",
+    "AAB not built; Play submission needs owner signing authorization",
+    "D-058 (WebView SIGTRAP on TalkBack attach) is external; no occurrence this session"
   ],
-  "next_action": "Rebuild from the D-064 commit, confirm Bun CI + Mobile CI green, then ask the owner for the Install-via-USB toggle and run the phone session (A04 -> A05 listening -> A21 -> A13), then build the AAB.",
+  "next_action": "Owner listens for A05, then re-run A13 + backup/restore on 629ccd35, build the AAB, and re-issue the final independent pass.",
   "artifacts": {
-    "source_commit": "74bbfc8f",
+    "source_commit": "f750b60b",
     "source_dirty": false,
     "built_at_utc": "2026-12-29T10:06:11Z",
     "release": {
       "file": "apps/mobile/android/app/build/outputs/apk/release/app-release.apk",
-      "bytes": 106257207,
-      "sha256": "4624e359f02306ae9691cafcb5694294d40c7bd0b152da3f80d9a524c3ad692d",
+      "bytes": null,
+      "sha256": "6ecbaba691f809e71390363db98b47145da1de2630eea96ff5d05dc44165f772",
       "signer": "CN=Cutlyra Play Upload, O=Cutlyra / 9001715e20cf3303f14a4a50f2b3ab11550b6543f2bee3158713b88bf5e6bcda"
     },
     "rc3": {
       "file": "apps/mobile/android/app/build/outputs/apk/rc3/app-rc3.apk",
       "bytes": 106257207,
-      "sha256": "ad485624a2c9203189fbd19dbbc186c0161076d5413dfd41c582e2d4bb9ee011"
+      "sha256": "629ccd35486a5445f96387e32437cfc5148d122c6ef2de9646aa2e6fcd24b706"
     },
     "aab": "NOT BUILT this cycle (release APK only)",
-    "note": "Both signed CN=Cutlyra Play Upload / 9001715e...bcda. Built clean from 74bbfc8f. Installed on the 16 KB emulator with data preserved and verified device-side (4624e359). Superseded by D-064 - rebuild before the final candidate."
+    "note": "rc3 629ccd35 installed on the POCO over the QA variant with data preserved and verified device-side. Release APK 6ecbaba6 (not installed anywhere yet). Both signed by the Play Upload key."
   },
   "residual": [
     "D-047 on device: on a ~69 px wide clip the two 24 px handle hit targets overlap, so a tap near the clip centre focused the END handle rather than the start. Keyboard stepping works; handle targeting on very narrow clips is unproven and needs a wide-clip retest.",
