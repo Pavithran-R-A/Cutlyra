@@ -339,6 +339,21 @@ function HomeScreen({
 					))}
 				</ul>
 			)}
+			{projects.length > 0 && loadFailure && (
+				<div className="kc-home__notice" role="alert">
+					<p>{loadFailure}</p>
+					<button
+						type="button"
+						className="kc-home__new"
+						disabled={busy}
+						onClick={() =>
+							void run(() => editor.project.retryLoadProjects(), { open: false })
+						}
+					>
+						Try again
+					</button>
+				</div>
+			)}
 			<footer className="kc-home__footer">
 				<button type="button" className="kc-home__legal-link" onClick={onOpenBackup}>
 					Backup &amp; restore

@@ -403,7 +403,12 @@ export class ProjectManager {
 			await this.ensureStorageMigrations();
 			try {
 				const metadata = await storageService.loadAllProjectsMetadata();
-				this.savedProjects = metadata;
+				// Guard the LIST too, not just loadFailure: a superseded run that
+				// settles last used to replace the newer snapshot with no error and
+				// leave the two halves describing different runs (D-061).
+				if (generation === this.loadGeneration) {
+					this.savedProjects = metadata;
+				}
 				this.notify();
 			} catch (error) {
 				console.error("Failed to load projects:", error);

@@ -1,49 +1,33 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-29T15:20:00Z",
+  "updated_at_utc": "2026-12-29T16:05:00Z",
   "branch": "main",
-  "canonical_commit": "0c74c647",
-  "code_canonical_commit": "0c74c647",
-  "main_head_note": "main 0c74c647. Batch 1 (d79c33a0) fixed D-039..D-044; batch 2 (132be4d7) fixed D-045..D-048, D-050 and found D-051/D-052; batch 3 (0c74c647) closed the two P2s the third A23 pass found (D-053 retry storm, D-054 delete/save race) plus D-055..D-057.",
+  "canonical_commit": null,
+  "code_canonical_commit": "80bba7fa",
+  "main_head_note": "Lint/typecheck gate fix `80bba7fa` pushed; the D-058..D-063 batch is local and uncommitted at the time of writing.",
   "pending_pr": {
     "number": null,
     "state": "merged directly to main"
   },
   "status": "BLOCKED - NOT RELEASE READY",
   "ci": {
-    "note": "main CI queued for 0c74c647; not yet observed green at write time"
+    "head": "80bba7fa",
+    "state": "queued at commit time; verify with gh before claiming green",
+    "previous": "Bun CI failed on 34dfb112 for lint only (144 vs baseline 131); fixed in 80bba7fa"
   },
   "devices": {
-    "poco": {
-      "serial": "CIUWEMJBPBDUWC7D",
-      "model": "22031116AI",
-      "android": "13",
-      "installed": {
-        "package": "app.cutlyra.editor.rc3",
-        "sha256": "0c9de27c...9734",
-        "source_commit": "0e5ff31c",
-        "state": "STALE - predates every fix in this cycle"
-      },
-      "free_bytes_gib": 2.7,
-      "install_blocked": "INSTALL_FAILED_USER_RESTRICTED via adb install -r AND pm install -r (retried this cycle)",
-      "owner_action_needed": "Developer options -> Install via USB must be re-enabled; HyperOS revokes it"
-    },
-    "ps16k_emulator": {
-      "avd": "cutlyra_ps16k",
-      "api": 35,
+    "emulator_cutlyra_ps16k": {
+      "serial": "emulator-5554",
       "page_size": 16384,
-      "installed": {
-        "package": "app.cutlyra.editor",
-        "version": "0.1.1/2",
-        "sha256": "e5f61d42...c26da",
-        "source_commit": "0c74c647"
-      },
-      "state": "candidate installed over the existing package with data preserved",
-      "verified": [
-        "Projects list intact after in-place upgrade of the release variant",
-        "Trim handles announce distinct edge-specific values on device: 'Start 0.00 seconds, Trim clip start' / 'End 1.50 seconds, Trim clip end'",
-        "A real keyevent committed a 0.1 s trim step and the announced value updated (End 1.50 -> 1.40, clamped at the clip maximum)"
-      ]
+      "installed_sha256": "b7975bd500795c17f5d33fca14d07e2a540d1847c33e33ee73980479473926ef",
+      "installed_commit": "80bba7fa",
+      "state": "journey PASS; D-058 SIGTRAP reproduced under TalkBack attach; accessibility settings restored to the pre-session snapshot"
+    },
+    "poco_22031116AI": {
+      "serial": "CIUWEMJBPBDUWC7D",
+      "installed": "app.cutlyra.editor.rc3 0c9de27c...9734 from 0e5ff31c (predates every fix)",
+      "install": "BLOCKED - INSTALL_FAILED_USER_RESTRICTED (retried this cycle)",
+      "owner_action": "Developer options -> Install via USB (HyperOS revokes it); also disable Verify apps over USB if it re-blocks"
     }
   },
   "completed_this_cycle": [
@@ -171,28 +155,29 @@
     "sixteen_kb_compatibility": "STATIC PASS: every native lib in the APK and AAB has LOAD align 0x4000 for both ABIs, zipalign -c -P 16 4 verifies the APK, bundletool dump config shows the AAB requests PAGE_ALIGNMENT_16K for uncompressed native libs, and a bundletool-generated universal APK from the shipped AAB also verifies (both ABIs 0x4000, model 921e4cf8...20b1f). RUNTIME NOT RUN: 16 KB needs an arm64 host with the ps16k image (only x86_64 images here) or a physical 16 KB device; the API 35 emulator reports getconf PAGE_SIZE = 4096, so booting it proves nothing about 16 KB. See docs/release-ops/SIXTEEN_KB_QUALIFICATION.md."
   },
   "blockers": [
-    "POCO refuses installs (INSTALL_FAILED_USER_RESTRICTED). The shipped-candidate device gates cannot run until the owner re-enables Install via USB.",
-    "A05 TalkBack session not staged: it must run against the candidate, which is not installable on the phone.",
-    "A22 Play submission details are owner-only.",
-    "AAB not built this cycle; G9 needs it from the final candidate."
+    "Phone install refused by MIUI (owner toggle) - A04/A05/A21 hardware rows and A13 requalification are BLOCKED on it",
+    "A05 needs the owner's ear and a phone that can install the candidate",
+    "Play submission needs owner signing authorization and a production AAB built from the final candidate",
+    "D-058: WebView (Chromium) SIGTRAP on TalkBack attach - external fault, mitigated by staging TalkBack before launch, not fixed by app code"
   ],
-  "next_action": "Owner re-enables Install via USB. Then: install rc3 fd50c5b4 from 0c74c647, re-audit the a11y tree on WebView 159, stage A05, re-run A21/A13 on that artifact, build the AAB, and re-issue A23 against the final candidate.",
+  "next_action": "Rebuild from the D-058..D-063 batch, then run A23 pass 5 against the rebuilt candidate and re-run the emulator journey; ask the owner for the Install-via-USB toggle before any further phone work.",
   "artifacts": {
-    "source_commit": "0c74c647",
+    "source_commit": "80bba7fa",
     "source_dirty": false,
-    "built_at_utc": "2026-12-29T15:04:00Z",
+    "built_at_utc": "2026-12-29T10:06:11Z",
     "release": {
       "file": "apps/mobile/android/app/build/outputs/apk/release/app-release.apk",
-      "bytes": 106257003,
-      "sha256": "e5f61d42b54cf4e43bdeb6bd632447915a4aa83be3acd0c62fae14545d5c26da",
+      "bytes": 106257023,
+      "sha256": "b7975bd500795c17f5d33fca14d07e2a540d1847c33e33ee73980479473926ef",
       "signer": "CN=Cutlyra Play Upload, O=Cutlyra / 9001715e20cf3303f14a4a50f2b3ab11550b6543f2bee3158713b88bf5e6bcda"
     },
     "rc3": {
       "file": "apps/mobile/android/app/build/outputs/apk/rc3/app-rc3.apk",
-      "bytes": 106257003,
-      "sha256": "fd50c5b4831578124a698d610249addbcf8569c6c6e295bee32d2be6296dcb9e"
+      "bytes": 106257023,
+      "sha256": "ddc0ae754e20e1ed4b176fd4c2a1855c4bd53937c9855e1bdfff4e736bbd81ac"
     },
-    "aab": "NOT BUILT this cycle (release APK only)"
+    "aab": "NOT BUILT this cycle (release APK only)",
+    "note": "Both APKs signed by CN=Cutlyra Play Upload / 9001715e...bcda. Built from clean 80bba7fa, installed on the 16 KB emulator with data preserved (b7975bd5 verified device-side). Superseded by the D-059..D-063 fixes - rebuild before qualifying."
   },
   "residual": [
     "D-047 on device: on a ~69 px wide clip the two 24 px handle hit targets overlap, so a tap near the clip centre focused the END handle rather than the start. Keyboard stepping works; handle targeting on very narrow clips is unproven and needs a wide-clip retest.",

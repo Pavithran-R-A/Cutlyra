@@ -368,3 +368,25 @@ body {
 	font-size: 0.875rem;
 	opacity: 0.75;
 }
+
+/* A failed reload after the library is already on screen: the grid still shows
+ * the last good list, so the error has to sit above it with its own retry
+ * (D-062). Without this the failure rendered as a normal, current-looking grid
+ * and the retry button was unreachable exactly when it was needed. */
+.kc-home__notice {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	margin: 0 0 12px;
+	padding: 10px 12px;
+	border: 1px solid rgba(255, 176, 32, 0.5);
+	border-radius: 12px;
+	background: rgba(255, 176, 32, 0.12);
+}
+
+.kc-home__notice p {
+	margin: 0;
+	flex: 1 1 220px;
+	font-size: 0.9rem;
+}

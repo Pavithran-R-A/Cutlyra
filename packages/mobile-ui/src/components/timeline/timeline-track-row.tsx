@@ -185,7 +185,10 @@ export function TimelineTrackRow({
 				// made the last clip's end handle immovable).
 				const isMainTrack = track.kind === "main";
 				const minStartBoundSec = isMainTrack
-					? sourceMinStartSec
+					? // A clip already at timeline 0 cannot extend leftwards: without the
+						// floor the main-track bound went negative and Home committed a
+						// negative start (D-063).
+						Math.max(0, sourceMinStartSec)
 					: Math.max(
 							prevClip ? prevClip.startSec + prevClip.durationSec : 0,
 							sourceMinStartSec,

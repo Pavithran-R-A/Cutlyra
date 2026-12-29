@@ -89,6 +89,13 @@ export class SaveManager {
 
 	markDirty({ force = false }: { force?: boolean } = {}): void {
 		if (this.isPaused && !force) return;
+		// A spent budget stops the TIMER from spinning on a full disk, but the
+		// user's next edit is a deliberate retry: without this reset autosave
+		// stayed dead for the rest of the process after one bad patch, even
+		// once the user freed space (D-060).
+		if (this.consecutiveSaveFailures >= MAX_AUTOSAVE_RETRIES) {
+			this.consecutiveSaveFailures = 0;
+		}
 		this.hasPendingSave = true;
 		this.queueSave();
 	}
@@ -131,11 +138,15 @@ export class SaveManager {
 
 	private queueSave(): void {
 		if (this.isSaving) return;
+		// Paused by the delete barrier: the write would land between the
+		// reference check and the media delete and re-create the record the
+		// delete is about to drop (D-059). resume() re-queues.
+		if (this.isPaused) return;
 		if (this.saveTimer) {
 			clearTimeout(this.saveTimer);
 			this.saveTimer = null;
 		}
-		if (this.consecutiveSaveFailures > MAX_AUTOSAVE_RETRIES) {
+		if (this.consecutiveSaveFailures >= MAX_AUTOSAVE_RETRIES) {
 			// Budget spent: stop spinning. The edit is still owed, so the flag
 			// stays set and the UI can keep saying "not saved".
 			return;
@@ -157,6 +168,8 @@ export class SaveManager {
 
 	private async saveNow(): Promise<void> {
 		if (this.isSaving) return;
+		// Same barrier as queueSave: flush() also reaches this while paused.
+		if (this.isPaused) return;
 		if (!this.hasPendingSave) return;
 
 		// getActive() throws when no project is open; the debounced timer can

@@ -48,6 +48,63 @@ describe("SaveManager retry budget", () => {
 		manager.stop();
 	});
 
+	// D-059: the delete barrier calls pause() so a save cannot land between the
+	// "no other project references this media" check and the media delete. Before
+	// this, pause() was decoration: queueSave() armed the timer anyway and the
+	// write re-created the record the delete had just dropped.
+	it("writes nothing while paused, and resumes on resume()", async () => {
+		let writes = 0;
+		const manager = makeManager({
+			onSave: async () => {
+				writes += 1;
+			},
+		});
+
+		manager.pause();
+		manager.markDirty({ force: true });
+		await sleep(60);
+		expect(writes).toBe(0);
+
+		// flush() is the backgrounding path; it must respect the barrier too.
+		await manager.flush();
+		expect(writes).toBe(0);
+
+		manager.resume();
+		await sleep(60);
+		expect(writes).toBe(1);
+		expect(manager.getIsDirty()).toBe(false);
+
+		manager.stop();
+	});
+
+	// D-060: once the budget was spent, autosave stayed dead for the life of the
+	// process even after the user freed space and kept editing.
+	it("starts a fresh budget on the next edit after it gave up", async () => {
+		let attempts = 0;
+		let fail = true;
+		const manager = makeManager({
+			onSave: async () => {
+				attempts += 1;
+				if (fail) throw new Error("disk full");
+			},
+		});
+
+		manager.markDirty();
+		await sleep(400);
+		const spent = attempts;
+		expect(spent).toBeGreaterThan(1);
+
+		// The user frees space and edits again.
+		fail = false;
+		manager.markDirty();
+		await sleep(120);
+
+		expect(attempts).toBeGreaterThan(spent);
+		expect(manager.getIsDirty()).toBe(false);
+
+		manager.stop();
+	});
+
 	it("gives an explicit flush a fresh budget", async () => {
 		let attempts = 0;
 		const manager = makeManager({
