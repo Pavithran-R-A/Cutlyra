@@ -1,5 +1,22 @@
 import type { EditorCore } from "@/core";
 
+/**
+ * SaveManager touches six members of EditorCore. Depend on that surface rather
+ * than the whole class: it keeps this manager testable without a cast, and it
+ * documents exactly what a save needs (D-053 regression tests build one of
+ * these by hand).
+ */
+export type SaveManagerEditor = {
+	scenes: { subscribe: (listener: () => void) => () => void };
+	timeline: { subscribe: (listener: () => void) => () => void };
+	project: {
+		getActiveOrNull: () => { readonly metadata: { readonly id: string } } | null;
+		getIsLoading: () => boolean;
+		getMigrationState: () => { readonly isMigrating: boolean };
+		saveCurrentProject: () => Promise<void>;
+	};
+};
+
 type SaveManagerOptions = {
 	debounceMs?: number;
 };
@@ -30,13 +47,13 @@ export class SaveManager {
 		editor,
 		debounceMs = 800,
 	}: {
-		editor: EditorCore;
+		editor: SaveManagerEditor;
 	} & SaveManagerOptions) {
 		this.editor = editor;
 		this.debounceMs = debounceMs;
 	}
 
-	private editor: EditorCore;
+	private editor: SaveManagerEditor;
 
 	start(): void {
 		if (this.unsubscribeHandlers.length > 0) return;

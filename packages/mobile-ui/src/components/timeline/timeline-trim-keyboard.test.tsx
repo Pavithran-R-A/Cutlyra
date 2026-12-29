@@ -45,14 +45,25 @@ const clip = {
 	colorHue: 200,
 };
 
+type TrimEdge = "start" | "end";
+
+type TrimParams = {
+	clipId: string;
+	trackId: string;
+	edge: TrimEdge;
+	boundarySec: number;
+};
+
+const makeTrimMock = () => mock((_params: TrimParams) => {});
+
 function renderClip({
 	effectiveStartSec = 0,
-	onTrimCommit = mock(() => {}),
-	onTrimPreview = mock(() => {}),
+	onTrimCommit = makeTrimMock(),
+	onTrimPreview = makeTrimMock(),
 }: {
 	effectiveStartSec?: number;
-	onTrimCommit?: ReturnType<typeof mock>;
-	onTrimPreview?: ReturnType<typeof mock>;
+	onTrimCommit?: ReturnType<typeof makeTrimMock>;
+	onTrimPreview?: ReturnType<typeof makeTrimMock>;
 } = {}) {
 	const duration = CLIP_DURATION_SEC - effectiveStartSec;
 	render(
@@ -64,9 +75,9 @@ function renderClip({
 			viewStartSec={0}
 			viewEndSec={12}
 			isSelected={true}
-			onSelect={mock(() => {})}
-			onTrimPreview={onTrimPreview as never}
-			onTrimCommit={onTrimCommit as never}
+			onSelect={mock((_params: { clipId: string }) => {})}
+			onTrimPreview={onTrimPreview}
+			onTrimCommit={onTrimCommit}
 			minStartBoundSec={0}
 			maxEndBoundSec={CLIP_DURATION_SEC}
 			snapTargets={[]}
@@ -114,9 +125,7 @@ describe("D-047 trim handle keyboard operation", () => {
 			clipId: "clip-1",
 			edge: "start",
 		});
-		expect(
-			(onTrimCommit.mock.calls[0][0] as { boundarySec: number }).boundarySec,
-		).toBeCloseTo(0.1, 5);
+		expect(onTrimCommit.mock.calls[0][0].boundarySec).toBeCloseTo(0.1, 5);
 	});
 
 	test("Shift+ArrowLeft uses the coarse step", () => {
@@ -127,9 +136,10 @@ describe("D-047 trim handle keyboard operation", () => {
 
 		fireEvent.keyDown(end, { key: "ArrowLeft", shiftKey: true });
 
-		expect(
-			(onTrimCommit.mock.calls[0][0] as { boundarySec: number }).boundarySec,
-		).toBeCloseTo(CLIP_DURATION_SEC - 1, 5);
+		expect(onTrimCommit.mock.calls[0][0].boundarySec).toBeCloseTo(
+			CLIP_DURATION_SEC - 1,
+			5,
+		);
 	});
 
 	test("Home and End jump to the handle's own limits, clamped", () => {
@@ -137,15 +147,14 @@ describe("D-047 trim handle keyboard operation", () => {
 		const start = screen.getByRole("slider", { name: "Trim clip start" });
 
 		fireEvent.keyDown(start, { key: "Home" });
-		expect(
-			(onTrimCommit.mock.calls[0][0] as { boundarySec: number }).boundarySec,
-		).toBeCloseTo(0, 5);
+		expect(onTrimCommit.mock.calls[0][0].boundarySec).toBeCloseTo(0, 5);
 
 		fireEvent.keyDown(start, { key: "End" });
 		// 11.2 total, starts at 2 => start may not pass the minimum clip length.
-		expect(
-			(onTrimCommit.mock.calls[1][0] as { boundarySec: number }).boundarySec,
-		).toBeCloseTo(CLIP_DURATION_SEC - MIN_CLIP_DURATION_SEC, 5);
+		expect(onTrimCommit.mock.calls[1][0].boundarySec).toBeCloseTo(
+			CLIP_DURATION_SEC - MIN_CLIP_DURATION_SEC,
+			5,
+		);
 	});
 
 	test("a step that would break the minimum duration commits nothing", () => {

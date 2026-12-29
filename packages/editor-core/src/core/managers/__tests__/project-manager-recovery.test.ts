@@ -5,6 +5,8 @@ import { storageService } from "@/services/storage/service";
 import { buildFixtureProject } from "@/edl/__tests__/fixture";
 import { ReplaceClipMediaCommand } from "@/commands/timeline/element/replace-clip-media";
 import { buildDefaultScene } from "@/timeline/scenes";
+import { mediaTime } from "@/wasm";
+import type { SerializedProject } from "@/services/storage/types";
 
 const SCENE_ID = "scene-pm-recovery";
 
@@ -21,6 +23,35 @@ function bootstrap() {
 	return { editor, projectId: editor.project.getActive().metadata.id };
 }
 
+/**
+ * A serialized project that is still on disk. The recovery sweep treats any
+ * non-null result as "this project exists, so its media is still referenced";
+ * the fields below just need to satisfy SerializedProject instead of a cast.
+ */
+function aliveSerializedProject(id: string): SerializedProject {
+	return {
+		metadata: {
+			id,
+			name: id,
+			thumbnail: undefined,
+			duration: mediaTime({ ticks: 0 }),
+			createdAt: "2026-12-01T00:00:00.000Z",
+			updatedAt: "2026-12-01T00:00:00.000Z",
+		},
+		scenes: [],
+		currentSceneId: SCENE_ID,
+		settings: {
+			fps: { numerator: 30, denominator: 1 },
+			canvasSize: { width: 1920, height: 1080 },
+			canvasSizeMode: "preset",
+			lastCustomCanvasSize: null,
+			originalCanvasSize: null,
+			background: { type: "color", color: "#000000" },
+		},
+		version: 31,
+	};
+}
+
 function deferred<T = void>() {
 	let resolve!: (v: T) => void;
 	let reject!: (e: unknown) => void;
@@ -31,31 +62,82 @@ function deferred<T = void>() {
 	return { promise, resolve, reject };
 }
 
+/**
+ * Deterministic doubles for the media-cleanup API, so delete-path tests never
+ * touch IndexedDB. Each test overrides only the call it cares about; `restore`
+ * puts every one back.
+ */
+function stubStorageForDelete() {
+	const markMediaCleanupPending = spyOn(
+		storageService,
+		"markMediaCleanupPending",
+	).mockImplementation(async () => undefined);
+	const clearMediaCleanupPending = spyOn(
+		storageService,
+		"clearMediaCleanupPending",
+	).mockImplementation(async () => undefined);
+	const listProjectMediaAssetIds = spyOn(
+		storageService,
+		"listProjectMediaAssetIds",
+	).mockImplementation(async () => [] as string[]);
+	const listReferencedMediaAssetIds = spyOn(
+		storageService,
+		"listReferencedMediaAssetIds",
+	).mockImplementation(async () => new Set<string>());
+	const deleteProject = spyOn(storageService, "deleteProject").mockImplementation(
+		async () => undefined,
+	);
+	const deleteProjectMedia = spyOn(
+		storageService,
+		"deleteProjectMedia",
+	).mockImplementation(async () => undefined);
+	const getSerializedProject = spyOn(
+		storageService,
+		"getSerializedProject",
+	).mockImplementation(async () => null);
+	const loadAllProjectsMetadata = spyOn(
+		storageService,
+		"loadAllProjectsMetadata",
+	).mockImplementation(async () => []);
+	const listMediaCleanupPending = spyOn(
+		storageService,
+		"listMediaCleanupPending",
+	).mockImplementation(async () => [] as string[]);
+
+	const restore = () => {
+		markMediaCleanupPending.mockRestore();
+		clearMediaCleanupPending.mockRestore();
+		listProjectMediaAssetIds.mockRestore();
+		listReferencedMediaAssetIds.mockRestore();
+		deleteProject.mockRestore();
+		deleteProjectMedia.mockRestore();
+		getSerializedProject.mockRestore();
+		loadAllProjectsMetadata.mockRestore();
+		listMediaCleanupPending.mockRestore();
+	};
+
+	return {
+		markMediaCleanupPending,
+		clearMediaCleanupPending,
+		listProjectMediaAssetIds,
+		listReferencedMediaAssetIds,
+		deleteProject,
+		deleteProjectMedia,
+		getSerializedProject,
+		loadAllProjectsMetadata,
+		listMediaCleanupPending,
+		restore,
+	};
+}
+
 describe("ProjectManager failure recovery", () => {
 	let editor: EditorCore;
 	let projectId: string;
-	let cleanupSpies: Record<string, { mockImplementation: (fn: unknown) => unknown }>;
 	const restores: Array<() => void> = [];
 
 	beforeEach(() => {
 		({ editor, projectId } = bootstrap());
-		cleanupSpies = {};
-		// Deterministic defaults for the media-cleanup API; each test overrides
-		// the call it cares about.
-		for (const method of [
-			"markMediaCleanupPending",
-			"clearMediaCleanupPending",
-			"listProjectMediaAssetIds",
-			"listReferencedMediaAssetIds",
-			"deleteProject",
-			"deleteProjectMedia",
-		] as const) {
-			const spy = spyOn(storageService, method as never).mockImplementation(
-				(async () => (method.startsWith("list") ? [] : undefined)) as never,
-			);
-			(cleanupSpies as Record<string, unknown>)[method] = spy;
-			restores.push(() => spy.mockRestore());
-		}
+		restores.push(stubStorageForDelete().restore);
 	});
 
 	afterEach(async () => {
@@ -216,31 +298,13 @@ describe("ProjectManager failure recovery", () => {
 describe("ProjectManager delete path", () => {
 	let editor: EditorCore;
 	let projectId: string;
-	let spies: Record<string, any>;
+	let spies: ReturnType<typeof stubStorageForDelete>;
 	const restores: Array<() => void> = [];
 
 	beforeEach(() => {
 		({ editor, projectId } = bootstrap());
-		spies = {};
-		for (const method of [
-			"markMediaCleanupPending",
-			"clearMediaCleanupPending",
-			"listProjectMediaAssetIds",
-			"listReferencedMediaAssetIds",
-			"deleteProject",
-			"deleteProjectMedia",
-			"getSerializedProject",
-			"loadAllProjectsMetadata",
-		] as const) {
-			const spy = spyOn(storageService, method as never).mockImplementation((async () => {
-				if (method.startsWith("list") && method !== "listReferencedMediaAssetIds") return [];
-				if (method === "listReferencedMediaAssetIds") return new Set();
-				if (method === "getSerializedProject") return null;
-				return undefined;
-			}) as never);
-			spies[method] = spy;
-			restores.push(() => spy.mockRestore());
-		}
+		spies = stubStorageForDelete();
+		restores.push(spies.restore);
 	});
 
 	afterEach(async () => {
@@ -279,11 +343,7 @@ describe("ProjectManager delete path", () => {
 	});
 
 	it("keeps the queue entry when the media delete fails, and finishes it later (D-045)", async () => {
-		const pendingSpy = spyOn(
-			storageService,
-			"listMediaCleanupPending",
-		).mockImplementation(async () => [projectId]);
-		restores.push(() => pendingSpy.mockRestore());
+		spies.listMediaCleanupPending.mockImplementation(async () => [projectId]);
 		spies.deleteProjectMedia.mockImplementation(async () => {
 			throw new Error("interrupted");
 		});
@@ -299,12 +359,12 @@ describe("ProjectManager delete path", () => {
 	});
 
 	it("drops a queued cleanup whose project is still alive (D-045)", async () => {
-		spies.listMediaCleanupPending = spyOn(
-			storageService,
-			"listMediaCleanupPending",
-		).mockImplementation(async () => ["project-still-here"]);
-		restores.push(() => spies.listMediaCleanupPending.mockRestore());
-		spies.getSerializedProject.mockImplementation(async () => ({ metadata: {} }));
+		spies.listMediaCleanupPending.mockImplementation(async () => [
+			"project-still-here",
+		]);
+		spies.getSerializedProject.mockImplementation(async () =>
+			aliveSerializedProject("project-still-here"),
+		);
 
 		await editor.project.recoverPendingMediaCleanup();
 

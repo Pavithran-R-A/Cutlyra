@@ -49,7 +49,11 @@ export function collectReferencedMediaIds({
 		for (const item of value) collectReferencedMediaIds({ value: item, into });
 		return into;
 	}
-	for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+	// Own-property descriptors rather than Object.entries: entries widens to
+	// `any` here (the value is only known to be an object), and the typed
+	// descriptor keeps the recursion honest without an assertion.
+	for (const key of Object.keys(value)) {
+		const item = Object.getOwnPropertyDescriptor(value, key)?.value;
 		if (key === "mediaId" && typeof item === "string" && item.length > 0) {
 			into.add(item);
 		} else {

@@ -6,7 +6,10 @@ import { SaveManager } from "@/core/managers/save-manager";
 // off, gives up, and keeps getIsDirty() honest so the UI can still say the work
 // is unsaved. An explicit flush is a deliberate retry and gets a fresh budget.
 function makeManager({ onSave }: { onSave: () => Promise<void> }) {
+	const noop = { subscribe: () => () => undefined };
 	const editor = {
+		scenes: noop,
+		timeline: noop,
 		project: {
 			getActiveOrNull: () => ({ metadata: { id: "project-1" } }),
 			getIsLoading: () => false,
@@ -14,7 +17,7 @@ function makeManager({ onSave }: { onSave: () => Promise<void> }) {
 			saveCurrentProject: onSave,
 		},
 	};
-	return new SaveManager({ editor: editor as never, debounceMs: 5 });
+	return new SaveManager({ editor: editor, debounceMs: 5 });
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
