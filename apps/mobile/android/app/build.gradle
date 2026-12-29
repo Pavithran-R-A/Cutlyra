@@ -356,6 +356,9 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation "androidx.activity:activity:$androidxActivityVersion"
     implementation project(':capacitor-android')
+    // Cutlyra Pro: one-time non-consumable unlock. BillingClient is the only
+    // store SDK in the app and the only reason release needs network access.
+    implementation "com.android.billingclient:billing:7.1.1"
     // Cutlyra M4/M9 (corpus 08 §8): Media3 Transformer drives the native
     // short-GOP preview-proxy transcode on import AND the M9 EDL export.
     // media3-effect brings `Presentation` (downscale-to-height) and the

@@ -1,0 +1,186 @@
+import { describe, expect, it } from "bun:test";
+import { PRO_PRODUCT_ID, type EntitlementCache, type StoreOutcome } from "@/pro/entitlements";
+import { createProStore, type ProStorePort, type PurchaseStart } from "@/pro/pro-store";
+
+const NOW = 1_800_000_000_000;
+
+/** In-memory cache + scriptable store, so each test states its own store mood. */
+function harness({
+	initialCache = null,
+	outcome = { kind: "ok", snapshot: { ownedProductIds: [], pendingProductIds: [], purchaseToken: null } } as StoreOutcome,
+	outcomeAfterPurchase,
+	purchaseResult = { kind: "started" } as PurchaseStart,
+}: {
+	initialCache?: EntitlementCache | null;
+	outcome?: StoreOutcome;
+	outcomeAfterPurchase?: StoreOutcome;
+	purchaseResult?: PurchaseStart;
+}) {
+	let cache = initialCache;
+	let purchasesStarted = 0;
+	let queries = 0;
+	const port: ProStorePort = {
+		query: async () => {
+			queries += 1;
+			return purchasesStarted > 0 && outcomeAfterPurchase ? outcomeAfterPurchase : outcome;
+		},
+		purchase: async () => {
+			purchasesStarted += 1;
+			return purchaseResult;
+		},
+	};
+	const store = createProStore({
+		readCache: () => cache,
+		writeCache: (next) => {
+			cache = next;
+		},
+		port,
+		now: () => NOW,
+	});
+	return {
+		store,
+		getCache: () => cache,
+		getQueries: () => queries,
+		getPurchases: () => purchasesStarted,
+	};
+}
+
+const ownedOutcome: StoreOutcome = {
+	kind: "ok",
+	snapshot: { ownedProductIds: [PRO_PRODUCT_ID], pendingProductIds: [], purchaseToken: "tok-9" },
+};
+
+describe("Pro store", () => {
+	it("starts from the cache without asking the store", () => {
+		const { store } = harness({
+			initialCache: { schema: 1, pro: true, source: "purchase", verifiedAt: NOW - 10, purchaseToken: "tok-1" },
+		});
+		expect(store.getState().pro).toBe(true);
+		expect(store.getState().source).toBe("cache");
+	});
+
+	it("purchases, then confirms with the store and caches the answer", async () => {
+		const h = harness({ outcomeAfterPurchase: ownedOutcome });
+		expect(h.store.getState().pro).toBe(false);
+
+		const afterBuy = await h.store.buy();
+		expect(h.getPurchases()).toBe(1);
+		expect(afterBuy.pro).toBe(true);
+		expect(afterBuy.source).toBe("restore"); // truth comes from the store query
+		expect(h.getCache()?.pro).toBe(true);
+		expect(h.getCache()?.purchaseToken).toBe("tok-9");
+	});
+
+	it("restores after a reinstall from an empty cache", async () => {
+		const h = harness({ initialCache: null, outcome: ownedOutcome });
+		expect(h.store.getState().pro).toBe(false);
+		const restored = await h.store.restore();
+		expect(restored.pro).toBe(true);
+		expect(h.getCache()?.pro).toBe(true);
+	});
+
+	it("keeps Pro when the store cannot be reached (offline)", async () => {
+		const purchased = harness({ outcomeAfterPurchase: ownedOutcome });
+		await purchased.store.buy();
+
+		const offline = harness({
+			initialCache: { schema: 1, pro: true, source: "purchase", verifiedAt: NOW, purchaseToken: "tok-9" },
+			outcome: { kind: "offline", message: "no network" },
+		});
+		const state = await offline.store.refresh();
+		expect(state.pro).toBe(true);
+		expect(state.lastError).toBe("no network");
+		expect(offline.getCache()?.pro).toBe(true);
+	});
+
+	it("keeps Pro when the store throws instead of answering", async () => {
+		const store = createProStore({
+			readCache: () => ({ schema: 1, pro: true, source: "purchase", verifiedAt: NOW, purchaseToken: "t" }),
+			writeCache: () => undefined,
+			port: {
+				query: async () => {
+					throw new Error("SERVICE_DISCONNECTED");
+				},
+				purchase: async () => ({ kind: "failed", message: "unused" }),
+			},
+			now: () => NOW,
+		});
+		const state = await store.refresh();
+		expect(state.pro).toBe(true);
+		expect(state.lastError).toBe("SERVICE_DISCONNECTED");
+	});
+
+	it("treats a pending purchase as neither owned nor a failure", async () => {
+		const h = harness({
+			purchaseResult: { kind: "pending" },
+			outcomeAfterPurchase: {
+				kind: "ok",
+				snapshot: { ownedProductIds: [], pendingProductIds: [PRO_PRODUCT_ID], purchaseToken: null },
+			},
+		});
+		const state = await h.store.buy();
+		expect(state.pro).toBe(false);
+		expect(state.pending).toBe(true);
+	});
+
+	it("survives a failed purchase without changing entitlement", async () => {
+		const h = harness({ purchaseResult: { kind: "failed", message: "card declined" } });
+		const state = await h.store.buy();
+		expect(state.pro).toBe(false);
+		expect(state.pending).toBe(false);
+		expect(state.lastError).toBe("card declined");
+	});
+
+	it("survives an interrupted purchase (port throws mid-sheet)", async () => {
+		const store = createProStore({
+			readCache: () => null,
+			writeCache: () => undefined,
+			port: {
+				query: async () => ({ kind: "error", message: "no answer" }),
+				purchase: async () => {
+					throw new Error("activity destroyed");
+				},
+			},
+			now: () => NOW,
+		});
+		const state = await store.buy();
+		expect(state.pro).toBe(false);
+		expect(state.lastError).toBe("activity destroyed");
+	});
+
+	it("does not let a corrupt cache grant Pro", () => {
+		const store = createProStore({
+			readCache: () => {
+				throw new Error("corrupt");
+			},
+			writeCache: () => undefined,
+			port: { query: async () => ({ kind: "error", message: "x" }), purchase: async () => ({ kind: "started" }) },
+			now: () => NOW,
+		});
+		expect(store.getState().pro).toBe(false);
+	});
+
+	it("revokes on a definitive not-owned answer and tells the user once", async () => {
+		const h = harness({
+			initialCache: { schema: 1, pro: true, source: "purchase", verifiedAt: NOW - 5, purchaseToken: "tok-9" },
+			outcome: { kind: "ok", snapshot: { ownedProductIds: [], pendingProductIds: [], purchaseToken: null } },
+		});
+		const state = await h.store.refresh();
+		expect(state.pro).toBe(false);
+		expect(state.lastError).toContain("no longer active");
+	});
+
+	it("notifies subscribers only when something actually changed", async () => {
+		const h = harness({ outcome: ownedOutcome });
+		let calls = 0;
+		const off = h.store.subscribe(() => {
+			calls += 1;
+		});
+		await h.store.refresh();
+		const afterFirst = calls;
+		await h.store.refresh();
+		expect(afterFirst).toBeGreaterThan(0);
+		expect(calls).toBe(afterFirst);
+		off();
+	});
+});
