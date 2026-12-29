@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-29T14:25:00Z",
+  "updated_at_utc": "2026-12-29T15:10:00Z",
   "branch": "main",
   "canonical_commit": null,
   "code_canonical_commit": "74bbfc8f",
@@ -163,7 +163,7 @@
     "AAB not built; Play submission needs owner signing authorization",
     "D-058 (WebView SIGTRAP on TalkBack attach) is external; no occurrence this session"
   ],
-  "next_action": "Owner-side: re-run backup/restore and one post-refusal export when convenient. Then Play submission needs explicit authorization (AAB eb87a0b1 is ready locally).",
+  "next_action": "Owner: confirm versionCode 2 is unused in Play Console, supply feature graphic/icon/screenshots, and authorise upload. Engineering: finish the restore half on a reconnected phone.",
   "artifacts": {
     "source_commit": "f750b60b",
     "source_dirty": false,
@@ -184,7 +184,15 @@
       "bytes": 92470380,
       "sha256": "eb87a0b15a93e0e0d5c77b411b35e38379761c099c5270f5d17f28f5f18dd20c",
       "signed": "jarsigner -verify: jar verified (CN=Cutlyra Play Upload)",
-      "status": "BUILT, NOT UPLOADED - build-only handoff per owner authorization"
+      "status": "BUILT, NOT UPLOADED - build-only handoff per owner authorization",
+      "applicationId": "app.cutlyra.editor",
+      "versionCode": 2,
+      "versionName": "0.1.1",
+      "minSdk": 29,
+      "targetSdk": 36,
+      "compileSdk": 36,
+      "uploadCertSha256": "90:01:71:5E:20:CF:33:03:F1:4A:4A:50:F2:B3:AB:11:55:0B:65:43:F2:BE:E3:15:87:13:B8:8B:F5:E6:BC:DA",
+      "structure": "BundleConfig.pb + base/manifest + base/resources.pb + 2 dex + BUNDLE-METADATA"
     },
     "note": "rc3 629ccd35 installed on the POCO over the QA variant with data preserved and verified device-side. Release APK 6ecbaba6 (not installed anywhere yet). Both signed by the Play Upload key."
   },
@@ -194,7 +202,8 @@
     "F8b: editor-shell.tsx bootstrap `.then` has no `.catch`; the now-rethrowing save path can surface an unhandled rejection on the hidden #/autotest route (QA-only).",
     "D-048 is asserted as a CSS contract, not a rendered layout; no layout engine in the test DOM.",
     "A21 backup/restore was not re-run on 629ccd35: the device went back to the owner mid-session.",
-    "A13 'next export succeeds' was not re-captured: after the refusal the phone was in another app, so the taps landed there and no Cutlyra export was attempted.",
-    "Instrumentation hazard: uiautomator dump crashed UiAutomation on the POCO and took system_server with it (logcat: UiAutomationManager.registerUiTestAutomationServiceLocked). Use screenshots on this device; the AndroidRuntime crash is system_server, not Cutlyra."
+    "Instrumentation hazard: uiautomator dump crashed UiAutomation on the POCO and took system_server with it (logcat: UiAutomationManager.registerUiTestAutomationServiceLocked). Use screenshots on this device; the AndroidRuntime crash is system_server, not Cutlyra.",
+    "A21 restore was interrupted by the phone going offline (device offline on USB) after the archive was saved; the restore half and the restored-vs-original comparison are still owed.",
+    "Play Console 'is versionCode 2 already uploaded' check: no Play credentials on this host. Flagged for the owner in docs/release-ops/PLAY_SUBMISSION.md."
   ]
 }
