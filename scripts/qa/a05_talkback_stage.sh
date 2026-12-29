@@ -42,7 +42,16 @@ TALKBACK="com.google.android.marvin.talkback/com.google.android.marvin.talkback.
 SNAP="$OUT/accessibility-snapshot.env"
 
 get() { $ADB shell "settings get secure $1" | tr -d '\r'; }
-put() { $ADB shell "settings put secure $1 $2" >/dev/null; }
+# An empty snapshot value must be deleted, not written: `settings put secure K `
+# is rejected with "Bad arguments", and this phone reports '' (not null) when no
+# accessibility service was ever enabled.
+put() {
+	if [ -z "${2:-}" ]; then
+		$ADB shell "settings delete secure $1" >/dev/null
+	else
+		$ADB shell "settings put secure $1 $2" >/dev/null
+	fi
+}
 
 case "$CMD" in
 stage)

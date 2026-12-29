@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-29T13:35:00Z",
+  "updated_at_utc": "2026-12-29T14:25:00Z",
   "branch": "main",
   "canonical_commit": null,
   "code_canonical_commit": "74bbfc8f",
@@ -154,7 +154,8 @@
     "qa_documentation_synchronized": "PARTIAL - release-ops ledger updated to 60e0e270 (PR #197 docs-only) and PR #198 records the 2026-12-23 new-build physical retests; D-014 policy deployed; D6/NOT RUN and GO blocked retained; older hashes kept as history",
     "zero_unresolved_critical_high_defects": "D-025 (last open P1 in source) is FIXED and merged as 658db29f with CI green. D-010 remains an OPEN BLOCKER but it is an external physical-device gate, not a source defect. No open P0/P1 source defects remain.",
     "backup_restore_physical": "PASS: back up -> SAF archive (171,955,917 B) -> restore created a fresh-ID project, preserved the original, restored the media and reopened in the editor without a crash.",
-    "sixteen_kb_compatibility": "STATIC PASS: every native lib in the APK and AAB has LOAD align 0x4000 for both ABIs, zipalign -c -P 16 4 verifies the APK, bundletool dump config shows the AAB requests PAGE_ALIGNMENT_16K for uncompressed native libs, and a bundletool-generated universal APK from the shipped AAB also verifies (both ABIs 0x4000, model 921e4cf8...20b1f). RUNTIME NOT RUN: 16 KB needs an arm64 host with the ps16k image (only x86_64 images here) or a physical 16 KB device; the API 35 emulator reports getconf PAGE_SIZE = 4096, so booting it proves nothing about 16 KB. See docs/release-ops/SIXTEEN_KB_QUALIFICATION.md."
+    "sixteen_kb_compatibility": "STATIC PASS: every native lib in the APK and AAB has LOAD align 0x4000 for both ABIs, zipalign -c -P 16 4 verifies the APK, bundletool dump config shows the AAB requests PAGE_ALIGNMENT_16K for uncompressed native libs, and a bundletool-generated universal APK from the shipped AAB also verifies (both ABIs 0x4000, model 921e4cf8...20b1f). RUNTIME NOT RUN: 16 KB needs an arm64 host with the ps16k image (only x86_64 images here) or a physical 16 KB device; the API 35 emulator reports getconf PAGE_SIZE = 4096, so booting it proves nothing about 16 KB. See docs/release-ops/SIXTEEN_KB_QUALIFICATION.md.",
+    "G9": "BLOCKED (handoff): AAB built from f750b60b and signed; upload/Play submission not authorized"
   },
   "blockers": [
     "A05 needs the owner's ear - the stage is ready on the phone",
@@ -162,7 +163,7 @@
     "AAB not built; Play submission needs owner signing authorization",
     "D-058 (WebView SIGTRAP on TalkBack attach) is external; no occurrence this session"
   ],
-  "next_action": "Owner listens for A05, then re-run A13 + backup/restore on 629ccd35, build the AAB, and re-issue the final independent pass.",
+  "next_action": "Owner-side: re-run backup/restore and one post-refusal export when convenient. Then Play submission needs explicit authorization (AAB eb87a0b1 is ready locally).",
   "artifacts": {
     "source_commit": "f750b60b",
     "source_dirty": false,
@@ -178,13 +179,22 @@
       "bytes": 106257207,
       "sha256": "629ccd35486a5445f96387e32437cfc5148d122c6ef2de9646aa2e6fcd24b706"
     },
-    "aab": "NOT BUILT this cycle (release APK only)",
+    "aab": {
+      "file": "apps/mobile/android/app/build/outputs/bundle/release/app-release.aab",
+      "bytes": 92470380,
+      "sha256": "eb87a0b15a93e0e0d5c77b411b35e38379761c099c5270f5d17f28f5f18dd20c",
+      "signed": "jarsigner -verify: jar verified (CN=Cutlyra Play Upload)",
+      "status": "BUILT, NOT UPLOADED - build-only handoff per owner authorization"
+    },
     "note": "rc3 629ccd35 installed on the POCO over the QA variant with data preserved and verified device-side. Release APK 6ecbaba6 (not installed anywhere yet). Both signed by the Play Upload key."
   },
   "residual": [
     "D-047 on device: on a ~69 px wide clip the two 24 px handle hit targets overlap, so a tap near the clip centre focused the END handle rather than the start. Keyboard stepping works; handle targeting on very narrow clips is unproven and needs a wide-clip retest.",
     "F4 from the third pass: recoverPendingMediaCleanup has the same check-then-delete shape as D-054 but no save barrier; reachable only if a restore completes in that window.",
     "F8b: editor-shell.tsx bootstrap `.then` has no `.catch`; the now-rethrowing save path can surface an unhandled rejection on the hidden #/autotest route (QA-only).",
-    "D-048 is asserted as a CSS contract, not a rendered layout; no layout engine in the test DOM."
+    "D-048 is asserted as a CSS contract, not a rendered layout; no layout engine in the test DOM.",
+    "A21 backup/restore was not re-run on 629ccd35: the device went back to the owner mid-session.",
+    "A13 'next export succeeds' was not re-captured: after the refusal the phone was in another app, so the taps landed there and no Cutlyra export was attempted.",
+    "Instrumentation hazard: uiautomator dump crashed UiAutomation on the POCO and took system_server with it (logcat: UiAutomationManager.registerUiTestAutomationServiceLocked). Use screenshots on this device; the AndroidRuntime crash is system_server, not Cutlyra."
   ]
 }
