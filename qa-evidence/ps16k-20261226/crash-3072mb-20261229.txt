@@ -1,0 +1,177 @@
+A12 / 16 KB emulator - Chromium MemoryInfra SIGTRAP at -memory 3072 (2026-12-29)
+=================================================================================
+
+Result that this run overturns
+  The 2026-12-27 checkpoint recorded "3072 MB: no SIGTRAP observed" and kept the
+  AVD at 3072 MB on the strength of that single run. On 2026-12-29, a COLD BOOT
+  at 3072 MB hit the same SIGTRAP in the app process's Chromium MemoryInfra
+  thread on the first "+ New project" tap. The 2026-12-27 non-reproduction was
+  a single sample, not a clean bill of health for 3 GB.
+
+Environment (verified by adb immediately before the run)
+  AVD          cutlyra_ps16k, system-images;android-35;google_apis_ps16k;x86_64
+  launch       emulator.exe -avd cutlyra_ps16k -memory 3072 -no-snapshot
+               -no-boot-anim -gpu swiftshader_indirect -no-audio
+  boot         cold, sys.boot_completed=1 after 42 s
+  getconf PAGE_SIZE          16384
+  /proc/meminfo MemTotal     3,048,044 kB  (the 3072 MB setting is in force)
+  MemAvailable just after boot 1,777,984 kB
+  WebView      com.google.android.webview 124.0.6367.219
+               (TrichromeLibrary 636771938)
+  app          app.cutlyra.editor 0.1.1, versionCode 2
+               lastUpdateTime 2026-12-26 13:36:32 (the 00e07e3e artifact)
+  crash buffer for app.cutlyra* before the run: 0 lines
+  secure immersive_mode_confirmations = confirmed
+
+Sequence
+  adb shell am force-stop app.cutlyra.editor
+  adb shell monkey -p app.cutlyra.editor -c android.intent.category.LAUNCHER 1
+  -> projects screen (lists Project 1..9 empty projects from earlier attempts)
+  -> tapped "+ New project"  (focus app.cutlyra.editor/.MainActivity)
+  -> editor never rendered "Close project"; within ~4 s focus fell back to
+     com.google.android.apps.nexuslauncher/.NexusLauncherActivity
+  -> pidof app.cutlyra.editor: empty
+
+What the logs show (logcat main buffer, date on device 12-29 11:20 IST)
+  1. App process pid 4241, tid 4333 "MemoryInfra":
+       Fatal signal 5 (SIGTRAP), code 128 (SI_KERNEL), fault addr 0x0
+     All 17 backtrace frames are in TrichromeLibrary.apk!libmonochrome_64.so.
+     No Cutlyra native library or app frame appears in the trace.
+     rax at the fault = 0x746e756f63666572 = ASCII "refcount" (PartitionAlloc
+     OOM crash-key territory), rip inside libmonochrome_64.so.
+  2. At the same moment the isolated WebView renderer process died too:
+       pid 4314  com.google.android.webview:sandboxed_process0:...
+       tid 6514  (MemoryInfra)
+       signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), Cause: null pointer deref
+       frames #00..#14 all in libmonochrome_64.so
+  3. Starting 0.45 s later, lowmemorykiller killed background system processes
+     one after another for "min watermark is breached" - gms.unstable, gms.ui,
+     wallpaper, googlequicksearchbox:search, settings.intelligence, latin IME,
+     messaging, android.process.acore, settings, tts, ... At the same time
+     GMS persistent crashed with a SIGSEGV and NoSuchFieldError (Play Services
+     on this image, not Cutlyra).
+  4. ActivityManager: "Process app.cutlyra.editor (pid 4241) has died: fg TOP",
+     "Process 4241 exited due to signal 5 (Trap)", task removed.
+
+Reading (honest, bounded)
+  - The faulting thread is Chromium's MemoryInfra, in both the app process and
+    the isolated WebView process, and the failure coincides with a guest-wide
+    low-memory storm (LMK killing oom_score_adj 905..200 processes).
+  - Chromium's Linux OOM path ends in IMMEDIATE_CRASH() = int3 = SIGTRAP, and
+    the sandboxed renderer's null deref in its own MemoryInfra thread at the
+    same instant fits the same memory-pressure event. Consistent with OOM /
+    memory pressure in the 3 GB AVD right after cold boot (Play Services first
+    boot storm), not with a 16 KB page-size fault in Cutlyra.
+  - NOT proven: whether a bigger AVD or a settled system avoids it reliably,
+    or whether WebView 124 plays a part. The 2026-12-27 "3 GB did not crash"
+    claim must not be used as evidence of anything until repeated runs are done.
+  - Not a Cutlyra code fault on the evidence available: no Cutlyra frame, no
+    native lib, and the same build had already completed the journey on the
+    POCO. Still a release risk for the 16 KB claim because it blocks the A12
+    journey on the emulator whenever it fires.
+
+Raw slice and selection
+  crash-3072mb-20261229-raw.txt             the lines reproduced below (99 lines)
+  crash-3072mb-20261229-logcat-slice.txt    full logcat main slice 11:20:23-29 IST
+                                            (2,918 lines, 485,009 B)
+
+--------------------------------------------------------------------------------
+Crash 1 - app process (logcat main buffer, 2026-12-29 11:20:25.589 - 11:20:27.4 IST):
+
+12-29 11:20:25.589 F/libc    ( 4241): Fatal signal 5 (SIGTRAP), code 128 (SI_KERNEL), fault addr 0x0 in tid 4333 (MemoryInfra), pid 4241 (.cutlyra.editor)
+12-29 11:20:27.025 F/DEBUG   ( 4314): *** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+12-29 11:20:27.025 F/DEBUG   ( 4314): Build fingerprint: 'google/sdk_gphone16k_x86_64/emu64xa16k:15/AE3A.240806.043/12960925:userdebug/dev-keys'
+12-29 11:20:27.025 F/DEBUG   ( 4314): Revision: '0'
+12-29 11:20:27.025 F/DEBUG   ( 4314): ABI: 'x86_64'
+12-29 11:20:27.025 F/DEBUG   ( 4314): Timestamp: 2026-12-29 11:20:25.904093512+0530
+12-29 11:20:27.025 F/DEBUG   ( 4314): Process uptime: 37s
+12-29 11:20:27.025 F/DEBUG   ( 4314): Page size: 16384 bytes
+12-29 11:20:27.026 F/DEBUG   ( 4314): Cmdline: com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-29 11:20:27.026 F/DEBUG   ( 4314): pid: 4314, tid: 6514, name: MemoryInfra  >>> com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 <<<
+12-29 11:20:27.026 F/DEBUG   ( 4314): uid: 99000
+12-29 11:20:27.026 F/DEBUG   ( 4314): signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr --------
+12-29 11:20:27.026 F/DEBUG   ( 4314): Cause: null pointer dereference
+12-29 11:20:27.026 F/DEBUG   ( 4314):     rax 0000000000000000  rbx 00003f2c008e5060  rcx 00003f2c0172dec0  rdx 0000000000000001
+12-29 11:20:27.026 F/DEBUG   ( 4314):     r8  00003f2c0172de40  r9  00007fbf0d410234  r10 00007fbe93bf1050  r11 00007fc1ca0d15f8
+12-29 11:20:27.026 F/DEBUG   ( 4314):     r12 00003f2c0172dec8  r13 00003f2c0172dec0  r14 00003f2c0172de40  r15 00003f2c0172dee0
+12-29 11:20:27.026 F/DEBUG   ( 4314):     rdi 00003f2c00885600  rsi 00003f2c0172de40
+12-29 11:20:27.026 F/DEBUG   ( 4314):     rbp 00003f2c01785530  rsp 00007fbf0d4102b8  rip 00007fbe9106b02e
+12-29 11:20:27.026 F/DEBUG   ( 4314): 17 total frames
+12-29 11:20:27.026 F/DEBUG   ( 4314): backtrace:
+12-29 11:20:27.026 F/DEBUG   ( 4314):       #00 pc 000000000290702e  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.026 F/DEBUG   ( 4314):       #01 pc 000000000279923f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.026 F/DEBUG   ( 4314):       #02 pc 0000000002798fe2  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.026 F/DEBUG   ( 4314):       #03 pc 00000000053e9551  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.026 F/DEBUG   ( 4314):       #04 pc 0000000002cc669d  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.026 F/DEBUG   ( 4314):       #05 pc 000000000284c8ea  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.026 F/DEBUG   ( 4314):       #06 pc 000000000295665f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.026 F/DEBUG   ( 4314):       #07 pc 00000000028d9390  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.026 F/DEBUG   ( 4314):       #08 pc 000000000540ce3f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.026 F/DEBUG   ( 4314):       #09 pc 0000000002984c5f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.026 F/DEBUG   ( 4314):       #10 pc 00000000028ddd7e  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.026 F/DEBUG   ( 4314):       #11 pc 00000000028dd99d  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.026 F/DEBUG   ( 4314):       #12 pc 00000000028dd824  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.026 F/DEBUG   ( 4314):       #13 pc 00000000028c62af  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.027 F/DEBUG   ( 4314):       #14 pc 000000000291fab9  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.027 F/DEBUG   ( 4314):       #15 pc 000000000006d62a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58) (BuildId: eb58b4d427279994f00c0e1818477e4f)
+12-29 11:20:27.027 F/DEBUG   ( 4314):       #16 pc 0000000000060348  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+56) (BuildId: eb58b4d427279994f00c0e1818477e4f)
+12-29 11:20:27.072 F/DEBUG   ( 6621): *** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+12-29 11:20:27.072 F/DEBUG   ( 6621): Build fingerprint: 'google/sdk_gphone16k_x86_64/emu64xa16k:15/AE3A.240806.043/12960925:userdebug/dev-keys'
+12-29 11:20:27.072 F/DEBUG   ( 6621): Revision: '0'
+12-29 11:20:27.072 F/DEBUG   ( 6621): ABI: 'x86_64'
+12-29 11:20:27.073 F/DEBUG   ( 6621): Timestamp: 2026-12-29 11:20:25.991698596+0530
+12-29 11:20:27.073 F/DEBUG   ( 6621): Process uptime: 38s
+12-29 11:20:27.073 F/DEBUG   ( 6621): Page size: 16384 bytes
+12-29 11:20:27.073 F/DEBUG   ( 6621): Cmdline: app.cutlyra.editor
+12-29 11:20:27.073 F/DEBUG   ( 6621): pid: 4241, tid: 4333, name: MemoryInfra  >>> app.cutlyra.editor <<<
+12-29 11:20:27.073 F/DEBUG   ( 6621): uid: 10207
+12-29 11:20:27.073 F/DEBUG   ( 6621): signal 5 (SIGTRAP), code 128 (SI_KERNEL), fault addr 0x0000000000000000
+12-29 11:20:27.073 F/DEBUG   ( 6621):     rax 746e756f63666572  rbx 000013bc001371b0  rcx 0000000000000000  rdx 000000000000004c
+12-29 11:20:27.073 F/DEBUG   ( 6621):     r8  000013bc001371b0  r9  0000000000000000  r10 00007fbe8ebc0f51  r11 0000000000000246
+12-29 11:20:27.073 F/DEBUG   ( 6621):     r12 00007fbe9635fe40  r13 0000000000000001  r14 000013bc00004240  r15 000013bc001371fc
+12-29 11:20:27.073 F/DEBUG   ( 6621):     rdi 00007fbe0abe814c  rsi 0000000000000000
+12-29 11:20:27.073 F/DEBUG   ( 6621):     rbp 0000000000000050  rsp 00007fbe0abe8140  rip 00007fbe92640194
+12-29 11:20:27.073 F/DEBUG   ( 6621): 17 total frames
+12-29 11:20:27.073 F/DEBUG   ( 6621): backtrace:
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #00 pc 0000000003edc194  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #01 pc 000000000290912b  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #02 pc 0000000005439d6e  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #03 pc 00000000053e953b  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #04 pc 0000000002cc669d  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #05 pc 000000000284c8ea  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #06 pc 000000000295665f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #07 pc 00000000028d9390  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #08 pc 000000000540ce3f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #09 pc 0000000002984c5f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #10 pc 00000000028ddd7e  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #11 pc 00000000028dd99d  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #12 pc 00000000028dd824  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #13 pc 00000000028c62af  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #14 pc 000000000291fab9  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #15 pc 000000000006d62a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58) (BuildId: eb58b4d427279994f00c0e1818477e4f)
+12-29 11:20:27.073 F/DEBUG   ( 6621):       #16 pc 0000000000060348  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+56) (BuildId: eb58b4d427279994f00c0e1818477e4f)
+
+Activity/process lifecycle:
+
+12-29 11:20:26.605 F/libc    ( 5266): Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x70 in tid 5366 (GoogleApiHandle), pid 5266 (.gms.persistent)
+12-29 11:20:27.099 W/ActivityManager(  592): Scheduling restart of crashed service app.cutlyra.editor/org.chromium.content.app.SandboxedProcessService0:0 in 10354ms for connection
+12-29 11:20:27.254 W/ActivityTaskManager(  592):   Force finishing activity app.cutlyra.editor/.MainActivity
+12-29 11:20:27.409 I/ActivityManager(  592): Process app.cutlyra.editor (pid 4241) has died: fg  TOP 
+12-29 11:20:27.420 I/Zygote  (  390): Process 4241 exited due to signal 5 (Trap)
+
+lowmemorykiller events in the same window (min watermark breached):
+
+12-29 11:20:26.042 I/lowmemorykiller(  176): Kill 'com.google.android.gms.unstable' (6109), uid 10143, oom_score_adj 905 to free 163604kB rss, 26540kB swap; reason: min watermark is breached
+12-29 11:20:26.101 I/lowmemorykiller(  176): Kill 'com.google.android.gms.ui' (6265), uid 10143, oom_score_adj 905 to free 151776kB rss, 26892kB swap; reason: min watermark is breached even after kill
+12-29 11:20:26.174 I/lowmemorykiller(  176): Kill 'com.google.android.apps.wallpaper' (5752), uid 10177, oom_score_adj 700 to free 87808kB rss, 27020kB swap; reason: min watermark is breached even after kill
+12-29 11:20:26.195 I/lowmemorykiller(  176): Kill 'com.google.android.googlequicksearchbox:search' (6294), uid 10144, oom_score_adj 500 to free 250832kB rss, 26508kB swap; reason: min watermark is breached even after kill
+12-29 11:20:26.235 I/lowmemorykiller(  176): Kill 'com.google.android.settings.intelligence' (6543), uid 10139, oom_score_adj 250 to free 97372kB rss, 26892kB swap; reason: min watermark is breached even after kill
+12-29 11:20:26.249 I/lowmemorykiller(  176): Kill 'com.google.android.inputmethod.latin' (6322), uid 10164, oom_score_adj 200 to free 214776kB rss, 26508kB swap; reason: min watermark is breached even after kill
+12-29 11:20:26.354 I/lowmemorykiller(  176): Kill 'com.google.android.apps.messaging' (6191), uid 10142, oom_score_adj 200 to free 165116kB rss, 26312kB swap; reason: min watermark is breached even after kill
+12-29 11:20:26.456 I/lowmemorykiller(  176): Kill 'android.process.acore' (5968), uid 10094, oom_score_adj 700 to free 102656kB rss, 26508kB swap; reason: min watermark is breached even after kill
+12-29 11:20:26.840 I/lowmemorykiller(  176): Kill 'com.android.settings' (6640), uid 1000, oom_score_adj 905 to free 118764kB rss, 27020kB swap; reason: low watermark is breached
+12-29 11:20:28.233 I/lowmemorykiller(  176): Kill 'com.google.android.settings.intelligence' (6706), uid 10139, oom_score_adj 905 to free 113544kB rss, 26764kB swap; reason: low watermark is breached
+12-29 11:20:28.372 I/lowmemorykiller(  176): Kill 'com.google.android.tts' (6559), uid 10154, oom_score_adj 905 to free 168020kB rss, 26380kB swap; reason: low watermark is breached
+
+WebView sandboxed process start:
+12-29 11:20:27.098 I/ActivityManager(  592): Process com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 (pid 4314) has died: fg  BTOP

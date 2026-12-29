@@ -1,0 +1,64 @@
+[11:32:34] START attempt 3; focus=app.cutlyra.editor/app.cutlyra.editor.MainActivity resumed=topResumedActivity=ActivityRecord{49e4f76 u0 app.cutlyra.editor/.MainActivity t27}
+[11:32:34] device date=Tue Dec 29 11:32:34 IST 2026
+[11:32:34] mem=MemAvailable:    1972236 kB | SwapFree:        1979056 kB
+[11:32:34] crash-buffer lines for app before run: 6
+[11:32:44] projects screen up; waiting for tiles to render
+[11:32:48] project tiles: [(6, '0:00 Project 6 12/27/2026'), (7, '0:00 Project 7 12/27/2026'), (8, '0:00 Project 8 12/27/2026'), (9, '0:00 Project 9 12/27/2026'), (10, '0:00 Project 10 12/29/2026'), (11, '0:08 Project 11 12/29/2026')]
+[11:32:57] editor open after 8.9s (project 11)
+[11:33:39] SCRIPT FAILED: timed out waiting for editor ready with clip; focus=app.cutlyra.editor/app.cutlyra.editor.MainActivity resumed=topResumedActivity=ActivityRecord{5ddf350 u0 app.cutlyra.editor/.MainActivity t28} last_exc=None
+[11:33:39] focus now=app.cutlyra.editor/app.cutlyra.editor.MainActivity resumed=topResumedActivity=ActivityRecord{5ddf350 u0 app.cutlyra.editor/.MainActivity t28} pidof='10288'
+[11:34:27] FINISH start; focus=app.cutlyra.editor/app.cutlyra.editor.MainActivity pid='10288' date=Tue Dec 29 11:34:27 IST 2026
+[11:34:30] state: readout=00:00 / 00:08 toggle=['Play'] clips=['ps16k-fixture.mp4, 9.0s']
+[11:34:35] play/pause cycle 1 -> readout=00:01 / 00:08 toggle=['Play']
+[11:34:35] PAUSED INSIDE CLIP at 00:01 / 00:08
+[11:34:38] clip node: [291,1519][1080,1643] 'ps16k-fixture.mp4, 9.0s'
+[11:34:41] CLIP SELECTED; Split at (66,2034); readout=00:01 / 00:08
+[11:34:41] clip tools: ['Split', 'Delete', 'Duplicate', 'Select', 'Cut gaps', 'Edit', 'Edit', 'Audio', 'Text', 'Overlay', 'Filters', 'Adjust', 'Chroma key']
+[11:34:49] AFTER SPLIT readout=00:01 / 00:08
+[11:34:49]   tl: ToggleButton [291,1439][541,1563] 'ps16k-fixture.mp4 (left), 1.5s'
+[11:34:49]   tl: ToggleButton [539,1439][1080,1563] 'ps16k-fixture.mp4 (right), 7.5s, selected'
+[11:34:49]   tl: TextView [555,1516][860,1552] 'ps16k-fixture.mp4 (right)'
+[11:34:49]   tl: Button [511,1472][569,1530] 'Add transition'
+[11:34:53] SPLIT OK
+[11:34:57] EXPORT SHEET open; controls: ['Cutlyra', 'Close project', 'Export settings', 'Export', 'Fullscreen preview', 'Previous frame', 'Play', 'Next frame', 'Undo', 'Redo', 'Add clip', 'Add audio', 'Add text', 'ps16k-fixture.mp4 (left), 1.5s', 'ps16k-fixture.mp4 (right), 7.5s, selected', 'ps16k-fixture.mp4 (right)', 'Trim clip start', 'Trim clip end', 'Add transition', '+ Add audio', '00:01 / 00:08', 'Keyframes', 'Add keyframe', 'Clip tools', 'Split', 'Delete', 'Duplicate', 'Select', 'Cut gaps', 'Edit', 'Editor tools', 'Edit', 'Audio', 'Text', 'Overlay', 'Filters', 'Adjust', 'Chroma key', 'Captions', 'Stickers', 'Transcript', 'Aspect ratio', 'Background', 'Template', 'Export']
+[11:35:04] tapping Low (133,1842) then Export video (541,2173)
+[11:35:12] export running +6.5s; texts: ['Export settings', 'Export', 'Export video', 'Exporting — encoding', '70%']
+[11:35:17] EXPORT COMPLETE at +11.7s
+[11:35:17] status text: ['Export settings', 'Export', 'Export video', 'Saved to Gallery — Movies/Cutlyra. Open Photos or Gallery to play or share your video.']
+[11:35:22] MediaStore top rows:
+Row: 0 _id=1000000022, _display_name=Cutlyra-c25af845-21d4-4479-92e0-929ef7290816.mp4, relative_path=Movies/Cutlyra/, duration=8916, width=720, height=720, _size=2781708, date_added=1798524314
+Row: 1 _id=1000000019, _display_name=ps16k-fixture.mp4, relative_path=Movies/, duration=8963, width=720, height=720, _size=1929016, date_added=1798375558
+[11:35:22] NEWEST CUTLYRA EXPORT: id=1000000022 name=Cutlyra-c25af845-21d4-4479-92e0-929ef7290816.mp4 duration=8916ms 720x720 size=2781708
+[11:35:22] pulled C:\Users\Pavithran R A\Downloads\cutlyra\qa-evidence\ps16k-20261226\a12-export.mp4 -> 2781708 bytes
+[11:35:23] ffprobe exit=0
+{
+    "streams": [
+        {
+            "codec_name": "aac",
+            "codec_type": "audio",
+            "sample_rate": "22050",
+            "channels": 1,
+            "r_frame_rate": "0/0",
+            "avg_frame_rate": "0/0",
+            "nb_read_frames": "191"
+        },
+        {
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 720,
+            "height": 720,
+            "pix_fmt": "yuv420p",
+            "r_frame_rate": "30/1",
+            "avg_frame_rate": "30/1",
+            "nb_read_frames": "266"
+        }
+    ],
+    "format": {
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "duration": "8.866667",
+        "size": "2781708",
+        "bit_rate": "2509811"
+    }
+}
+[11:35:23] full decode check exit=0 stderr=''
+[11:35:23] FINISH SCRIPT EXIT 0

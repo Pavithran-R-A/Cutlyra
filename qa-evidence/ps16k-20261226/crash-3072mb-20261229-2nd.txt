@@ -1,0 +1,124 @@
+A12 / 16 KB emulator - Chromium MemoryInfra SIGTRAP, second crash at -memory 3072 (2026-12-29)
+=================================================================================================
+
+Environment: same cold-boot session as crash-3072mb-20261229.txt (AVD cutlyra_ps16k, -memory 3072,
+-no-snapshot, PAGE_SIZE 16384, WebView 124.0.6367.219, app.cutlyra.editor 0.1.1 versionCode 2).
+No reboot between the two crashes.
+
+Sequence (attempt 2, same emulator session, system settled after the first crash):
+  app relaunched 11:23:41 IST -> projects screen -> "+ New project" -> editor opened in 5.8 s,
+  "Add clip" ready in 9.3 s -> Add clip -> DocumentsUI picker (already at sdk_gphone16k_x86_64/Movies)
+  -> tapped the "ps16k-fixture.mp4" file label -> returned to editor, clip imported and selected:
+  "ps16k-fixture.mp4, 9.0s, selected" (ToggleButton), readout "00:00 / 00:08", trim handles,
+  Clip tools row (Split/Delete/Duplicate/Select/Cut gaps/Edit) + Editor tools row present.
+  -> tapped empty timeline space at (300,1500): deselected, Clip tools row gone.
+  -> Play tapped at (430,1384); playback advanced to the end ("00:08 / 00:08", toggle back to
+     Play after a second Play/Pause cycle); the preview frame rendered the fixture color bars;
+     logcat shows cr_MediaCodecBridge c2.goldfish.h264.decoder + AAudio stream opened at 11:26:21.
+  -> While the editor sat idle at 00:08 / 00:08 (the next screenshots were being captured),
+     app process 7483 died at 11:27:06.5 (process uptime 203 s).
+
+Crash (logcat main buffer, 12-29 11:27:06.505 IST):
+
+12-29 11:27:06.505 F/libc    ( 7483): Fatal signal 5 (SIGTRAP), code 128 (SI_KERNEL), fault addr 0x0 in tid 7530 (MemoryInfra), pid 7483 (.cutlyra.editor)
+12-29 11:27:06.993 F/DEBUG   ( 9861): *** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+12-29 11:27:06.993 F/DEBUG   ( 9861): Build fingerprint: 'google/sdk_gphone16k_x86_64/emu64xa16k:15/AE3A.240806.043/12960925:userdebug/dev-keys'
+12-29 11:27:06.994 F/DEBUG   ( 9861): Revision: '0'
+12-29 11:27:06.994 F/DEBUG   ( 9861): ABI: 'x86_64'
+12-29 11:27:06.994 F/DEBUG   ( 9861): Timestamp: 2026-12-29 11:27:06.628668765+0530
+12-29 11:27:06.994 F/DEBUG   ( 9861): Process uptime: 203s
+12-29 11:27:06.994 F/DEBUG   ( 9861): Page size: 16384 bytes
+12-29 11:27:06.994 F/DEBUG   ( 9861): Cmdline: app.cutlyra.editor
+12-29 11:27:06.994 F/DEBUG   ( 9861): pid: 7483, tid: 7530, name: MemoryInfra  >>> app.cutlyra.editor <<<
+12-29 11:27:06.994 F/DEBUG   ( 9861): uid: 10207
+12-29 11:27:06.994 F/DEBUG   ( 9861): signal 5 (SIGTRAP), code 128 (SI_KERNEL), fault addr 0x0000000000000000
+12-29 11:27:06.994 F/DEBUG   ( 9861):     rax 746e756f63666572  rbx 000023e60046d7f0  rcx 0000000000000000  rdx 000000000000008c
+12-29 11:27:06.994 F/DEBUG   ( 9861):     r8  000023e60046d7f0  r9  0000000000000000  r10 00007fbe8ebc0f51  r11 0000000000000246
+12-29 11:27:06.994 F/DEBUG   ( 9861):     r12 00007fbe9635fe40  r13 0000000000000001  r14 000023e6004040a0  r15 000023e60046d87c
+12-29 11:27:06.994 F/DEBUG   ( 9861):     rdi 00007fbe0adf014c  rsi 0000000000000000
+12-29 11:27:06.994 F/DEBUG   ( 9861):     rbp 0000000000000090  rsp 00007fbe0adf0140  rip 00007fbe92640194
+12-29 11:27:06.994 F/DEBUG   ( 9861): 17 total frames
+12-29 11:27:06.994 F/DEBUG   ( 9861): backtrace:
+12-29 11:27:06.994 F/DEBUG   ( 9861):       #00 pc 0000000003edc194  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.994 F/DEBUG   ( 9861):       #01 pc 000000000290912b  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.994 F/DEBUG   ( 9861):       #02 pc 0000000005439d6e  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.994 F/DEBUG   ( 9861):       #03 pc 00000000053e953b  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.994 F/DEBUG   ( 9861):       #04 pc 0000000002cc669d  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.994 F/DEBUG   ( 9861):       #05 pc 000000000284c8ea  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.994 F/DEBUG   ( 9861):       #06 pc 000000000295665f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.994 F/DEBUG   ( 9861):       #07 pc 00000000028d9390  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.994 F/DEBUG   ( 9861):       #08 pc 000000000540ce3f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.994 F/DEBUG   ( 9861):       #09 pc 0000000002984c5f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.994 F/DEBUG   ( 9861):       #10 pc 00000000028ddd7e  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.994 F/DEBUG   ( 9861):       #11 pc 00000000028dd99d  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.994 F/DEBUG   ( 9861):       #12 pc 00000000028dd824  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.996 F/DEBUG   ( 9861):       #13 pc 00000000028c62af  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.996 F/DEBUG   ( 9861):       #14 pc 000000000291fab9  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:27:06.996 F/DEBUG   ( 9861):       #15 pc 000000000006d62a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58) (BuildId: eb58b4d427279994f00c0e1818477e4f)
+12-29 11:27:06.996 F/DEBUG   ( 9861):       #16 pc 0000000000060348  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+56) (BuildId: eb58b4d427279994f00c0e1818477e4f)
+
+Activity/process lifecycle:
+12-29 11:27:07.049 W/ActivityTaskManager(  592):   Force finishing activity app.cutlyra.editor/.MainActivity
+12-29 11:27:07.130 I/Zygote  (  390): Process 7483 exited due to signal 5 (Trap)
+12-29 11:27:07.212 I/ActivityManager(  592): Process com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 (pid 7531) has died: fg  BTOP
+12-29 11:27:07.237 I/ActivityManager(  592): Process app.cutlyra.editor (pid 7483) has died: fg  TOP 
+12-29 11:27:07.275 I/Zygote  (  919): Process 7531 exited cleanly (0)
+
+Memory conditions around this second crash:
+  /proc/meminfo MemAvailable at 11:27:58 (52 s after the crash): 2,065,720 kB; SwapFree 2,020,016 kB
+  Last lowmemorykiller kill before the crash: 11:25:04.555 (see below); none in 11:25:05-11:27:08.
+  lowmemorykiller kills in the whole buffer: 155; last 3:
+    12-29 11:24:57.292 I/lowmemorykiller(  176): Kill 'com.google.android.apps.messaging' (8221), uid 10142, oom_score_adj 905 to free 148452kB rss, 26672kB swap; reason: min watermark is breached
+    12-29 11:25:04.456 I/lowmemorykiller(  176): Kill 'com.google.android.apps.wellbeing' (8676), uid 10133, oom_score_adj 905 to free 104708kB rss, 26928kB swap; reason: min watermark is breached
+    12-29 11:25:04.555 I/lowmemorykiller(  176): Kill 'com.google.android.settings.intelligence' (8905), uid 10139, oom_score_adj 905 to free 97132kB rss, 26800kB swap; reason: min watermark is breached even after kill
+
+What was the app doing just before the crash (same pid 7483):
+12-29 11:26:40.925 E/chromium( 7483): [ERROR:shared_image_manager.cc(325)] SharedImageManager::ProduceMemory: Trying to Produce a Memory representation from a non-existent mailbox.
+12-29 11:26:40.925 E/chromium( 7483): [ERROR:shared_image_manager.cc(222)] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+12-29 11:26:40.926 E/chromium( 7483): [ERROR:raster_decoder.cc(2033)] [.RendererMainThread-0x3f2c010bbe00]GL ERROR :GL_INVALID_VALUE : glCopySubTexture: unknown source image mailbox.
+12-29 11:26:40.935 E/chromium( 7483): [ERROR:shared_image_manager.cc(325)] SharedImageManager::ProduceMemory: Trying to Produce a Memory representation from a non-existent mailbox.
+12-29 11:26:40.936 E/chromium( 7483): [ERROR:shared_image_manager.cc(222)] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+12-29 11:26:40.936 E/chromium( 7483): [ERROR:raster_decoder.cc(2033)] [.RendererMainThread-0x3f2c010bbe00]GL ERROR :GL_INVALID_VALUE : glCopySubTexture: unknown source image mailbox.
+12-29 11:26:42.141 E/chromium( 7483): [ERROR:shared_image_manager.cc(325)] SharedImageManager::ProduceMemory: Trying to Produce a Memory representation from a non-existent mailbox.
+12-29 11:26:42.141 E/chromium( 7483): [ERROR:shared_image_manager.cc(222)] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+12-29 11:26:42.141 E/chromium( 7483): [ERROR:raster_decoder.cc(2033)] [.RendererMainThread-0x3f2c010bbe00]GL ERROR :GL_INVALID_VALUE : glCopySubTexture: unknown source image mailbox.
+12-29 11:26:21.357 I/AAudio  ( 7483): AAudioStreamBuilder_openStream() called ----------------------------------------
+12-29 11:26:21.447 I/AAudio  ( 7483): AAudioStreamBuilder_openStream() returns 0 = AAUDIO_OK for s#1 ----------------
+12-29 11:26:30.781 W/cr_MediaCodecBridge( 7483): Releasing: c2.goldfish.h264.decoder
+12-29 11:26:31.137 W/cr_MediaCodecBridge( 7483): Codec released
+12-29 11:26:31.137 I/cr_MediaCodecBridge( 7483): create MediaCodec video decoder, mime video/avc, decoder name c2.goldfish.h264.decoder
+12-29 11:26:32.529 W/cr_MediaCodecBridge( 7483): Releasing: c2.goldfish.h264.decoder
+12-29 11:26:32.544 W/cr_MediaCodecBridge( 7483): Codec released
+12-29 11:26:32.625 I/cr_MediaCodecBridge( 7483): create MediaCodec video decoder, mime video/avc, decoder name c2.goldfish.h264.decoder
+12-29 11:26:40.906 W/cr_MediaCodecBridge( 7483): Releasing: c2.goldfish.h264.decoder
+12-29 11:26:41.218 W/cr_MediaCodecBridge( 7483): Codec released
+12-29 11:26:41.219 I/cr_MediaCodecBridge( 7483): create MediaCodec video decoder, mime video/avc, decoder name c2.goldfish.h264.decoder
+12-29 11:26:42.133 W/cr_MediaCodecBridge( 7483): Releasing: c2.goldfish.h264.decoder
+12-29 11:26:42.153 W/cr_MediaCodecBridge( 7483): Codec released
+12-29 11:26:42.264 I/cr_MediaCodecBridge( 7483): create MediaCodec video decoder, mime video/avc, decoder name c2.goldfish.h264.decoder
+12-29 11:26:43.256 W/cr_MediaCodecBridge( 7483): Releasing: c2.goldfish.h264.decoder
+12-29 11:26:43.264 W/cr_MediaCodecBridge( 7483): Codec released
+
+Comparison with the first crash (crash-3072mb-20261229.txt)
+  - Same faulting thread name and signal: tid "MemoryInfra", SIGTRAP code 128 (SI_KERNEL), fault addr 0.
+  - Same 17-frame backtrace in TrichromeLibrary.apk!libmonochrome_64.so, identical pc offsets:
+    #00 0x3edc194, #01 0x290912b, #02 0x5439d6e, #03 0x53e953b, #04 0x2cc669d, #05 0x284c8ea,
+    #06 0x295665f, #07 0x28d9390, #08 0x540ce3f, #09 0x2984c5f, #10 0x28ddd7e, #11 0x28dd99d,
+    #12 0x28dd824, #13 0x28c62af, #14 0x291fab9, #15/#16 bionic __pthread_start.
+  - Same rax value 0x746e756f63666572 ("refcount" ASCII), same rip 0x7fbe92640194, rbp 0x90.
+  - The isolated WebView sandboxed process (pid 7531, child of the same app) died in the same second
+    and exited cleanly (0) after the app process died.
+  - Crash 1 happened 38 s after process start during a cold-boot LMK storm (155 LMK kills in the
+    buffer, many at 11:20:26-28 and 11:24:56-11:25:04). Crash 2 happened 203 s after process start
+    with no LMK kill in the preceding ~2 minutes and MemAvailable ~2 GB 52 s later.
+  - So the simple "guest is out of memory right now" story does NOT fit crash 2. What fits both:
+    a deterministic fault in Chromium 124's MemoryInfra code path (same stack, same registers),
+    reached when WebView triggers a memory-infra dump (memory-pressure callback after the LMK
+    episodes / periodic dump). Why the trace fires is NOT proven: Chromium 124 on 16 KB pages,
+    emulator software GL, or a plain WebView 124 bug are all still open.
+
+Status of A12 after this crash
+  On this 16 KB AVD: import (DocumentsUI path) PASS, clip selected/trim handles PASS, deselect PASS,
+  playback to end PASS (readout + decoder/audio logs). Split and export were not reached before the
+  crash. The fixture project stays saved on the AVD (app data persisted).
+
