@@ -187,7 +187,7 @@ describe("Pro store", () => {
 	it("does not let an older refresh answer revoke a newer owned answer", async () => {
 		// Two refreshes in flight (startup + restore tap) may resolve out of
 		// order; the stale one must not win.
-		let resolveSlow: ((o: StoreOutcome) => void) | null = null;
+		const deferred: { resolve?: (outcome: StoreOutcome) => void } = {};
 		let calls = 0;
 		const store = createProStore({
 			readCache: () => null,
@@ -197,7 +197,7 @@ describe("Pro store", () => {
 					calls += 1;
 					if (calls === 1) {
 						return new Promise<StoreOutcome>((resolve) => {
-							resolveSlow = resolve;
+							deferred.resolve = resolve;
 						});
 					}
 					return Promise.resolve(ownedOutcome);
@@ -212,7 +212,7 @@ describe("Pro store", () => {
 		await fast;
 		expect(store.getState().pro).toBe(true);
 
-		resolveSlow?.({
+		deferred.resolve?.({
 			kind: "ok",
 			snapshot: { ownedProductIds: [], pendingProductIds: [], purchaseToken: null },
 		});

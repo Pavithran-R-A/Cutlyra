@@ -27,6 +27,8 @@ export const BRAND_KIT_PARAM_KEYS = [
 	"background.color",
 ] as const;
 
+import type { ParamValues } from "@/params";
+
 export type BrandKitParams = Record<string, unknown>;
 
 const MAX_NAME_LENGTH = 40;
@@ -89,6 +91,20 @@ export function applyBrandKit({
 		next["background.color"] = kit.backgroundColor;
 	}
 	return next;
+}
+
+/**
+ * The patch form of a kit: exactly the param keys it owns, and nothing else.
+ * Kept separate from `applyBrandKit` because the command layer needs a
+ * `ParamValues` patch it can merge, not a projection it must re-narrow.
+ */
+export function brandKitPatch({ kit }: { kit: BrandKit }): ParamValues {
+	const patch: ParamValues = { fontFamily: kit.fontFamily, color: kit.color };
+	if (kit.backgroundColor) {
+		patch["background.enabled"] = true;
+		patch["background.color"] = kit.backgroundColor;
+	}
+	return patch;
 }
 
 /**

@@ -52,23 +52,29 @@ export type EntitlementCache = {
  * not a revocation - the user may have bought on another device, so the app
  * asks the store again on the next launch.
  */
-export function cacheToState({ cache }: { cache: EntitlementCache | null }): ProState {
-	// Validate the shape here, not only in the caller: this module is importable
-	// from anywhere via the `@/` alias, and "the caller checks" is one refactor
-	// away from a giveaway.
-	if (
-		!cache ||
-		cache.schema !== 1 ||
-		cache.pro !== true ||
-		(cache.source !== "purchase" && cache.source !== "restore" && cache.source !== "cache")
-	) {
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null;
+}
+
+export function cacheToState({ cache }: { cache: unknown }): ProState {
+	// The argument is `unknown` on purpose: this is the one place that decides
+	// whether a persisted blob is an entitlement, so it must narrow the value
+	// itself rather than trust a caller's type. A wrong schema, a truthy
+	// non-boolean or an unknown source all mean "no entitlement".
+	if (!isRecord(cache)) return INITIAL_PRO_STATE;
+	const value = cache;
+	const knownSource =
+		value.source === "purchase" || value.source === "restore" || value.source === "cache";
+	if (value.schema !== 1 || value.pro !== true || !knownSource) {
 		return INITIAL_PRO_STATE;
 	}
 	return {
 		pro: true,
+		// Knowledge provenance, not history: a cached read is a cache read, and the
+		// store gets the chance to upgrade it on the next refresh.
 		source: "cache",
 		pending: false,
-		verifiedAt: cache.verifiedAt,
+		verifiedAt: typeof value.verifiedAt === "number" ? value.verifiedAt : null,
 		lastError: null,
 	};
 }

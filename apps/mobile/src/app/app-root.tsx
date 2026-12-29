@@ -31,7 +31,12 @@ import {
 import { getNativeBridge } from "@cutlyra/native-bridge";
 import { loadFontAtlas, loadFonts } from "@cutlyra/editor-core/fonts/local-fonts";
 import { useEditor } from "@cutlyra/editor-core/react";
-import { EditorShell, ensurePreviewGpu } from "@cutlyra/mobile-ui";
+import { EditorShell, ensurePreviewGpu, ProPanel } from "@cutlyra/mobile-ui";
+import type { BrandKit } from "@/pro/brand-kit";
+import { applyKitToSelection, selectedTextElementRefs, type ApplyKitResult } from "@/pro/apply-kit";
+import type { ProState } from "@/pro/entitlements";
+import { getProStore } from "../pro/billing";
+import { getKitStore } from "../pro/kit-storage";
 import { installSystemBackNavigation } from "./back-navigation";
 import {
 	archiveFileName,
@@ -93,7 +98,8 @@ type Screen =
 	| { name: "editor" }
 	| { name: "privacy" }
 	| { name: "legal" }
-	| { name: "backup" };
+	| { name: "backup" }
+	| { name: "pro" };
 
 /**
  * Leaving the editor must not silently drop the last edits. Both call sites
@@ -204,6 +210,15 @@ function App() {
 		};
 	}, []);
 
+
+	// Pro: apply the cached entitlement before anything renders, then ask Play in
+	// the background. This is also the acknowledgement retry - a purchase that
+	// completed while the process was dying is acknowledged on this query.
+	useEffect(() => {
+		const store = getProStore();
+		store.hydrate();
+		void store.refresh().catch(() => undefined);
+	}, []);
 	if (screen.name === "editor") {
 		return <EditorShell bootstrap={NOOP_BOOTSTRAP} onBack={leaveEditor} />;
 	}
@@ -216,18 +231,101 @@ function App() {
 	if (screen.name === "backup") {
 		return <BackupRestoreScreen onBack={() => setScreen({ name: "home" })} />;
 	}
+	if (screen.name === "pro") {
+		return <ProScreen onBack={() => setScreen({ name: "home" })} />;
+	}
 	return (
 		<HomeScreen
 			onOpenEditor={() => setScreen({ name: "editor" })}
 			onOpenPrivacy={() => setScreen({ name: "privacy" })}
 			onOpenLegal={() => setScreen({ name: "legal" })}
 			onOpenBackup={() => setScreen({ name: "backup" })}
+			onOpenPro={() => setScreen({ name: "pro" })}
 		/>
 	);
 }
 
+/**
+ * Cutlyra Pro: the only surface that reads the entitlement. It is deliberately
+ * separate from the editor so a lapsed or refunded purchase can never gate
+ * editing, export or recovery.
+ */
+function ProScreen({ onBack }: { onBack: () => void }) {
+	const [state, setState] = useState<ProState>(() => getProStore().getState());
+	const [kits, setKits] = useState<BrandKit[]>(() => getKitStore().list());
+	const [hasTextSelection, setHasTextSelection] = useState(
+		() => selectedTextElementRefs().length > 0,
+	);
+	const [notice, setNotice] = useState<string | null>(null);
+
+	useEffect(() => {
+		const store = getProStore();
+		setState(store.getState());
+		void store.refresh().then(setState).catch(() => undefined);
+		const unsubscribe = store.subscribe(setState);
+		setKits(getKitStore().reload());
+		return unsubscribe;
+	}, []);
+
+	// The panel's Apply button must track the real editor selection: this screen
+	// is separate from the editor, so the selection it styles is whatever the
+	// user left selected before navigating here.
+	useEffect(() => {
+		const editor = EditorCore.getInstance();
+		const sync = () => {
+			setHasTextSelection(selectedTextElementRefs({ editor }).length > 0);
+		};
+		sync();
+		return editor.selection.subscribe(sync);
+	}, []);
+
+	const applyKit = (kit: BrandKit) => {
+		const editor = EditorCore.getInstance();
+		const result = applyKitToSelection({ kit, editor });
+		setNotice(describeApply(result, kit));
+	};
+
+	return (
+		<main className="kc-privacy" data-cutlyra-theme="cutlyra-dark">
+			<header className="kc-privacy__header">
+				<button type="button" className="kc-privacy__back" onClick={onBack} aria-label="Back to projects">
+					←
+				</button>
+				<h1>Cutlyra Pro</h1>
+			</header>
+			<div className="kc-privacy__body">
+				<ProPanel
+					state={state}
+					kits={kits}
+					hasTextSelection={hasTextSelection}
+					onBuy={() => void getProStore().buy().then(setState).catch(() => undefined)}
+					onRestore={() =>
+						void getProStore().restore().then(setState).catch(() => undefined)
+					}
+					onApplyKit={applyKit}
+				/>
+				{notice && (
+					<p className="kc-pro__notice" role="status">
+						{notice}
+					</p>
+				)}
+			</div>
+		</main>
+	);
+}
+
+function describeApply(result: ApplyKitResult, kit: BrandKit): string {
+	if (result.status === "applied") {
+		const noun = result.applied === 1 ? "clip" : "clips";
+		return `${kit.name} applied to ${result.applied} text ${noun} — Undo to revert.`;
+	}
+	if (result.status === "no-text-selection") return "Select a text clip to apply a kit.";
+	return "Nothing is selected.";
+}
+
 function HomeScreen({
 	onOpenEditor,
+	onOpenPro,
 	onOpenPrivacy,
 	onOpenLegal,
 	onOpenBackup,
@@ -236,6 +334,7 @@ function HomeScreen({
 	onOpenPrivacy: () => void;
 	onOpenLegal: () => void;
 	onOpenBackup: () => void;
+	onOpenPro: () => void;
 }) {
 	const editor = useEditor();
 	// CRITICAL finding #2 of the 2026-08-18 test sweep ("saved projects never
@@ -361,6 +460,10 @@ function HomeScreen({
 				<span aria-hidden="true">•</span>
 				<button type="button" className="kc-home__legal-link" onClick={onOpenPrivacy}>
 					Privacy
+				</button>
+				<span aria-hidden="true">•</span>
+				<button type="button" className="kc-home__legal-link" onClick={onOpenPro}>
+					Cutlyra Pro
 				</button>
 				<span aria-hidden="true">•</span>
 				<button type="button" className="kc-home__legal-link" onClick={onOpenLegal}>

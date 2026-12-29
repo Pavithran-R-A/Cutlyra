@@ -23,8 +23,6 @@ const CACHE_KEY = "cutlyra.pro.entitlement.v1";
 
 type BillingPluginResult = Awaited<ReturnType<typeof billingBridge.getEntitlement>>;
 
-/** A purchase sheet that is still open when the app dies must not hang the UI. */
-const PURCHASE_START_TIMEOUT_MS = 15_000;
 
 function toOutcome(result: BillingPluginResult): StoreOutcome {
 	if (!result.available) {
@@ -55,24 +53,20 @@ export function createCapacitorBillingPort(): ProStorePort {
 		},
 		async purchase(productId: string): Promise<PurchaseStart> {
 			try {
-				const started = await Promise.race([
-					billingBridge.purchase(productId),
-					new Promise<never>((_, reject) =>
-						setTimeout(
-							() => reject(new Error("purchase_timeout")),
-							PURCHASE_START_TIMEOUT_MS,
-						),
-					),
-				]);
-				return started?.started ? { kind: "started" } : { kind: "pending" };
+				// The plugin settles this promise only when Play has an answer:
+				// PURCHASED, PENDING, cancelled or an error. There is deliberately
+				// no client-side timeout - a slow card, a bank challenge or a
+				// parental approval can legitimately take minutes, and timing it out
+				// showed a paying user a failure. Process death is handled at boot
+				// instead: the store is asked again and anything unacknowledged is
+				// acknowledged then.
+				const result = await billingBridge.purchase(productId);
+				return result?.started ? { kind: "started" } : { kind: "pending" };
 			} catch (error) {
 				const message = error instanceof Error ? error.message : "purchase_failed";
-				// Owning the product already is success, not failure: Play refuses a
-				// second purchase of a non-consumable with ITEM_ALREADY_OWNED, and the
-				// user should simply end up Pro after the refresh that follows.
+				// Owning it already is success: end up Pro via the refresh that follows.
 				if (message.includes("ITEM_ALREADY_OWNED")) return { kind: "started" };
-				// A cancelled sheet is the most common path and is not an error the
-				// user needs shouted at them.
+				// The user closing the sheet is not an error worth shouting about.
 				return { kind: "failed", message };
 			}
 		},

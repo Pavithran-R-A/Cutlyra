@@ -42,8 +42,14 @@ reject any diff that leaks outside those four keys.
 ## 3. Play Billing integration
 
 - **Native**: `apps/mobile/android/app/src/main/java/app/cutlyra/editor/billing/CutlyraBillingPlugin.kt`
-  (Capacitor plugin, Play Billing 7.1.1). It only reports facts: owned product ids,
+  (Capacitor plugin, Play Billing **8.0.0**). It only reports facts: owned product ids,
   pending product ids, purchase token, or the store's error code.
+- **Why 8.0.0 and not 7.1.1**: Google's migration guidance is that Billing Library 7
+  can no longer be used to publish app updates after 1 November 2026, and new apps must
+  target a supported version. Staying on 7.1.1 would have produced a candidate that
+  could not be uploaded. Migrating now cost two API adaptations, both mechanical:
+  `queryProductDetailsAsync` yields a `ProductDetailsResult` with a *nullable*
+  `productDetailsList`, and connection recovery is `enableAutoServiceReconnection()`.
 - **Seam**: `packages/native-bridge/src/billing.ts` is the only file that touches
   `@capacitor/*` for billing (the repo bans Capacitor imports outside native-bridge, and
   lint enforces it — this was a real finding while building it).
@@ -51,18 +57,50 @@ reject any diff that leaks outside those four keys.
   (cache + port). Entitlement is decided in TypeScript so it is testable without Android
   and identical across platforms.
 - **Acknowledgement**: a purchase is acknowledged inside the plugin as soon as Play
-  reports `PURCHASED`, so an interrupted UI cannot cause an auto-refund.
+  reports `PURCHASED`, so an interrupted UI cannot cause an auto-refund. Acknowledgement
+  is retried by design rather than once: the Pro store refreshes on every boot, and
+  `refresh()` re-acknowledges anything the account owns but Play still reports as
+  unacknowledged. A failed ack therefore retries on the next launch instead of silently
+  triggering a refund after three days.
+- **No timeout on the purchase sheet.** An earlier implementation raced the plugin call
+  against a 15-second timer. That is wrong on a real store: the sheet can legitimately
+  stay open for minutes (add-card flow, bank step-up, delayed approval), and losing the
+  race produced a false "purchase failed" while Play was still working. The purchase now
+  awaits the plugin's settled call, which resolves in `onPurchasesUpdated`.
+- **Process death mid-purchase** is not a special case: there is nothing to resume
+  locally, so the next boot's refresh asks Play what the account actually owns. The state
+  that matters lives in Play, not in the app.
+- **`ITEM_ALREADY_OWNED`** maps to "purchase started", not to an error: the account owns
+  the item, so the UI moves straight to the owned state rather than showing a failure.
 - **Localized pricing**: the sheet is Play's own, so the price shown is the localized one
   for the user's country. The app never hardcodes a price; the panel says "Unlock Pro" and
   the store sheet carries the amount.
 - **Restore / reinstall / refund / pending** are handled by
   `reduceStoreOutcome` (see §4) and covered by tests.
 
-Server-side receipt verification is **not** used: it requires infrastructure and a
-paid backend, which this project does not have. What this means honestly: a rooted
-device that patches the app can fake entitlement. Nothing in the app's value (projects,
-media, exports) is secret, so the exposure is limited to the Pro features themselves.
-This is documented as a known limitation rather than hidden.
+### Purchase-token verification and tampering (honest limits)
+
+The client is the only verifier today. Concretely:
+
+- The plugin returns the purchase token, and the TypeScript layer decides entitlement
+  from what Play reports. On a rooted device with a patched WebView an attacker can
+  forge that answer. **Only the Pro features are exposed** (brand kits today, templates
+  and batch export when they exist) — projects, media, editing, export and recovery are
+  free and ungated, so a forged entitlement gains styling, not user data.
+- The token is stored next to the entitlement flag purely as evidence for a future
+  server check; it is not a secret and grants nothing on its own.
+- Acknowledge-then-verify ordering matters: the item is acknowledged so the user is not
+  auto-refunded, which means Play considers the purchase final even if the client later
+  fails to persist it. The boot refresh is what heals that case.
+
+**Recommended zero-cost verification upgrade, when it is worth it.** Google's
+`purchases.products.get` (Android Publisher API) with a service account is the
+authoritative check. It does not require an always-on server: a scheduled GitHub Action
+(or a manual release-time run) can pull the purchase tokens the app writes to a
+user-chosen export and verify `purchaseState == 0` plus `acknowledgementState == 1`.
+This stays inside the zero-budget constraint and gives a real verdict for refunds and
+chargebacks, at the cost of being asynchronous rather than in-app. It is **not
+implemented** — it needs a Play Console service account that does not exist yet.
 
 ## 4. Offline and unlock-safety rules
 
@@ -80,6 +118,26 @@ exports. Only brand kits/templates/batch export consult `state.pro`.
 | Definitive "not owned" (refund) | The only revoking path; message "Purchase is no longer active on this account" |
 | Corrupt / future-schema cache | Read as no entitlement (never grants), app keeps working |
 | Cache write fails (private mode) | Works for the session; no crash |
+| Stale refresh (older answer arrives last) | Ignored: a refresh that started earlier can never revoke a newer owned answer (regression-tested) |
+
+### Where Pro lives in the app
+
+- Entry point: the **Cutlyra Pro** button in the home footer → `Screen` name `pro` →
+  `ProScreen`, which reuses the existing `kc-privacy` page shell (same as Backup &
+  restore) and renders `ProPanel`.
+- Boot: `AppRoot` hydrates the cached entitlement and then calls `refresh()` once, so a
+  reinstall with a live purchase unlocks Pro without the user pressing anything. That
+  same refresh is the acknowledgement retry described above.
+- Brand kits persist through `apps/mobile/src/pro/kit-storage.ts` (localStorage), which
+  wraps `packages/editor-core/src/pro/brand-kits-store.ts` — schema-versioned, tolerant
+  of the older bare-array shape, capped at 50 kits, and never throws on corrupt input.
+- **Applying a kit is a real edit.** `packages/editor-core/src/pro/apply-kit.ts` reads
+  the live selection, keeps only text clips, and dispatches ONE `UpdateElementsCommand`
+  for the whole selection. Consequences that are tested rather than assumed: multi-clip
+  apply is a single undo step, undo restores every clip, redo re-applies, params the kit
+  does not own are preserved, and a video-only selection writes nothing. The panel's
+  Apply button is enabled from the same predicate the command uses, so the two cannot
+  disagree.
 
 ## 5. Network behaviour (privacy + Data Safety delta)
 
@@ -128,14 +186,38 @@ All in `packages/editor-core/src/pro/__tests__` and
 | never lock out | `ignores a cached non-entitlement on read`, `does not let a corrupt cache grant Pro`, `keeps Pro when the store cannot be reached` |
 | UI gate | `ProPanel` 5 cases: inactive→buy+restore, active→kits+apply, no selection→disabled, pending→inert, offline→no upsell |
 | brand kit purity | 6 cases: validation, four-key projection, no background when absent, no mutation, diff guard, idempotence |
+| brand kit store | 8 cases: parse/serialize round-trip, bare-array migration, unknown schema refused, cap at 50, corrupt input never throws |
+| kit application (real engine) | 10 cases: writes the kit's keys, preserves foreign params, no invented background, multi-clip single undo, redo, listener notification, video-only no-op, mixed selection styles text only, empty selection, panel/command agreement |
+| stale response | `does not let an older refresh answer revoke a newer owned answer` (fails without the guard) |
+| cache shape | `ignores a cached non-entitlement on read`, `does not let a corrupt cache grant Pro` — the cache reader takes `unknown` and narrows |
 
-## 7. What is not done (honest scope)
+## 7. Play product configuration (owner action, not code)
 
-1. **No device/store verification.** Play requires a configured in-app product and a
-   licence-tester account; neither exists yet, so purchase, restore and refund have only
-   been proven against a fake store port. Marked BLOCKED, not PASS.
-2. **Templates and batch export are designed, not implemented.** The panel lists only
-   brand kits today.
-3. **App-level wiring** (mounting `ProPanel`, persisting kits, calling the text-update
-   command) is the next commit; the components and domain are ready.
-4. **Server receipt validation** is out of scope for a zero-cost release (see §3).
+| Field | Value |
+| --- | --- |
+| Product ID | `cutlyra_pro` |
+| Type | One-time product, **non-consumable** (not a subscription) |
+| Price | Set in Play Console, localized by Play — the app never hardcodes a price and shows the store's localized string |
+| Entitlement | Permanent once acknowledged; restored on reinstall by the boot refresh |
+| Refunds | Play-side. A definitive "not owned" revoke is the only path that removes Pro |
+
+Steps that only the owner can do: create the product in Play Console → activate it → add
+the licence tester(s) → upload the candidate to a testing track. Until then purchase,
+restore and refund stay **BLOCKED** (no product exists to buy).
+
+## 8. What is not done (honest scope)
+
+1. **No real-store verification.** Purchase, restore, pending, refund and reinstall have
+   been proven against a fake store port and the real Kotlin plugin compiles, but no
+   transaction has ever run against Play: there is no `cutlyra_pro` product and no
+   licence tester. Marked BLOCKED, not PASS.
+2. **Templates and batch export are designed, not implemented.** The panel lists brand
+   kits only.
+3. **Brand-kit creation has no UI yet.** Kits persist, list and apply; creating one is
+   still a code-level operation (`brand-kits-store` CRUD + `kit-storage`). A "New kit"
+   form is the next slice.
+4. **iOS has no billing path.** The bridge is Android-only; on iOS Pro stays inactive
+   and nothing is locked (consistent with §4).
+5. **Server receipt validation** is not implemented (see §3 for the zero-cost option).
+6. **No device verification of the Pro screen** on an installed build this cycle — see
+   the mission report for what that leaves open.

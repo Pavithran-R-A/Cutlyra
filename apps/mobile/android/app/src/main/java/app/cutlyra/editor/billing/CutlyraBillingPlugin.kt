@@ -51,6 +51,8 @@ class CutlyraBillingPlugin : Plugin(), PurchasesUpdatedListener {
             .enablePendingPurchases(
                 PendingPurchasesParams.newBuilder().enableOneTimeProducts().build(),
             )
+            // 8.x: let Play reconnect itself instead of failing the next call.
+            .enableAutoServiceReconnection()
             .build()
     }
 
@@ -172,12 +174,17 @@ class CutlyraBillingPlugin : Plugin(), PurchasesUpdatedListener {
                 val params = QueryProductDetailsParams.newBuilder()
                     .setProductList(listOf(product))
                     .build()
-                billing.queryProductDetailsAsync(params) { result, detailsList ->
-                    if (result.responseCode != BillingClient.BillingResponseCode.OK || detailsList.isEmpty()) {
+                billing.queryProductDetailsAsync(params) { result, productDetailsResult ->
+                    // Billing 8 returns ProductDetailsResult, whose list is nullable.
+                    val detailsList = productDetailsResult.productDetailsList
+                    if (
+                        result.responseCode != BillingClient.BillingResponseCode.OK ||
+                        detailsList.isNullOrEmpty()
+                    ) {
                         call.reject("product_unavailable:" + responseName(result))
                         return@queryProductDetailsAsync
                     }
-                    val details: ProductDetails = detailsList[0]
+                    val details: ProductDetails = detailsList.first()
                     val flowParams = BillingFlowParams.newBuilder()
                         .setProductDetailsParamsList(
                             listOf(

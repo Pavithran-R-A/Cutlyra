@@ -172,3 +172,22 @@ Owner: confirm each line; the Data Safety form is submitted only by the owner in
       authorises an upload.
 
 Owner decision (date / initials): ____________________
+
+## Addendum — Pro-enabled builds (branch `feat/cutlyra-pro`)
+
+The rows above describe the **submitted 0.1.1 production candidate**, which contains no
+billing code and for which row 5 ("Financial info — no billing library, no purchases") is
+accurate. They must NOT be reused verbatim for a Pro-enabled release: that build does
+link Google Play Billing, so row 5 becomes misleading if left as-is.
+
+For a Pro-enabled submission the truthful answers are:
+
+| Question | Answer |
+| --- | --- |
+| Does the app collect or share Financial info? | **No — by the developer.** Purchases are processed entirely by Google Play. Cutlyra stores only the resulting entitlement (a boolean, a source label, a timestamp, the purchase token) in local app storage. No payment details, name, address or email reach the app. |
+| Payments declaration (App content) | **Yes** — the app offers a one-time in-app digital purchase (`cutlyra_pro`), processed by Google Play Billing. |
+| New network behaviour | The Play Billing client talks to Google Play services. Still no Cutlyra server, no analytics, no ads, no telemetry, no account. Editing remains fully offline. |
+| Data deletion | Unchanged: uninstalling / clearing app data removes the local entitlement cache; the purchase itself is restored from Play. |
+
+Privacy-policy text for a Pro-enabled release must include the "Purchases" paragraph
+drafted in `PRO_MONETIZATION.md` §5 before that build is submitted.

@@ -19,6 +19,7 @@ export { CcSlider } from "./components/slider";
 export { SegmentedControl, type SegmentDef } from "./components/segmented-control";
 export { ExportButton } from "./components/export-button";
 export { ProgressOverlay } from "./components/progress-overlay";
+export { ProPanel, type ProPanelProps } from "./components/pro/pro-panel";
 
 export {
 	KeyframeDiamondIcon,
