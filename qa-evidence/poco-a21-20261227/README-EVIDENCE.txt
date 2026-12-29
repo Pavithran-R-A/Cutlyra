@@ -16,16 +16,18 @@ MATRIX
   import media ................. PASS  system Photo Picker -> "Video taken ...
                                         with duration 00:06" -> Done; timeline
                                         showed 00:00 / 00:06 and the clip name
-  edit (split) ................. PASS with a caveat: with the playhead at 00:00
+  edit (split) ................. NOT DEMONSTRATED: with the playhead at 00:00
                                         Split is a no-op (still one clip, still
                                         00:00 / 00:06). Splitting at the very
                                         start of a clip is correctly refused,
                                         but this run did NOT demonstrate a
                                         successful split at a mid-clip playhead
-  playback ..................... NOT VERIFIED  tapping Play and Next frame did
-                                        not advance the timecode in this run;
-                                        no audio was heard by the automation and
-                                        playback is not claimed
+  playback ..................... PASS  Play advanced the timeline readout
+                                        00:00 -> 00:02 -> 00:06 and stopped at
+                                        the end, with the toggle returning to
+                                        "Play". The earlier NOT VERIFIED was a
+                                        sampling artefact: a 6 s clip finishes
+                                        between 1.2 s polls
   export ....................... PASS  Export -> Low -> Export video; Gallery
                                         178 -> 179; file pulled and validated:
                                         h264 640x480 @ 5/1, 30 frames, AAC
@@ -36,9 +38,22 @@ MATRIX
                                         the project list still shows
                                         "0:06 Project 5" and reopening it
                                         restores 00:00 / 00:06 with its clip
-  backup & restore ............ NOT RUN  the "Backup & restore" entry point was
-                                        located on the project list; the flow was
-                                        not exercised in this session
+  backup ....................... PASS  Backup & restore -> Project 5 -> Back up
+                                        -> SAF save to Downloads. Archive
+                                        "Project 5 backup 2026-12-29.cutlyra-backup",
+                                        1,055,376 B, pulled and validated:
+                                        5 entries (project.json 49,625 B,
+                                        proxy.mp4 1,406,751 B, proxy.wav,
+                                        source.wav, manifest.json 1,520 B),
+                                        zipfile.testzip() clean. UI confirmed
+                                        '"Project 5 backup 2026-12-29.cutlyra-backup" saved.'
+  restore ...................... PARTIAL  Restore archive... -> SAF picker ->
+                                        selected the archive -> returned to the
+                                        Backup & restore screen, which now lists
+                                        TWO "Project 5" rows, consistent with a
+                                        restored copy being created. NOT
+                                        confirmed by re-opening the project list
+                                        or the restored project's contents
   sharing ..................... NOT RUN  no share flow exercised
 
 DATA SAFETY
@@ -54,4 +69,14 @@ DEFECTS
   (logcat -b crash count for the package: 0).
 
 NOT CLOSED
-  A21 is NOT fully closed: playback and backup/restore remain unverified.
+  A21 is NOT fully closed:
+    - no successful split at a mid-clip playhead was demonstrated. The transport
+      bar (Previous frame / Next frame) is replaced by the clip action row while a
+      clip is selected, and the playhead sat at the clip end where Split is
+      correctly unavailable, so this run never reached a valid split state.
+    - restore is PARTIAL as described above.
+    - no sharing flow was exercised.
+
+ARTEFACTS
+  a21-export.mp4                     exported video (validated)
+  project5-backup.cutlyra-backup     the backup archive (validated)
