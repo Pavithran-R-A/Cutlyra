@@ -103,3 +103,40 @@ One of:
 Any of them runs the same representative workflow this candidate already
 qualifies elsewhere (startup, import, edit, preview, transcription, export,
 reopen) and records `getconf PAGE_SIZE = 16384` in the evidence.
+
+## 2026-12-29 — first 16 KB runtime evidence, and where the SIGTRAP lives
+
+The image the gap above asked for was already on this machine:
+`sdk_gphone16k_x86_64` (API 35) reports `getconf PAGE_SIZE` -> **16384**. The
+runtime half is therefore not blocked by hardware; the earlier note was wrong
+about that and is corrected here.
+
+Run on that image, candidate `3aa3a0508a93` (`app.cutlyra.editor.rc3`,
+sha256 `8f949e2da4fd7311d322664f4c6a2c8da412d1a4907ccfd45a505d94f8e6dc4d`):
+
+- install `Success`, cold start, first-run gate, home, and Pro screen navigation
+  all worked; the app process was alive and responsive afterwards.
+- the WebView bundle identity was verified inside the installed APK
+  (`verify_web_bundle.py apk` -> OK for the exact commit).
+
+**The SIGTRAP reproduces, and it is not in Cutlyra code.** The crash buffer
+contains the same signature for two different builds (the `app.cutlyra.editor`
+0.1.1 install and the rc3 candidate):
+
+```
+signal 5 (SIGTRAP), code 128 (SI_KERNEL)
+page size: 16384 bytes
+name: MemoryInfra  >>> app.cutlyra.editor.rc3 <<<
+#00..#14  TrichromeLibrary.apk!libmonochrome_64.so
+```
+
+The faulting thread is **Chromium's `MemoryInfra`**, inside the emulator's
+Trichrome/WebView library, on a 16 KB image. No Cutlyra frame appears in any
+backtrace. So the current best explanation is a WebView/16 KB interaction in
+this emulator image, not an app defect — but it is still *unproven*: one image
+and two samples cannot distinguish "Chromium bug on x86_64 page-size 16 KB"
+from "this app triggers it".
+
+What would settle it: the same workflow on a 16 KB image with a different
+WebView version (or a physical 16 KB device). Evidence:
+`qa-evidence/pro-monetization-20261229/02-crash-buffer-16kb.txt`.
