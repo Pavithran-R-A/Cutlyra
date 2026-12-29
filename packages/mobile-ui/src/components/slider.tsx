@@ -1,4 +1,3 @@
-import { useId } from "react";
 import { Slider as SliderPrimitive } from "radix-ui";
 import { cn } from "../lib/cn";
 
@@ -36,13 +35,13 @@ export function CcSlider({
 	"aria-label": ariaLabel,
 	...rest
 }: CcSliderProps) {
-	// D-033: Radix puts aria-label only on the Root wrapper, not on the
-	// role="slider" thumb, so every panel slider used to reach Android's
-	// accessibility tree unnamed. The thumb is named through
-	// aria-labelledby (Chromium maps a related-element name to the node name;
-	// an attribute name on a slider lands in the supplemental description
-	// instead), pointing at a real text node in the same component.
-	const labelId = useId();
+	// D-033 (WebView 159): Radix puts aria-label only on the Root wrapper,
+	// not on the role="slider" thumb, so every panel slider used to reach
+	// Android's accessibility tree unnamed. On Chromium 159 a role=slider is
+	// named by BOTH an aria-label and a real text child (the child text is
+	// what lands in the node name; aria-label alone and aria-labelledby both
+	// leave the SeekBar unnamed). The thumb therefore carries aria-label and
+	// its own sr-only text node.
 	return (
 		<SliderPrimitive.Root
 			className={cn("cc-slider", className)}
@@ -59,10 +58,9 @@ export function CcSlider({
 			<SliderPrimitive.Track className="cc-slider__track">
 				<SliderPrimitive.Range className="cc-slider__range" />
 			</SliderPrimitive.Track>
-			<SliderPrimitive.Thumb className="cc-slider__thumb" aria-labelledby={labelId} />
-			<span id={labelId} className="cc-sr-only">
-				{ariaLabel}
-			</span>
+			<SliderPrimitive.Thumb className="cc-slider__thumb" aria-label={ariaLabel}>
+				<span className="cc-sr-only">{ariaLabel}</span>
+			</SliderPrimitive.Thumb>
 		</SliderPrimitive.Root>
 	);
 }

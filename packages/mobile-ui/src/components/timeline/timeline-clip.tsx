@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { TimelineClipVM } from "../../timeline/types";
 import { pixelsToTime, timeToPixels } from "../../timeline/time-scale";
 import {
@@ -385,12 +385,6 @@ export function TimelineClip({
 
 	const durationLabel = formatClipDuration({ durationSec: effectiveDurationSec });
 	const highlighted = isSelected || Boolean(isInSelection);
-	// D-033: this clip is an aria-pressed toggle (Android ToggleButton), so
-	// its name must come from referenced text nodes rather than aria-label.
-	// Referencing the two spans explicitly also keeps the trim sliders'
-	// labels out of the clip's own name.
-	const clipLabelId = useId();
-	const clipSummaryId = useId();
 
 	return (
 		<div
@@ -400,36 +394,44 @@ export function TimelineClip({
 			onPointerMove={handleClipPointerMove}
 			onPointerUp={handleClipPointerEnd}
 			onPointerCancel={handleClipPointerEnd}
-			role="button"
-			tabIndex={0}
-			aria-labelledby={`${clipLabelId} ${clipSummaryId}`}
-			aria-pressed={highlighted}
 		>
-			{(clip.kind === "video" || clip.kind === "image") && (
-				<ClipFilmstrip
-					clip={clip}
-					widthPx={widthPx}
-					pixelsPerSecond={pixelsPerSecond}
-					viewStartSec={viewStartSec}
-					viewEndSec={viewEndSec}
-					effectiveStartSec={effectiveStartSec}
-					effectiveDurationSec={effectiveDurationSec}
-				/>
-			)}
-			{clip.kind === "audio" && clip.waveformPeaks && (
-				<AudioWaveformMini
-					peaks={clip.waveformPeaks}
-					widthPx={widthPx}
-					heightPx={TRACK_HEIGHT_PX - 4}
-				/>
-			)}
-			<span id={clipLabelId} className="cc-timeline__clip-label">
-				{clip.name}
-			</span>
-			<span id={clipSummaryId} className="cc-sr-only">
-				{durationLabel}
-				{highlighted ? ", selected" : ""}
-			</span>
+			{/* D-033 (WebView 159): the clip is an aria-pressed toggle (Android
+			    ToggleButton) whose node text is the concatenated text of its
+			    descendants. It carries NO aria-label and NO aria-labelledby —
+			    both leave the node unnamed on Chromium 159 — and the trim
+			    handles, keyframe buttons and trim readout are SIBLINGS of the
+			    toggle, never descendants: a nested role=slider leaks its value
+			    text ("0.00 seconds") into the toggle's accessible name. */}
+			<div
+				className="cc-timeline__clip-toggle"
+				role="button"
+				tabIndex={0}
+				aria-pressed={highlighted}
+			>
+				{(clip.kind === "video" || clip.kind === "image") && (
+					<ClipFilmstrip
+						clip={clip}
+						widthPx={widthPx}
+						pixelsPerSecond={pixelsPerSecond}
+						viewStartSec={viewStartSec}
+						viewEndSec={viewEndSec}
+						effectiveStartSec={effectiveStartSec}
+						effectiveDurationSec={effectiveDurationSec}
+					/>
+				)}
+				{clip.kind === "audio" && clip.waveformPeaks && (
+					<AudioWaveformMini
+						peaks={clip.waveformPeaks}
+						widthPx={widthPx}
+						heightPx={TRACK_HEIGHT_PX - 4}
+					/>
+				)}
+				<span className="cc-timeline__clip-label">{clip.name}</span>
+				<span className="cc-sr-only">
+					{durationLabel}
+					{highlighted ? ", selected" : ""}
+				</span>
+			</div>
 			{isSelected && trimEdge && (
 				<span
 					className="cc-timeline__trim-readout"
@@ -465,15 +467,16 @@ export function TimelineClip({
 						onPointerUp={onTrimPointerEnd}
 						onPointerCancel={onTrimPointerEnd}
 						role="slider"
-						aria-labelledby={`${clipLabelId}-trim-start`}
+						aria-label="Trim clip start"
 						aria-valuenow={effectiveStartSec}
 						aria-valuetext={`${effectiveStartSec.toFixed(2)} seconds`}
 						tabIndex={0}
 					>
 						<div className="cc-timeline__clip-handle-grip" />
-						<span id={`${clipLabelId}-trim-start`} className="cc-sr-only">
-							Trim clip start
-						</span>
+						{/* D-033: a role=slider needs BOTH aria-label and a real
+						    text child on WebView 159; aria-labelledby leaves the
+						    SeekBar unnamed there. */}
+						<span className="cc-sr-only">Trim clip start</span>
 					</div>
 					<div
 						className="cc-timeline__clip-handle cc-timeline__clip-handle--end"
@@ -482,15 +485,13 @@ export function TimelineClip({
 						onPointerUp={onTrimPointerEnd}
 						onPointerCancel={onTrimPointerEnd}
 						role="slider"
-						aria-labelledby={`${clipLabelId}-trim-end`}
+						aria-label="Trim clip end"
 						aria-valuenow={effectiveStartSec + effectiveDurationSec}
 						aria-valuetext={`${(effectiveStartSec + effectiveDurationSec).toFixed(2)} seconds`}
 						tabIndex={0}
 					>
 						<div className="cc-timeline__clip-handle-grip" />
-						<span id={`${clipLabelId}-trim-end`} className="cc-sr-only">
-							Trim clip end
-						</span>
+						<span className="cc-sr-only">Trim clip end</span>
 					</div>
 				</>
 			)}
