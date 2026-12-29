@@ -283,14 +283,17 @@ export function VolumeKeyframeEditor({ editor, elementRef, element, onClose }: V
 							width: HANDLE_SIZE,
 							height: HANDLE_SIZE,
 						}}
-						aria-label={`Volume point ${index + 1}: ${formatDb({ db: point.db })} at ${timeSeconds({ time: point.time }).toFixed(2)} seconds`}
 						aria-pressed={selected?.id === point.id}
 						onPointerDown={(event) => beginDrag({ id: point.id, event })}
 						onPointerMove={(event) => moveDrag({ id: point.id, event })}
 						onPointerUp={endDrag}
 						onPointerCancel={endDrag}
 					>
-						<span className="cc-volume__dot" />
+						<span className="cc-volume__dot" aria-hidden="true" />
+						{/* D-033: name comes from this text node, never aria-label. */}
+						<span className="cc-sr-only">
+							{`Volume point ${index + 1}: ${formatDb({ db: point.db })} at ${timeSeconds({ time: point.time }).toFixed(2)} seconds`}
+						</span>
 					</button>
 				))}
 			</div>

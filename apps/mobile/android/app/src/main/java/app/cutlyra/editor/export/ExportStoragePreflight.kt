@@ -82,11 +82,46 @@ object ExportStoragePreflight {
         )
     }
 
-    /** Available bytes on the filesystem that holds [directory]. */
+    /**
+     * Available bytes on the filesystem that holds [directory].
+     *
+     * FAILS CLOSED. This used to `getOrDefault(Long.MAX_VALUE)`, which made a
+     * failed measurement read as "unlimited space" and silently disabled the
+     * whole gate: on the POCO a 1200 s export at 20 Mbps needing 6.14 GB was
+     * admitted against 2.91 GB free (D-036). Reporting 0 instead turns the same
+     * failure into the ordinary refusal, which is the safe direction for a
+     * storage admission check.
+     */
     fun availableBytes(directory: File): Long =
         freeBytesOverrideForTest ?: runCatching {
-            StatFs(directory.absolutePath).availableBytes
-        }.getOrDefault(Long.MAX_VALUE)
+            StatFs(existingAncestor(directory).absolutePath).availableBytes
+        }.getOrElse {
+            // Deliberately silent: logging from inside a recovery path can
+            // itself throw under JVM unit tests (`android.util.Log` is not
+            // mocked), which would defeat the fail-closed contract. The caller
+            // reports the resulting refusal.
+            0L
+        }
+
+    /**
+     * The file itself, or its nearest ancestor that exists.
+     *
+     * `StatFs(path)` throws `IllegalArgumentException` when `path` does not
+     * exist, and the caller naturally passes the export's OUTPUT file, which is
+     * created later by the encoder. Measuring it directly therefore failed on
+     * every real export: the old code turned that into `Long.MAX_VALUE`
+     * ("unlimited space", so the gate never refused - D-036), and the first
+     * fail-closed version turned it into 0 ("no space at all", so every export
+     * was refused). The partition is the same for the parent, so measuring the
+     * nearest existing ancestor is both correct and total.
+     */
+    internal fun existingAncestor(file: File): File {
+        var current: File? = file.absoluteFile
+        while (current != null && !current.exists()) {
+            current = current.parentFile
+        }
+        return current ?: file.absoluteFile
+    }
 
     /**
      * Returns a user-facing refusal sentence when [freeBytes] cannot cover

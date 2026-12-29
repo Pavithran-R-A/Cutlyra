@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { TimelineClipVM } from "../../timeline/types";
 import { pixelsToTime, timeToPixels } from "../../timeline/time-scale";
 import {
@@ -385,6 +385,12 @@ export function TimelineClip({
 
 	const durationLabel = formatClipDuration({ durationSec: effectiveDurationSec });
 	const highlighted = isSelected || Boolean(isInSelection);
+	// D-033: this clip is an aria-pressed toggle (Android ToggleButton), so
+	// its name must come from referenced text nodes rather than aria-label.
+	// Referencing the two spans explicitly also keeps the trim sliders'
+	// labels out of the clip's own name.
+	const clipLabelId = useId();
+	const clipSummaryId = useId();
 
 	return (
 		<div
@@ -396,7 +402,7 @@ export function TimelineClip({
 			onPointerCancel={handleClipPointerEnd}
 			role="button"
 			tabIndex={0}
-			aria-label={`${clip.name}, ${durationLabel}${highlighted ? ", selected" : ""}`}
+			aria-labelledby={`${clipLabelId} ${clipSummaryId}`}
 			aria-pressed={highlighted}
 		>
 			{(clip.kind === "video" || clip.kind === "image") && (
@@ -417,7 +423,13 @@ export function TimelineClip({
 					heightPx={TRACK_HEIGHT_PX - 4}
 				/>
 			)}
-			<span className="cc-timeline__clip-label">{clip.name}</span>
+			<span id={clipLabelId} className="cc-timeline__clip-label">
+				{clip.name}
+			</span>
+			<span id={clipSummaryId} className="cc-sr-only">
+				{durationLabel}
+				{highlighted ? ", selected" : ""}
+			</span>
 			{isSelected && trimEdge && (
 				<span
 					className="cc-timeline__trim-readout"
@@ -435,12 +447,13 @@ export function TimelineClip({
 						key={kf.id}
 						className="cc-timeline__keyframe-diamond"
 						style={{ left: kfLeftPx }}
-						aria-label={`Keyframe at ${kf.timeSec.toFixed(2)}s`}
 						onPointerDown={(event) => {
 							event.stopPropagation();
 							onKeyframeTap?.({ clipId: clip.id, keyframeId: kf.id });
 						}}
-					/>
+					>
+						<span className="cc-sr-only">{`Keyframe at ${kf.timeSec.toFixed(2)}s`}</span>
+					</button>
 				);
 			})}
 			{isSelected && (
@@ -452,11 +465,15 @@ export function TimelineClip({
 						onPointerUp={onTrimPointerEnd}
 						onPointerCancel={onTrimPointerEnd}
 						role="slider"
-						aria-label="Trim clip start"
+						aria-labelledby={`${clipLabelId}-trim-start`}
 						aria-valuenow={effectiveStartSec}
+						aria-valuetext={`${effectiveStartSec.toFixed(2)} seconds`}
 						tabIndex={0}
 					>
 						<div className="cc-timeline__clip-handle-grip" />
+						<span id={`${clipLabelId}-trim-start`} className="cc-sr-only">
+							Trim clip start
+						</span>
 					</div>
 					<div
 						className="cc-timeline__clip-handle cc-timeline__clip-handle--end"
@@ -465,11 +482,15 @@ export function TimelineClip({
 						onPointerUp={onTrimPointerEnd}
 						onPointerCancel={onTrimPointerEnd}
 						role="slider"
-						aria-label="Trim clip end"
+						aria-labelledby={`${clipLabelId}-trim-end`}
 						aria-valuenow={effectiveStartSec + effectiveDurationSec}
+						aria-valuetext={`${(effectiveStartSec + effectiveDurationSec).toFixed(2)} seconds`}
 						tabIndex={0}
 					>
 						<div className="cc-timeline__clip-handle-grip" />
+						<span id={`${clipLabelId}-trim-end`} className="cc-sr-only">
+							Trim clip end
+						</span>
 					</div>
 				</>
 			)}

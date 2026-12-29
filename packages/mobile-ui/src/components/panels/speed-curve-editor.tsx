@@ -301,14 +301,17 @@ export function SpeedCurveEditor({
 									width: HANDLE_SIZE,
 									height: HANDLE_SIZE,
 								}}
-								aria-label={`Speed point ${index + 1}: ${point.rate.toFixed(2)}x at ${(point.at * clipDurationSeconds).toFixed(1)} seconds`}
 								aria-pressed={selected === index}
 								onPointerDown={(event) => beginDrag({ index, event })}
 								onPointerMove={(event) => moveDrag({ index, event })}
 								onPointerUp={endDrag}
 								onPointerCancel={endDrag}
 							>
-								<span className="cc-speed__dot" />
+								<span className="cc-speed__dot" aria-hidden="true" />
+								{/* D-033: name comes from this text node, never aria-label. */}
+								<span className="cc-sr-only">
+									{`Speed point ${index + 1}: ${point.rate.toFixed(2)}x at ${(point.at * clipDurationSeconds).toFixed(1)} seconds`}
+								</span>
 							</button>
 						))}
 					</div>

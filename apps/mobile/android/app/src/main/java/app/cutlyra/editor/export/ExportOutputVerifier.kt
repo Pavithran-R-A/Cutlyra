@@ -85,6 +85,16 @@ object ExportOutputVerifier {
         /** Samples whose timestamp stepped backward vs. the previous one
          *  (expected with B-frame reordering; counted for diagnostics). */
         val backwardSteps: Int,
+        /**
+         * Median positive gap between consecutive presentation timestamps,
+         * in microseconds; 0 when there are fewer than two samples.
+         *
+         * This is the real frame spacing the exporter produced. A 5 fps
+         * source written at 24 fps output keeps its own 200 ms spacing
+         * (Cutlyra does not duplicate frames), which the output frame rate
+         * alone cannot predict (D-037).
+         */
+        val typicalGapUs: Long = 0L,
     )
 
     data class ExpectedOutput(
@@ -109,6 +119,57 @@ object ExportOutputVerifier {
             } else {
                 33_333L
             }
+    }
+
+    /**
+     * Cap on the gap derived from the file itself. A still-image or very slow
+     * sequence can legitimately produce a huge gap, and letting that gap set
+     * the allowance would eventually hide real truncation; one second is well
+     * above any deliverable frame rate while staying far below a material
+     * shortfall.
+     */
+    const val MAX_DERIVED_FRAME_GAP_US = 1_000_000L
+
+    /**
+     * Bounded allowance for the check that the video track reaches the expected
+     * end.
+     *
+     * D-037: this used to be one OUTPUT frame interval plus the rounding
+     * constant. The exporter does not duplicate frames, so a source slower than
+     * the output keeps its own spacing and the final sample can legitimately be
+     * one SOURCE frame early: a 1200 s clip from 5 fps footage encoded to
+     * 1199.8 s and was discarded as "truncated", leaving the customer with no
+     * file at all.
+     *
+     * The allowance is therefore the larger of the output frame interval and
+     * the spacing actually observed in the file, still bounded by a constant so
+     * a materially truncated export cannot pass.
+     */
+    internal fun endAllowanceUs(expected: ExpectedOutput, typicalSampleGapUs: Long): Long {
+        val observed = typicalSampleGapUs.coerceIn(0L, MAX_DERIVED_FRAME_GAP_US)
+        return maxOf(expected.frameIntervalUs, observed) + END_TOLERANCE_US
+    }
+
+    /**
+     * `null` when the video coverage is acceptable, otherwise the failure
+     * sentence. Pure so both directions - a legitimate slow-source end and a
+     * genuine truncation - are testable without an MP4.
+     */
+    internal fun endCoverageFailure(
+        observedMaxUs: Long,
+        expected: ExpectedOutput,
+        typicalSampleGapUs: Long,
+    ): String? {
+        val allowanceUs = endAllowanceUs(expected, typicalSampleGapUs)
+        return when {
+            observedMaxUs < expected.visualEndUs - allowanceUs ->
+                "export video ends at ${observedMaxUs / 1000.0}s but the timeline should " +
+                    "reach ${expected.visualEndUs / 1000.0}s — the export is truncated"
+            observedMaxUs > expected.visualEndUs + allowanceUs ->
+                "export video ends at ${observedMaxUs / 1000.0}s but the timeline should " +
+                    "reach only ${expected.visualEndUs / 1000.0}s — the export runs long"
+            else -> null
+        }
     }
 
     sealed interface Verdict {
@@ -221,9 +282,10 @@ object ExportOutputVerifier {
         if (video.sampleCount == 0) {
             return Verdict.Fail("export video track has no samples")
         }
-        // Bounded allowance: one output frame interval plus the fixed
-        // rounding constant. Never a share of the timeline — a 10-minute
-        // project truncated by 20 s must still fail.
+        // Bounded allowance for the START. The end uses the file's own sample
+        // spacing as well, because the exporter does not duplicate frames
+        // (D-037); the start has no such excuse. Neither is a share of the
+        // timeline — a 10-minute project truncated by 20 s still fails.
         val allowanceUs = expected.frameIntervalUs + END_TOLERANCE_US
         if (video.minUs > allowanceUs) {
             return Verdict.Fail(
@@ -231,18 +293,7 @@ object ExportOutputVerifier {
                     "starts at 0.0s — initial coverage is missing",
             )
         }
-        if (video.maxUs < expected.visualEndUs - allowanceUs) {
-            return Verdict.Fail(
-                "export video ends at ${video.maxUs / 1000.0}s but the timeline should " +
-                    "reach ${expected.visualEndUs / 1000.0}s — the export is truncated",
-            )
-        }
-        if (video.maxUs > expected.visualEndUs + allowanceUs) {
-            return Verdict.Fail(
-                "export video ends at ${video.maxUs / 1000.0}s but the timeline should " +
-                    "reach only ${expected.visualEndUs / 1000.0}s — the export runs long",
-            )
-        }
+        endCoverageFailure(video.maxUs, expected, video.typicalGapUs)?.let { return Verdict.Fail(it) }
         if (expected.requireAudio) {
             if (audioTrack < 0) {
                 return Verdict.Fail("export has no audio track but the project has audible audio")
@@ -336,21 +387,29 @@ object ExportOutputVerifier {
             var maxUs = -1L
             var count = 0
             var backward = 0
+            val gaps = ArrayList<Long>(MAX_GAP_SAMPLES)
             while (count < MAX_SCAN_SAMPLES) {
                 val time = extractor.sampleTime
                 if (time < 0) break
-                if (time < previous) backward++
+                if (time < previous) {
+                    backward++
+                } else if (previous != Long.MIN_VALUE && gaps.size < MAX_GAP_SAMPLES) {
+                    val gap = time - previous
+                    if (gap > 0) gaps.add(gap)
+                }
                 previous = time
                 if (time < minUs) minUs = time
                 if (time > maxUs) maxUs = time
                 count++
                 if (!extractor.advance()) break
             }
+            gaps.sort()
             return TrackScan(
                 sampleCount = count,
                 minUs = if (count == 0) -1L else minUs,
                 maxUs = if (count == 0) -1L else maxUs,
                 backwardSteps = backward,
+                typicalGapUs = if (gaps.isEmpty()) 0L else gaps[gaps.size / 2],
             )
         } finally {
             extractor.release()
@@ -361,4 +420,8 @@ object ExportOutputVerifier {
      *  never an unbounded walk over a pathological file (~5.5 hours at
      *  30 fps / ~46 hours of AAC frames before the cap bites). */
     private const val MAX_SCAN_SAMPLES = 2_000_000
+
+    /** Gaps kept for the median spacing estimate. The first frames are
+     *  representative and this keeps the scan allocation bounded. */
+    private const val MAX_GAP_SAMPLES = 1024
 }

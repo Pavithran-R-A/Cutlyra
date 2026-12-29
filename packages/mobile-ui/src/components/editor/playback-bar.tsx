@@ -2,8 +2,11 @@ import { Copy, Maximize2, Minimize2, Pause, Play, Redo2, StepBack, StepForward, 
 import { CC_ICON_STROKE } from "../../tokens";
 import { cn } from "../../lib/cn";
 
-/** Label for the fullscreen toggle, shared by `aria-label` and the D-033
- *  screen-reader-only text node so the two can never drift apart. */
+/** Label for the fullscreen toggle. D-033: it is rendered as a real
+ *  screen-reader-only text node and the button deliberately carries NO
+ *  aria-label, because Chromium maps an attribute-derived name of an
+ *  aria-pressed toggle (AccessibilityNodeInfo role ToggleButton) to the
+ *  supplemental description instead of the node name. */
 const FULLSCREEN_LABEL = (isFullscreen: boolean) =>
 	isFullscreen ? "Exit fullscreen preview" : "Fullscreen preview";
 
@@ -62,15 +65,15 @@ export function PlaybackBar({
 				className="cc-topbar__icon-btn"
 				onClick={onToggleFullscreen}
 				aria-pressed={isPreviewFullscreen}
-				aria-label={FULLSCREEN_LABEL(isPreviewFullscreen)}
 			>
 				{isPreviewFullscreen ? (
-					<Minimize2 size={19} strokeWidth={CC_ICON_STROKE} />
+					<Minimize2 size={19} strokeWidth={CC_ICON_STROKE} aria-hidden="true" />
 				) : (
-					<Maximize2 size={19} strokeWidth={CC_ICON_STROKE} />
+					<Maximize2 size={19} strokeWidth={CC_ICON_STROKE} aria-hidden="true" />
 				)}
-				{/* D-033: the WebView drops the aria-label of an icon-only
-				    aria-pressed toggle, so the text node is what names it. */}
+				{/* D-033: the text node is the only source of this toggle's
+				    accessible name — do not add aria-label back (it would win the
+				    name computation and be pushed out of the node name). */}
 				<span className="cc-sr-only">{FULLSCREEN_LABEL(isPreviewFullscreen)}</span>
 			</button>
 			<button

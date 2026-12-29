@@ -1,6 +1,8 @@
 package app.cutlyra.editor.export
 
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -111,5 +113,65 @@ class ExportStoragePreflightTest {
         assertEquals(Long.MAX_VALUE, required)
         val message = ExportStoragePreflight.refusalMessage(4L * 1024L * 1024L * 1024L, required)
         assertNotNull("an impossible requirement must refuse, not wrap to a small number", message)
+    }
+
+    /**
+     * D-036: `availableBytes` used to fall back to `Long.MAX_VALUE`, so a failed
+     * measurement read as "unlimited space" and the gate silently admitted an
+     * export that needed twice the free space. A check that cannot measure must
+     * fail closed.
+     */
+    @Test
+    fun unmeasurable_directory_fails_closed_instead_of_reporting_unlimited_space() {
+        ExportStoragePreflight.freeBytesOverrideForTest = null
+        val available = ExportStoragePreflight.availableBytes(
+            File("this-path-cannot-be-measured-by-statfs"),
+        )
+        assertNotEquals(
+            "a failed measurement must never read as unlimited space",
+            Long.MAX_VALUE,
+            available,
+        )
+        assertEquals(0L, available)
+        // And 0 available must produce an ordinary refusal for any real request.
+        val required = ExportStoragePreflight.requiredBytes(20_000_000, 1_200_000_000L)
+        assertNotNull(ExportStoragePreflight.refusalMessage(available, required))
+    }
+
+    /**
+     * D-036 follow-up: the caller passes the export OUTPUT file, which does not
+     * exist until the encoder creates it. `StatFs` throws on a missing path, so
+     * measuring the file directly failed on every real export - first as
+     * "unlimited space" (the gate never refused) and then, once fail-closed, as
+     * "0 bytes free" (the gate refused everything). Measure the partition via
+     * the nearest existing ancestor instead.
+     */
+    @Test
+    fun a_not_yet_created_output_file_is_measured_through_its_existing_parent() {
+        val parent = kotlin.io.path.createTempDirectory("preflight").toFile()
+        try {
+            val notCreated = File(File(parent, "exports"), "export-abc.mp4")
+            assertTrue("precondition: the output file must not exist", !notCreated.exists())
+
+            val ancestor = ExportStoragePreflight.existingAncestor(notCreated)
+
+            assertEquals(
+                "the nearest existing ancestor is the partition to measure",
+                parent.absoluteFile,
+                ancestor.absoluteFile,
+            )
+        } finally {
+            parent.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun an_existing_directory_is_measured_as_itself() {
+        val dir = kotlin.io.path.createTempDirectory("preflight2").toFile()
+        try {
+            assertEquals(dir.absoluteFile, ExportStoragePreflight.existingAncestor(dir).absoluteFile)
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

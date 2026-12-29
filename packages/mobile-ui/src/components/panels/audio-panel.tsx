@@ -261,11 +261,6 @@ export function AudioPanel({ editor, onClose, onInserted }: AudioPanelProps) {
 								key={`${sound.id}-preview`}
 								type="button"
 								className="cc-panel-actions__btn"
-								aria-label={
-									previewingId === sound.id
-										? `Stop previewing ${sound.name}`
-										: `Preview ${sound.name}`
-								}
 								aria-pressed={previewingId === sound.id}
 								disabled={insertingId !== null}
 								onClick={() => togglePreview(sound)}
@@ -275,7 +270,13 @@ export function AudioPanel({ editor, onClose, onInserted }: AudioPanelProps) {
 								) : (
 									<Play size={20} strokeWidth={CC_ICON_STROKE} />
 								)}
-								<span>{previewingId === sound.id ? "Stop" : "Preview"}</span>
+								<span aria-hidden="true">{previewingId === sound.id ? "Stop" : "Preview"}</span>
+								{/* D-033: aria-pressed toggle named by a real text node; no
+								    aria-label. The full, unambiguous label is the sr-only
+								    text so the name still carries the sound's name. */}
+								<span className="cc-sr-only">
+									{previewingId === sound.id ? `Stop previewing ${sound.name}` : `Preview ${sound.name}`}
+								</span>
 							</button>
 						))}
 					</div>

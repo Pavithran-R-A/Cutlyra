@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Slider as SliderPrimitive } from "radix-ui";
 import { cn } from "../lib/cn";
 
@@ -32,8 +33,16 @@ export function CcSlider({
 	onValueCommit,
 	className,
 	disabled,
+	"aria-label": ariaLabel,
 	...rest
 }: CcSliderProps) {
+	// D-033: Radix puts aria-label only on the Root wrapper, not on the
+	// role="slider" thumb, so every panel slider used to reach Android's
+	// accessibility tree unnamed. The thumb is named through
+	// aria-labelledby (Chromium maps a related-element name to the node name;
+	// an attribute name on a slider lands in the supplemental description
+	// instead), pointing at a real text node in the same component.
+	const labelId = useId();
 	return (
 		<SliderPrimitive.Root
 			className={cn("cc-slider", className)}
@@ -42,6 +51,7 @@ export function CcSlider({
 			max={max}
 			step={step}
 			disabled={disabled}
+			aria-label={ariaLabel}
 			onValueChange={([v]) => onChange(v)}
 			onValueCommit={onValueCommit ? ([v]) => onValueCommit(v) : undefined}
 			{...rest}
@@ -49,7 +59,10 @@ export function CcSlider({
 			<SliderPrimitive.Track className="cc-slider__track">
 				<SliderPrimitive.Range className="cc-slider__range" />
 			</SliderPrimitive.Track>
-			<SliderPrimitive.Thumb className="cc-slider__thumb" />
+			<SliderPrimitive.Thumb className="cc-slider__thumb" aria-labelledby={labelId} />
+			<span id={labelId} className="cc-sr-only">
+				{ariaLabel}
+			</span>
 		</SliderPrimitive.Root>
 	);
 }

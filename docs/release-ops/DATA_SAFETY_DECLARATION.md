@@ -1,0 +1,174 @@
+# Cutlyra — Google Play Data Safety declaration (0.1.1, versionCode 2)
+
+Status: **PREPARED — owner confirmation required before the Play Console form is submitted.**
+Prepared 2026-12-26 from the source tree and the release artifacts. No form was submitted;
+nothing was uploaded to Play.
+
+Scope: Android app `app.cutlyra.editor`, versionName `0.1.1`, versionCode `2`
+(minSdk 29, targetSdk/compileSdk 36). This declaration supersedes the v0.1.0 draft in
+`docs/PLAY_STORE_RELEASE.md` § "Play Console declaration draft for v0.1.0" wherever the two
+differ; the data practices themselves are unchanged between 0.1.0 and 0.1.1.
+
+Google Play's definition (Data safety section): data is **collected** only when it is
+transmitted off the device; processing that stays on the device is not collection. Data is
+**shared** when it is transmitted to a third party. All answers below use that definition.
+
+## 1. Play Console questionnaire — question by question
+
+| # | Play Console question | Answer to enter | Basis |
+| --- | --- | --- | --- |
+| 1 | Does your app collect or share any of the required user data types? | **No** | No own-code or library code path transmits user data off the device; no ads, analytics, crash-reporting, account or cloud-sync SDK is present. Evidence §2. |
+| 2 | Is all of the user data collected by your app encrypted in transit? | **Not applicable** (question is skipped when #1 is No) | Nothing is transmitted. |
+| 3 | Do you provide a way for users to request that their data is deleted? | **Not applicable** (no account, no server-side data) | Local data is deleted by deleting the project, clearing app data or uninstalling; there is no Cutlyra server. Evidence §2.7. |
+| 4 | Data types — Personal info (name, email, address, phone, user IDs, race/ethnicity, political or religious beliefs, sexual orientation, other personal info) | **Not collected, not shared** | No account, sign-in, profile or contact access. |
+| 5 | Financial info (purchase history, credit score, card, bank, other) | **Not collected, not shared** | No billing library, no purchases, no subscriptions. |
+| 6 | Health and fitness | **Not collected, not shared** | Not applicable to the product; no health APIs. |
+| 7 | Messages (email, SMS/MMS, in-app messages, other) | **Not collected, not shared** | No messaging feature; no SMS/email permission. |
+| 8 | Photos and videos | **Not collected, not shared** | User-selected photos/videos are read through the Android system Photo Picker and copied into app-private storage for local editing and export. Nothing is uploaded. Evidence §2.1, §2.2. |
+| 9 | Audio files (voice or sound recordings, music or other audio) | **Not collected, not shared** | Imported audio and optional voiceover recordings stay in app-private storage and are used only for local editing/export. The microphone is requested only when the user starts a voiceover recording. Evidence §2.3, §2.4. |
+| 10 | Files and docs (files or docs, other) | **Not collected, not shared** | Imported files, the user-initiated local backup archive (SAF) and exported videos stay on the device / in the location the user chooses. Evidence §2.2, §2.6. |
+| 11 | Calendar, Contacts | **Not collected, not shared** | No permission, no API use. |
+| 12 | App activity (page views, in-app search, installed apps, other user-generated content, other actions) | **Not collected, not shared** | No analytics, telemetry or crash SDK; no usage events leave the app. Evidence §2.5. |
+| 13 | Web browsing history | **Not collected, not shared** | The WebView loads only the bundled local app bundle; it is not a browser. |
+| 14 | App info and performance (crash logs, diagnostics, other app performance data) | **Not collected, not shared** | No crash-reporting SDK and no telemetry endpoint; Android's own system crash reporting is an OS feature outside the app. Evidence §2.5. |
+| 15 | Device or other IDs | **Not collected, not shared** | No advertising ID, no device identifier read or transmitted; no push/analytics SDK. |
+| 16 | Data usage and handling (optional purposes, ephemeral processing, required vs optional, deletion) | **Not applicable** (only asked for data types marked collected) | — |
+| 17 | Data sharing with third parties | **No sharing** | No third-party SDK receives app data. The only third-party code is open-source libraries linked into the app (Capacitor, AndroidX Media3, React, mediabunny, opencut-wasm, whisper.cpp) that run locally. Evidence §2.5. |
+| 18 | Security practices (encryption in transit, deletion request, independent security review, families policy) | Encryption in transit: **N/A**; deletion request: **N/A**; independent security review: **No** (two independent internal audits were done, not a third-party certification); Play Families programme: **not enrolled** | §2.7. |
+| 19 | Does the app contain ads? | **No** | No ads SDK, no ad permission, no ad network call. |
+| 20 | App access | **All functionality is available without special access (no login, no credentials)** | No accounts. |
+| 21 | Accounts: does the app allow users to create accounts? | **No** | No account system. |
+| 22 | Target audience | **General audience** (creative/video-editing tool; not designed for children) | Owner answers IARC/target-audience questions from the final listing. |
+| 23 | Permissions declaration: `RECORD_AUDIO` | Optional feature; requested at runtime only when the user starts a voiceover recording; audio stays on-device | §2.3. |
+| 24 | Permissions declaration: `CAMERA` | Declared in the manifest for a camera-capture code path the shipped UI never exposes; never requested at runtime, no camera data accessed | §2.8. |
+| 25 | Permissions: `INTERNET` | Declared; shipped features make no external network request. The WebView serves the bundled bundle from the locally intercepted `https://appassets.androidplatform.net` origin | §2.9. |
+| 26 | Data safety: "News" / "COVID-19" app status | **No** / **No** | Not a news or contact-tracing app. |
+
+Resulting Play Console summary if the above is entered: **"No data collected" / "No data
+shared"**, with the permission notes for `RECORD_AUDIO`, `CAMERA` and `INTERNET`.
+
+## 2. Source evidence
+
+### 2.1 Media import (Photo Picker / SAF only)
+
+- No broad media/storage permission is declared: merged manifest of the 0.1.1 release APK
+  contains only `INTERNET`, `CAMERA`, `RECORD_AUDIO`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK`
+  and the AndroidX-internal `app.cutlyra.editor.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
+  No `READ_MEDIA_*`, `READ_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`, location, contacts,
+  SMS, call-log or phone permission (`aapt2 dump permissions` on the release APK).
+- Imports use the system Photo Picker (`MediaPickerIntents.buildLibraryPickIntent`,
+  `NativeBridgePlugin.kt:456,461`) and SAF document pickers (`ACTION_OPEN_DOCUMENT`,
+  `NativeBridgePlugin.kt:1032,1130`). Selected media is copied into app-private storage
+  (`custodyRoot`). No upload path exists.
+
+### 2.2 Local processing and storage
+
+- Projects, working media and generated files live in app-private storage; `allowBackup="false"`
+  and `extractNativeLibs="false"` in `apps/mobile/android/app/src/main/AndroidManifest.xml`
+  / merged manifest; Android cloud backup is disabled for Cutlyra data.
+- Export writes to app-private `noBackupFilesDir/exports` and then publishes to the user's
+  `Movies/Cutlyra` MediaStore library (`GalleryExportPublisher.kt:13,82,121`) on-device.
+- No external storage permission is needed on API 29+ (scoped MediaStore insert).
+
+### 2.3 Microphone / voiceover
+
+- `RECORD_AUDIO` is declared; requested at runtime only from the voiceover flow
+  (`NativeBridgePlugin.kt:90,273,304`; alias `microphone`).
+- Recordings are stored under the app-private custody root `generated/voiceover-<id>.wav`
+  (`media/voiceover/VoiceoverRecorder.kt:74,78,123,179,187`) and are used only for local
+  editing/export. Verified behaviourally on hardware 2026-12-21 (permission requested only
+  when recording starts; no network).
+
+### 2.4 On-device transcription
+
+- Automatic captions run a bundled `whisper.cpp` runtime (`libcutlyra_whisper.so`, arm64-v8a
+  and x86_64) with the bundled `assets/models/ggml-tiny.en.bin` model
+  (SHA-256 `921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f`).
+  Audio is decoded and transcribed on-device; there is no remote speech-recognition call
+  and no network permission use in that path.
+
+### 2.5 No ads, analytics, telemetry or crash reporting; no outbound network in own code
+
+- Android Gradle dependencies (`apps/mobile/android/app/build.gradle:347-380`):
+  `androidx.appcompat`, `androidx.coordinatorlayout`, `androidx.core:core-splashscreen`,
+  `androidx.activity`, Capacitor (`:capacitor-android`, `:capacitor-cordova-android-plugins`),
+  and `androidx.media3:media3-transformer|common|effect`. No Firebase, Crashlytics, Sentry,
+  Play Services, ads, analytics or OkHttp dependency.
+- JS/TS dependencies (`apps/mobile/package.json`): Capacitor 8, React 19, mediabunny,
+  opencut-wasm and workspace packages only. No analytics/ads/crash SDK.
+- Own-source `fetch`/network calls are local only: `./legal/*` bundled text
+  (`apps/mobile/src/app/app-root.tsx:291`), bundled fonts/audio/sticker assets, playback
+  URIs and data URLs. No `XMLHttpRequest`, `WebSocket`, `sendBeacon` or `EventSource` use in
+  shipped views; no `ACTION_VIEW`, Custom Tabs or external browser launch in app source.
+- `scripts/offline-audit.mjs` reports 0 outbound-network violations for the web bundle (the
+  only warnings are the known-gap ML runtime signatures that are not part of the Android
+  app). The Android `INTERNET` permission is declared so the Capacitor WebView can serve the
+  bundled app from the locally intercepted `https://appassets.androidplatform.net` origin
+  (`apps/mobile/capacitor.config.ts`; `allowMixedContent: false`; no remote `server.url`).
+- The `CAMERA` capture path exists in Java but is unreachable from the UI; no runtime camera
+  permission request exists in any shipped screen.
+
+### 2.6 Backup / restore and export require user action
+
+- Local backup: user-initiated SAF `ACTION_CREATE_DOCUMENT` (`NativeBridgePlugin.kt:1014`);
+  the archive is written where the user chooses.
+- Restore: user-initiated SAF `ACTION_OPEN_DOCUMENT` (`NativeBridgePlugin.kt:1032`); restore
+  creates a new project and leaves the existing one untouched (device-verified 2026-12-25).
+- Export: user-initiated; result goes to the device Gallery (`Movies/Cutlyra`). There is no
+  automatic cloud upload or share-to-server.
+
+### 2.7 Retention and deletion
+
+- Projects and app-private working media remain on the device until the user deletes the
+  project, clears app data or uninstalls. Exported videos stay where the user saved them.
+  There is no Cutlyra server or account, so there is no server-side data to delete.
+
+### 2.8 `CAMERA` permission
+
+- Declared in `AndroidManifest.xml` only because a camera-capture code path exists in the
+  shell; the shipped UI exposes no camera capture, no runtime request is made and no camera
+  data is accessed. Revealed in the policy (paragraph 2 under "Data Cutlyra accesses").
+
+### 2.9 Policy convergence (D-014)
+
+- Privacy policy source `apps/web/public/privacy-policy.html` (SHA-256
+  `b8d3dd087e49fb13cb480514c6183fe443f10c679c62ff4f1ffc762fb36edb91`,
+  "Last updated: December 22, 2026") discloses the optional voiceover microphone use and
+  measures the same practices as this declaration.
+- Live URL verified 2026-12-26: `https://site-dcfc842ddace4944a7faea3dcc59ff84.freebuff.page/privacy-policy`
+  returned HTTP 200 and its bytes are identical to the committed source (same SHA-256).
+  Bun CI carries the same equality check.
+- The policy text still refers to the "v0.1.0" app in its Summary / Data-accessed wording.
+  Data practices did not change between 0.1.0 and 0.1.1 (no new data type, permission or
+  transmission), so the answers above hold; the owner may align that wording before
+  submission (documentation-only, not a data-practice change).
+
+## 3. Reconciliation with earlier documents
+
+| Source | Earlier wording | Current truth |
+| --- | --- | --- |
+| `docs/PLAY_STORE_RELEASE.md` Data Safety draft (v0.1.0) | "No collection/sharing; `RECORD_AUDIO` local; `CAMERA` declared but unused; `INTERNET` unused" | Same answers, carried forward to 0.1.1 / versionCode 2 and backed by the evidence in §2. |
+| Privacy policy before 2026-12-22 | Said Cutlyra never requests microphone permission | Corrected 2026-12-22; hosted copy live and hash-identical (D-014). |
+| `docs/PLAY_STORE_RELEASE.md` § "Release gate" checkboxes | Several pre-2026-11 checkboxes describe the older v0.1.0 cycle (e.g. "unused microphone permission removed") | The microphone permission is now intentionally present for local voiceover; rely on this declaration, not those checkboxes. |
+
+## 4. Owner approval sheet (fill in, then enter the answers in Play Console)
+
+Owner: confirm each line; the Data Safety form is submitted only by the owner in Play Console.
+
+- [ ] I have read §1 and confirm the answers describe the 0.1.1 build I am submitting:
+      **No data collected, no data shared, no ads, no accounts, `RECORD_AUDIO` optional/local,
+      `CAMERA` declared-but-never-requested, `INTERNET` declared but no external requests.**
+- [ ] I confirm the privacy-policy URL in Play Console is
+      `https://site-dcfc842ddace4944a7faea3dcc59ff84.freebuff.page/privacy-policy` (live,
+      HTTP 200, matches committed source) — or replace it with an equivalent verbatim host.
+- [ ] I confirm the developer/support email published on the Play listing is the real contact
+      (the repository cannot know or verify it).
+- [ ] I confirm the target-audience and IARC content-rating answers for this listing.
+- [ ] I confirm the "independent security review" answer is **No** (two internal adversarial
+      audits, no third-party certification).
+- [ ] I confirm that whether the policy text should be re-dated / re-worded from "v0.1.0" to
+      "v0.1.x" is a wording choice I accept as-is (data practices are unchanged).
+- [ ] I authorise (separately) any Play Console upload / rollout; nothing in this repository
+      authorises an upload.
+
+Owner decision (date / initials): ____________________
