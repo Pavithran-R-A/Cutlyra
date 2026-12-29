@@ -45,9 +45,15 @@ contains synthesised speech. Pushed and media-scanned from the host.
 
 ## Status
 
-Import not yet completed end-to-end on this environment. The navigation above is
-verified step by step (each screen was reached and dumped); the final select is
-the remaining step. A12 stays open.
+**Completed 2026-12-29 - A12 journey PASS on this environment.** The picker
+opened directly on `sdk_gphone16k_x86_64` / `Movies` in list view on the
+working run; tapping the file label `ps16k-fixture.mp4` returned to the editor
+with the clip selected. Import, deselect, playback, mid-clip pause, select,
+Split, Export (Low), MediaStore check, pull + ffprobe/ffmpeg decode, and reopen
+after app death all passed. See `A12-20261229-JOURNEY.md` for the full matrix
+and evidence list. The original navigation notes above are kept for history:
+`Show roots` -> `Movies` -> list view -> file label is still the manual path
+when the picker opens on Recent files.
 
 ## WebView native crash seen on this emulator (2026-12-27)
 
@@ -108,5 +114,17 @@ What is NOT in question:
     the app launches, renders and creates projects on it.
   - The faulting frames are Chromium's, not Cutlyra's.
 
-Keep the AVD at 3072 MB for the remainder of A12; that is also the config the
-crash did not appear under.
+~~Keep the AVD at 3072 MB for the remainder of A12; that is also the config the
+crash did not appear under.~~ **OVERTURNED 2026-12-29.** Run 2 was a single
+sample. In the 2026-12-29 cold-boot session at `-memory 3072` the same
+`MemoryInfra` SIGTRAP happened three times (uptimes 38 s during the cold-boot
+LMK storm, 203 s idle after playback, and 189 s = 16 s after export finished),
+each with the identical 17-frame `libmonochrome_64.so` stack, `rax`
+`0x746e756f63666572` and `rip` `0x7fbe92640194`. MemAvailable was ~2 GB around
+the later two crashes and no LMK kill had happened for ~2 minutes before
+crash 2, so "1.5 GB memory pressure only" no longer explains it either. The
+fault is a deterministic Chromium MemoryInfra fault reached on a ~3-minute
+cadence in long sessions; whether the trigger is WebView 124 itself, 16 KB
+pages inside Chromium, or emulator GL/memory history is unproven. It is not a
+Cutlyra code fault on this evidence. Details: `A12-20261229-JOURNEY.md` and
+`crash-3072mb-20261229*.txt`.

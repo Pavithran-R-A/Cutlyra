@@ -1,0 +1,14 @@
+[11:36:09] focus now: com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity | pid=''
+[11:36:10] crash-3 window lines: 109
+[11:36:19] projects screen; focus=app.cutlyra.editor/app.cutlyra.editor.MainActivity
+[11:36:22] tiles: [(6, '0:00 Project 6 12/27/2026'), (7, '0:00 Project 7 12/27/2026'), (8, '0:00 Project 8 12/27/2026'), (9, '0:00 Project 9 12/27/2026'), (10, '0:00 Project 10 12/29/2026'), (11, '0:08 Project 11 12/29/2026')] ; opening 11 (0:08 Project 11 12/29/2026)
+[11:36:34] reopened project 11; focus=app.cutlyra.editor/app.cutlyra.editor.MainActivity; clip labels=['ps16k-fixture.mp4 (left), 1.5s', 'ps16k-fixture.mp4 (right), 7.5s']
+[11:36:34] readout=['00:00 / 00:08']
+[11:36:34]   tl: Button [423,1681][519,1780] 'Add audio'
+[11:36:34]   tl: Button [423,1797][519,1893] 'Add text'
+[11:36:34]   tl: ToggleButton [539,1519][789,1643] 'ps16k-fixture.mp4 (left), 1.5s'
+[11:36:34]   tl: ToggleButton [786,1519][1080,1643] 'ps16k-fixture.mp4 (right), 7.5s'
+[11:36:34]   tl: Button [759,1552][816,1610] 'Add transition'
+[11:36:34]   tl: Button [539,1670][1080,1766] '+ Add audio'
+[11:36:34]   tl: TextView [33,1450][231,1494] '00:00 / 00:08'
+[11:36:37] PERSISTED BOTH HALVES: True

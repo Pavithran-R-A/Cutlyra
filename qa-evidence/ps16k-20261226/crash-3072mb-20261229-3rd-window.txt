@@ -1,0 +1,109 @@
+12-29 11:35:43.929 F/libc    (10288): Fatal signal 5 (SIGTRAP), code 128 (SI_KERNEL), fault addr 0x0 in tid 10332 (MemoryInfra), pid 10288 (.cutlyra.editor)
+12-29 11:35:43.972 E/crash_dump64(12163): failed to get the guest state header for thread 10288: Bad address
+12-29 11:35:43.973 E/crash_dump64(12163): failed to get the guest state header for thread 10292: Bad address
+12-29 11:35:43.973 E/crash_dump64(12163): failed to get the guest state header for thread 10293: Bad address
+12-29 11:35:43.973 E/crash_dump64(12163): failed to get the guest state header for thread 10294: Bad address
+12-29 11:35:43.974 E/crash_dump64(12163): failed to get the guest state header for thread 10295: Bad address
+12-29 11:35:43.974 E/crash_dump64(12163): failed to get the guest state header for thread 10296: Bad address
+12-29 11:35:43.974 E/crash_dump64(12163): failed to get the guest state header for thread 10297: Bad address
+12-29 11:35:43.974 E/crash_dump64(12163): failed to get the guest state header for thread 10298: Bad address
+12-29 11:35:43.975 E/crash_dump64(12163): failed to get the guest state header for thread 10299: Bad address
+12-29 11:35:43.975 E/crash_dump64(12163): failed to get the guest state header for thread 10300: Bad address
+12-29 11:35:43.976 E/crash_dump64(12163): failed to get the guest state header for thread 10301: Bad address
+12-29 11:35:43.977 E/crash_dump64(12163): failed to get the guest state header for thread 10303: Bad address
+12-29 11:35:43.977 E/crash_dump64(12163): failed to get the guest state header for thread 10304: Bad address
+12-29 11:35:43.978 E/crash_dump64(12163): failed to get the guest state header for thread 10324: Bad address
+12-29 11:35:43.978 E/crash_dump64(12163): failed to get the guest state header for thread 10325: Bad address
+12-29 11:35:43.978 E/crash_dump64(12163): failed to get the guest state header for thread 10326: Bad address
+12-29 11:35:43.979 E/crash_dump64(12163): failed to get the guest state header for thread 10327: Bad address
+12-29 11:35:43.979 E/crash_dump64(12163): failed to get the guest state header for thread 10328: Bad address
+12-29 11:35:43.979 E/crash_dump64(12163): failed to get the guest state header for thread 10330: Bad address
+12-29 11:35:43.979 E/crash_dump64(12163): failed to get the guest state header for thread 10331: Bad address
+12-29 11:35:43.980 E/crash_dump64(12163): failed to get the guest state header for thread 10332: Bad address
+12-29 11:35:43.980 E/crash_dump64(12163): failed to get the guest state header for thread 10333: Bad address
+12-29 11:35:43.980 E/crash_dump64(12163): failed to get the guest state header for thread 10342: Bad address
+12-29 11:35:43.980 E/crash_dump64(12163): failed to get the guest state header for thread 10343: Bad address
+12-29 11:35:43.981 E/crash_dump64(12163): failed to get the guest state header for thread 10344: Bad address
+12-29 11:35:43.981 E/crash_dump64(12163): failed to get the guest state header for thread 10345: Bad address
+12-29 11:35:43.981 E/crash_dump64(12163): failed to get the guest state header for thread 10346: Bad address
+12-29 11:35:43.981 E/crash_dump64(12163): failed to get the guest state header for thread 10347: Bad address
+12-29 11:35:43.982 E/crash_dump64(12163): failed to get the guest state header for thread 10348: Bad address
+12-29 11:35:43.982 E/crash_dump64(12163): failed to get the guest state header for thread 10349: Bad address
+12-29 11:35:43.982 E/crash_dump64(12163): failed to get the guest state header for thread 10350: Bad address
+12-29 11:35:43.982 E/crash_dump64(12163): failed to get the guest state header for thread 10354: Bad address
+12-29 11:35:43.983 E/crash_dump64(12163): failed to get the guest state header for thread 10355: Bad address
+12-29 11:35:43.983 E/crash_dump64(12163): failed to get the guest state header for thread 10356: Bad address
+12-29 11:35:43.984 E/crash_dump64(12163): failed to get the guest state header for thread 10357: Bad address
+12-29 11:35:43.984 E/crash_dump64(12163): failed to get the guest state header for thread 10358: Bad address
+12-29 11:35:43.984 E/crash_dump64(12163): failed to get the guest state header for thread 10359: Bad address
+12-29 11:35:43.985 E/crash_dump64(12163): failed to get the guest state header for thread 10360: Bad address
+12-29 11:35:43.985 E/crash_dump64(12163): failed to get the guest state header for thread 10367: Bad address
+12-29 11:35:43.985 E/crash_dump64(12163): failed to get the guest state header for thread 10372: Bad address
+12-29 11:35:43.985 E/crash_dump64(12163): failed to get the guest state header for thread 10373: Bad address
+12-29 11:35:43.986 E/crash_dump64(12163): failed to get the guest state header for thread 10374: Bad address
+12-29 11:35:43.986 E/crash_dump64(12163): failed to get the guest state header for thread 10375: Bad address
+12-29 11:35:43.987 E/crash_dump64(12163): failed to get the guest state header for thread 10377: Bad address
+12-29 11:35:43.988 E/crash_dump64(12163): failed to get the guest state header for thread 10378: Bad address
+12-29 11:35:43.988 E/crash_dump64(12163): failed to get the guest state header for thread 10379: Bad address
+12-29 11:35:43.989 E/crash_dump64(12163): failed to get the guest state header for thread 10381: Bad address
+12-29 11:35:43.989 E/crash_dump64(12163): failed to get the guest state header for thread 10437: Bad address
+12-29 11:35:43.990 E/crash_dump64(12163): failed to get the guest state header for thread 10438: Bad address
+12-29 11:35:43.990 E/crash_dump64(12163): failed to get the guest state header for thread 10439: Bad address
+12-29 11:35:43.990 E/crash_dump64(12163): failed to get the guest state header for thread 10440: Bad address
+12-29 11:35:43.991 E/crash_dump64(12163): failed to get the guest state header for thread 10441: Bad address
+12-29 11:35:43.991 E/crash_dump64(12163): failed to get the guest state header for thread 10442: Bad address
+12-29 11:35:43.991 E/crash_dump64(12163): failed to get the guest state header for thread 10443: Bad address
+12-29 11:35:43.992 E/crash_dump64(12163): failed to get the guest state header for thread 10932: Bad address
+12-29 11:35:43.992 E/crash_dump64(12163): failed to get the guest state header for thread 10934: Bad address
+12-29 11:35:43.992 E/crash_dump64(12163): failed to get the guest state header for thread 11181: Bad address
+12-29 11:35:43.992 E/crash_dump64(12163): failed to get the guest state header for thread 11184: Bad address
+12-29 11:35:43.993 E/crash_dump64(12163): failed to get the guest state header for thread 12161: Bad address
+12-29 11:35:44.025 I/crash_dump64(12163): obtaining output fd from tombstoned, type: kDebuggerdTombstoneProto
+12-29 11:35:44.034 I/crash_dump64(12163): performing dump of process 10288 (target tid = 10332)
+12-29 11:35:44.282 I/logd    (    0): logdr: UID=10207 GID=10207 PID=12163 n tail=500 logMask=8 pid=10288 start=0ns deadline=0ns
+12-29 11:35:44.307 I/logd    (    0): logdr: UID=10207 GID=10207 PID=12163 n tail=500 logMask=1 pid=10288 start=0ns deadline=0ns
+12-29 11:35:44.378 F/DEBUG   (12163): *** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+12-29 11:35:44.378 F/DEBUG   (12163): Build fingerprint: 'google/sdk_gphone16k_x86_64/emu64xa16k:15/AE3A.240806.043/12960925:userdebug/dev-keys'
+12-29 11:35:44.378 F/DEBUG   (12163): Revision: '0'
+12-29 11:35:44.378 F/DEBUG   (12163): ABI: 'x86_64'
+12-29 11:35:44.378 F/DEBUG   (12163): Timestamp: 2026-12-29 11:35:44.039981224+0530
+12-29 11:35:44.378 F/DEBUG   (12163): Process uptime: 189s
+12-29 11:35:44.378 F/DEBUG   (12163): Page size: 16384 bytes
+12-29 11:35:44.378 F/DEBUG   (12163): Cmdline: app.cutlyra.editor
+12-29 11:35:44.378 F/DEBUG   (12163): pid: 10288, tid: 10332, name: MemoryInfra  >>> app.cutlyra.editor <<<
+12-29 11:35:44.378 F/DEBUG   (12163): uid: 10207
+12-29 11:35:44.379 F/DEBUG   (12163): signal 5 (SIGTRAP), code 128 (SI_KERNEL), fault addr 0x0000000000000000
+12-29 11:35:44.379 F/DEBUG   (12163):     rax 746e756f63666572  rbx 0000247001105c80  rcx 0000000000000000  rdx 000000000000004c
+12-29 11:35:44.379 F/DEBUG   (12163):     r8  0000247001105c80  r9  00007fbe0aef4047  r10 00007fbe0aef4050  r11 0000000000000246
+12-29 11:35:44.379 F/DEBUG   (12163):     r12 00007fbe9635fe40  r13 0000000000000001  r14 0000247001004200  r15 0000247001105ccc
+12-29 11:35:44.379 F/DEBUG   (12163):     rdi 00007fbe0aef414c  rsi 0000000000000000
+12-29 11:35:44.379 F/DEBUG   (12163):     rbp 0000000000000050  rsp 00007fbe0aef4140  rip 00007fbe92640194
+12-29 11:35:44.379 F/DEBUG   (12163): 17 total frames
+12-29 11:35:44.379 F/DEBUG   (12163): backtrace:
+12-29 11:35:44.379 F/DEBUG   (12163):       #00 pc 0000000003edc194  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.379 F/DEBUG   (12163):       #01 pc 000000000290912b  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.379 F/DEBUG   (12163):       #02 pc 0000000005439d6e  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.379 F/DEBUG   (12163):       #03 pc 00000000053e953b  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.379 F/DEBUG   (12163):       #04 pc 0000000002cc669d  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.379 F/DEBUG   (12163):       #05 pc 000000000284c8ea  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.379 F/DEBUG   (12163):       #06 pc 000000000295665f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.379 F/DEBUG   (12163):       #07 pc 00000000028d9390  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.380 F/DEBUG   (12163):       #08 pc 000000000540ce3f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.380 F/DEBUG   (12163):       #09 pc 0000000002984c5f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.380 F/DEBUG   (12163):       #10 pc 00000000028ddd7e  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.380 F/DEBUG   (12163):       #11 pc 00000000028dd99d  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.380 F/DEBUG   (12163):       #12 pc 00000000028dd824  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.380 F/DEBUG   (12163):       #13 pc 00000000028c62af  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.380 F/DEBUG   (12163):       #14 pc 000000000291fab9  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+12-29 11:35:44.380 F/DEBUG   (12163):       #15 pc 000000000006d62a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58) (BuildId: eb58b4d427279994f00c0e1818477e4f)
+12-29 11:35:44.380 F/DEBUG   (12163):       #16 pc 0000000000060348  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+56) (BuildId: eb58b4d427279994f00c0e1818477e4f)
+12-29 11:35:44.395 I/init    (    0): Untracked pid 12163 exited with status 0
+12-29 11:35:44.395 I/init    (    0): Untracked pid 12163 did not have an associated service entry and will not be reaped
+12-29 11:35:44.774 I/ActivityManager(  592): Process app.cutlyra.editor (pid 10288) has died: fg  TOP 
+12-29 11:35:44.793 I/Zygote  (  390): Process 10288 exited due to signal 5 (Trap)
+12-29 11:35:44.834 I/libprocessgroup(  592): Removed cgroup /sys/fs/cgroup/uid_10207/pid_10288
+12-29 11:35:44.845 W/ActivityManager(  592): setHasOverlayUi called on unknown pid: 10288
+12-29 11:35:44.855 I/ResourceManagerMetrics(  514): pushConcurrentUsageReport: Concurrent Codec Usage Report for the Process[pid(10288): uid(10207)] is Peak { AudioEnc[  SW: 1 ] AudioDec[ SW: 1 ] VideoEnc[ SW: 1 ] VideoDec[ HW: 2 SW: 1 ] } Peak Pixels: 1101600
+12-29 11:35:45.788 W/Process (  592): Unable to open /proc/10288/status
+12-29 11:35:46.345 I/ActivityManager(  592): Process com.android.externalstorage (pid 7881) has died: cch+75 CEM 
+12-29 11:35:46.347 I/Zygote  (  390): Process 7881 exited due to signal 9 (Killed)

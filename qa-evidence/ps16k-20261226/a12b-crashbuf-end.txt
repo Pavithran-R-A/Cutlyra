@@ -1,0 +1,18 @@
+12-29 11:19:13.166 F/libc    ( 1149): Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x8 in tid 1160 (Jit thread pool), pid 1149 (s.nexuslauncher)
+12-29 11:19:15.904 F/DEBUG   ( 1988): Cmdline: com.google.android.apps.nexuslauncher
+12-29 11:19:18.034 F/libc    ( 1495): Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x10 in tid 1914 (GoogleApiHandle), pid 1495 (gle.android.gms)
+12-29 11:20:25.589 F/libc    ( 4241): Fatal signal 5 (SIGTRAP), code 128 (SI_KERNEL), fault addr 0x0 in tid 4333 (MemoryInfra), pid 4241 (.cutlyra.editor)
+12-29 11:20:26.605 F/libc    ( 5266): Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x70 in tid 5366 (GoogleApiHandle), pid 5266 (.gms.persistent)
+12-29 11:20:27.026 F/DEBUG   ( 4314): Cmdline: com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-29 11:20:27.026 F/DEBUG   ( 4314): pid: 4314, tid: 6514, name: MemoryInfra  >>> com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 <<<
+12-29 11:20:27.073 F/DEBUG   ( 6621): Cmdline: app.cutlyra.editor
+12-29 11:20:27.073 F/DEBUG   ( 6621): pid: 4241, tid: 4333, name: MemoryInfra  >>> app.cutlyra.editor <<<
+12-29 11:20:28.408 F/DEBUG   ( 6667): Cmdline: com.google.android.gms.persistent
+12-29 11:21:13.697 F/libc    ( 6741): Fatal signal 6 (SIGABRT), code -6 (SI_TKILL) in tid 6766 (Profile Saver), pid 6741 (.apps.messaging)
+12-29 11:21:14.341 F/DEBUG   ( 7354): Cmdline: com.google.android.apps.messaging
+12-29 11:27:06.505 F/libc    ( 7483): Fatal signal 5 (SIGTRAP), code 128 (SI_KERNEL), fault addr 0x0 in tid 7530 (MemoryInfra), pid 7483 (.cutlyra.editor)
+12-29 11:27:06.994 F/DEBUG   ( 9861): Cmdline: app.cutlyra.editor
+12-29 11:27:06.994 F/DEBUG   ( 9861): pid: 7483, tid: 7530, name: MemoryInfra  >>> app.cutlyra.editor <<<
+12-29 11:35:43.929 F/libc    (10288): Fatal signal 5 (SIGTRAP), code 128 (SI_KERNEL), fault addr 0x0 in tid 10332 (MemoryInfra), pid 10288 (.cutlyra.editor)
+12-29 11:35:44.378 F/DEBUG   (12163): Cmdline: app.cutlyra.editor
+12-29 11:35:44.378 F/DEBUG   (12163): pid: 10288, tid: 10332, name: MemoryInfra  >>> app.cutlyra.editor <<<

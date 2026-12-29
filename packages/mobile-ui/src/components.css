@@ -653,6 +653,15 @@
 	   start), so the pan is ours now too. */
 	touch-action: none;
 }
+/* D-033: the focusable aria-pressed toggle is an inner layer filling the
+   clip box, so the trim handles and keyframe buttons can sit beside it as
+   siblings instead of inside the ToggleButton (a nested slider's value text
+   leaks into the toggle's accessible name on WebView 159). Pointer handlers
+   stay on .cc-timeline__clip; events from this layer bubble up to them. */
+.cc-timeline__clip-toggle {
+	position: absolute;
+	inset: 0;
+}
 .cc-timeline__clip--selected {
 	border: var(--cc-clip-selection-border);
 	z-index: 2;
