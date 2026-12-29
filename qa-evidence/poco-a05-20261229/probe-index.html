@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A11y name probe</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #111; color: #fff; font: 14px sans-serif; }
+  .row { display: flex; align-items: center; height: 54px; box-sizing: border-box; border-bottom: 1px solid #333; padding: 0 6px; }
+  .tag { flex: 0 0 34px; font-weight: bold; color: #9cf; }
+  .t { flex: 1 1 auto; height: 42px; line-height: 42px; background: #234; border-radius: 6px; padding: 0 8px; position: relative; overflow: hidden; }
+  button.t { color: #fff; border: 1px solid #568; text-align: left; font: inherit; }
+  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .inner { position: absolute; left: 70%; top: 2px; bottom: 2px; width: 40%; background: #523; border-radius: 4px; }
+  input[type=range] { width: 100%; height: 40px; }
+</style>
+</head>
+<body>
+  <div class="row"><span class="tag">S1</span><div class="t" role="slider" tabindex="0" aria-label="S1 aria-label" aria-valuenow="1" aria-valuemin="0" aria-valuemax="10" aria-valuetext="1.00 seconds">slider</div></div>
+  <div class="row"><span class="tag">S2</span><div class="t" role="slider" tabindex="0" aria-labelledby="s2lbl" aria-valuenow="2" aria-valuemin="0" aria-valuemax="10" aria-valuetext="2.00 seconds"><span id="s2lbl" class="sr">S2 labelledby sr</span></div></div>
+  <div class="row"><span class="tag">S3</span><div class="t" role="slider" tabindex="0" aria-labelledby="s3lbl" aria-valuenow="3" aria-valuemin="0" aria-valuemax="10" aria-valuetext="3.00 seconds"><span id="s3lbl">S3 labelledby visible</span></div></div>
+  <div class="row"><span class="tag">S4</span><div class="t" role="slider" tabindex="0" title="S4 title" aria-valuenow="4" aria-valuemin="0" aria-valuemax="10" aria-valuetext="4.00 seconds">slider</div></div>
+  <div class="row"><span class="tag">S5</span><div class="t" role="slider" tabindex="0" aria-valuenow="5" aria-valuemin="0" aria-valuemax="10" aria-valuetext="5.00 seconds"><span class="sr">S5 child sr text</span></div></div>
+  <div class="row"><span class="tag">S6</span><div class="t" role="slider" tabindex="0" aria-label="S6 aria-label and text" aria-valuenow="6" aria-valuemin="0" aria-valuemax="10" aria-valuetext="6.00 seconds"><span class="sr">S6 child sr too</span></div></div>
+  <div class="row"><span class="tag">S7</span><div class="t" role="slider" tabindex="0" aria-describedby="s7desc" aria-valuenow="7" aria-valuemin="0" aria-valuemax="10" aria-valuetext="7.00 seconds"><span id="s7desc" class="sr">S7 describedby sr</span></div></div>
+  <div class="row"><span class="tag">S8</span><div class="t" role="slider" tabindex="0" aria-labelledby="s8lbl" aria-valuenow="8" aria-valuemin="0" aria-valuemax="10" aria-valuetext="8.00 seconds">x</div><span id="s8lbl" class="sr">S8 outside sibling lbl</span></div>
+  <div class="row"><span class="tag">S9</span><div class="t"><input type="range" min="0" max="10" value="9" aria-label="S9 native range" style="width:100%"></div></div>
+  <div class="row"><span class="tag">T1</span><button type="button" class="t" aria-pressed="false" aria-label="T1 aria-label">icon</button></div>
+  <div class="row"><span class="tag">T2</span><button type="button" class="t" aria-pressed="false" aria-labelledby="t2lbl"><span id="t2lbl">T2 labelledby visible</span></button></div>
+  <div class="row"><span class="tag">T3</span><button type="button" class="t" aria-pressed="false"><span class="sr">T3 direct sr text</span></button></div>
+  <div class="row"><span class="tag">T4</span><div class="t" role="button" tabindex="0" aria-pressed="true"><span>T4 visible name</span><span class="sr">, 11.2s, selected</span><div class="inner" role="slider" tabindex="0" aria-labelledby="t4sl" aria-valuenow="0" aria-valuemax="11" aria-valuetext="0.00 seconds"><span id="t4sl" class="sr">Trim clip start</span></div></div></div>
+  <div class="row"><span class="tag">T5</span><div class="t" role="button" tabindex="0" aria-pressed="true" aria-labelledby="t5a t5b"><span id="t5a">T5 clip name</span><span id="t5b" class="sr">, 11.2s, selected</span><div class="inner" role="slider" tabindex="0" aria-label="T5 inner aria-label" aria-valuenow="0" aria-valuemax="11" aria-valuetext="0.00 seconds"></div></div></div>
+</body>
+</html>
