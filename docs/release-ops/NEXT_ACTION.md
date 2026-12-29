@@ -1,40 +1,60 @@
 # Next action
 
-## Current checkpoint (2026-12-25, after physical qualification)
+## Current checkpoint (2026-12-29, after the A23 adversarial review)
 
-`main` is `8a597d9e`; the release code path was physically qualified on the POCO from the
-`aa096143` source with the `rc3` equivalent QA variant. Everything below this block is
-historical and describes earlier attempts.
+`main` is `5c2a7e17` (squash of PR #206, the WebView-159 a11y naming fix). PR #207
+(`c6c88925`, branch `fix/project-lifecycle-data-loss`) is open on top of it and fixes the
+six data-integrity defects the A23 review found - **D-039..D-044**, two of them P1. It is
+test-verified (4 regression tests, each failing on the pre-fix code; canonical suite
+1391 pass / 0 fail; `tsc --noEmit` clean in 5 packages) and **not yet on hardware**.
 
-Done and evidenced in `qa-evidence/poco-aa096143-20261225/`:
+### Blocked on the owner (one action, then three gates unblock at once)
 
-- startup, import of the 10-minute fixture, editing, rotation, background/return and
-  process-death recovery, empty crash buffer;
-- D6 exports at 720p/30/High (301,112,111 B, sha256 `32c92433...f0b8`) and 1080p/30/Very
-  High (655,887,909 B), both 600.009 s, decode clean, audio present, real motion;
-- 4K refused gracefully with no partial file (gallery count 175 -> 175);
-- backup (171,955,917 B SAF archive) and restore (fresh-ID project, original untouched,
-  media reopened in the editor);
-- static accessibility-tree audit, which found and fixed D-033.
+The POCO refuses every install again: `adb install -r` and `adb shell pm install -r` both
+return `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`. This is D-032 recurring;
+HyperOS revokes it. The phone still runs the **old** candidate
+(`app.cutlyra.editor.rc3`, sha256 `0c9de27c...9734`, built from `0e5ff31c`), which predates
+both fixes.
 
-Next executable action, in order:
+Ask the owner to re-enable **Developer options -> "Install via USB"** (and turn off
+"Verify apps over USB" if it re-blocks). Nothing else is needed.
 
-1. Rebuild the release artifacts from the commit carrying D-033 and re-verify the hashes;
-2. Re-dump the editor accessibility tree on that build and confirm the fullscreen toggle now
-   reports a name (D-033 device verification);
-3. Update `RELEASE_STATE.json` `artifacts` with the new candidate;
-4. Ask the owner for the four owner-only items: a TalkBack session, a deliberately
-   low-storage device exercise (or permission to treat JVM + instrumentation as
-   sufficient), the QA3 keystore password, and Play upload authorization plus the D-014
-   Data Safety wording.
+### Then, in this order
 
-Status: **BLOCKED - NOT RELEASE READY**. No mandatory defect is open in source; the
-remaining gaps are the hardware/owner items above and the D-033 rebuild.
+1. Merge PR #207 once CI is green (`gh pr merge 207 --squash`), then rebuild `assembleRc3`
+   from the merged `main` with `JAVA_HOME=C:/Users/Pavithran R A/.jdks/jdk-21.0.12.1+1`
+   (the default JDK 17 on PATH fails `:capacitor-android:compileReleaseJavaWithJavac` with
+   `invalid source release: 21`).
+2. `adb install -r` the new `app-rc3.apk`; verify provenance with
+   `scripts/qa/verify_installed_build.py` before touching the UI.
+3. **A04 / D-033 on WebView 159** - dump and audit the states that failed in
+   `qa-evidence/poco-a05-20261229`: editor with a clip selected (clip toggle, both trim
+   handles), Adjust panel (5 sliders), Filters intensity. The builder is
+   `scratch/a11y_audit.py` logic: flag `clickable|checkable` nodes with empty text and
+   content-desc. Expect `UNNAMED=0`.
+4. **A05 TalkBack session** - only after step 3 is clean. Enable with
+   `settings put secure enabled_accessibility_services com.google.android.marvin.talkback/.TalkBackService`
+   and `accessibility_enabled 1`; restore to the recorded snapshot afterwards (the exact
+   commands and the pre-session values are in `qa-evidence/poco-a05-20261229/README-EVIDENCE.txt`).
+5. Re-run **A21** (journey) and **A13** (low-storage refusal) on the new candidate; the old
+   evidence belongs to `0e5ff31c` and cannot qualify it.
+6. Re-issue **A23** against the merged candidate; it is FAIL until then.
 
-`main` is `658db29f6dc7c2728efdfb78d895d751da0b258e` — the merge of PR #204, whose
-verified tip is `64bc97de`. All seven required checks are green on that exact
-tip (Bun 51781110884; Mobile 51781110916: debug APK 4m52s, iOS 1m59s, API 35
-instrumentation 16m44s, R8 instrumentation 20m31s).
+### Status
+
+**BLOCKED - NOT RELEASE READY.** No unresolved P0/P1 remains in source once PR #207 merges;
+the remaining gaps are the device install above, the A05 session and A22 owner details.
+Signing keys untouched, nothing published.
+
+### Build recipe that actually works on this host
+
+```bash
+cd apps/mobile && bun run build && bunx cap sync android
+python ../../scripts/ci/verify_web_bundle.py sync --mobile-dir . --repo-root ../..
+cd android && JAVA_HOME="C:/Users/Pavithran R A/.jdks/jdk-21.0.12.1+1"   CUTLYRA_RELEASE_KEYSTORE=... ./gradlew assembleRc3
+```
+The web bundle stamps `source_commit` from `git HEAD`; `verify_web_bundle.py sync` must pass
+before gradle, or the APK ships a stale WebView bundle.
 
 ## Ledger
 

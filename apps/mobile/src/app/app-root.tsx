@@ -25,6 +25,7 @@ import {
 	mediaTimeToSeconds,
 	registerNativeMediaPathResolver,
 	registerNativeAudioRouter,
+	toast,
 	type MediaTime,
 } from "@cutlyra/editor-core";
 import { getNativeBridge } from "@cutlyra/native-bridge";
@@ -94,6 +95,30 @@ type Screen =
 	| { name: "legal" }
 	| { name: "backup" };
 
+/**
+ * Leaving the editor must not silently drop the last edits. Both call sites
+ * used to run a bare `void editor.project.saveCurrentProject()`, so a rejected
+ * save (full disk, quota) was only console.error'd: the user was returned to
+ * the project list believing the work had been written, and it was gone on the
+ * next open. Await the write, and say so when it fails.
+ *
+ * The audio teardown (D-029) runs in the `finally`, so it still happens when
+ * the save fails, but never before the write has settled.
+ */
+function leaveEditorSession({ onLeft }: { onLeft: () => void }): void {
+	const editor = EditorCore.getInstance();
+	void editor.project
+		.saveCurrentProject()
+		.catch((error: unknown) => {
+			console.error("Failed to save before leaving the editor:", error);
+			toast.error({ message: "Couldn't save your changes" });
+		})
+		.finally(() => {
+			editor.audio.releasePlaybackResources();
+			onLeft();
+		});
+}
+
 function App() {
 	const [screen, setScreen] = useState<Screen>({ name: "home" });
 	// Native Back callbacks outlive individual React renders; always read the
@@ -108,10 +133,7 @@ function App() {
 	// for the rest of the process. `releasePlaybackResources()` keeps the
 	// manager subscribed, and the next project rebuilds its sinks lazily.
 	const leaveEditor = () => {
-		const editor = EditorCore.getInstance();
-		void editor.project.saveCurrentProject();
-		editor.audio.releasePlaybackResources();
-		setScreen({ name: "home" });
+		leaveEditorSession({ onLeft: () => setScreen({ name: "home" }) });
 	};
 
 	useEffect(() => {
@@ -120,10 +142,7 @@ function App() {
 		void installSystemBackNavigation({
 			getScreen: () => screenRef.current,
 			onLeaveEditor: () => {
-				const editor = EditorCore.getInstance();
-				void editor.project.saveCurrentProject();
-				editor.audio.releasePlaybackResources();
-				setScreen({ name: "home" });
+				leaveEditorSession({ onLeft: () => setScreen({ name: "home" }) });
 			},
 			onGoHome: () => setScreen({ name: "home" }),
 		}).then((handle) => {
@@ -135,6 +154,28 @@ function App() {
 		return () => {
 			active = false;
 			if (registration) void registration.remove();
+		};
+	}, []);
+
+	// Autosave is an 800 ms debounce, so the last edit before the user leaves
+	// the app is still unwritten when Android hides the WebView - and on a
+	// low-memory device that WebView may never resume, taking the edit with it.
+	// Flush the pending write as the page is hidden.
+	useEffect(() => {
+		const flushPendingSave = () => {
+			const editor = EditorCore.getInstance();
+			void editor.save.flush().catch((error: unknown) => {
+				console.error("Background save flush failed:", error);
+			});
+		};
+		const onVisibilityChange = () => {
+			if (document.visibilityState === "hidden") flushPendingSave();
+		};
+		document.addEventListener("visibilitychange", onVisibilityChange);
+		window.addEventListener("pagehide", flushPendingSave);
+		return () => {
+			document.removeEventListener("visibilitychange", onVisibilityChange);
+			window.removeEventListener("pagehide", flushPendingSave);
 		};
 	}, []);
 

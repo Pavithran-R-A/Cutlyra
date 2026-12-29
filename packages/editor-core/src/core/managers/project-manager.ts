@@ -70,7 +70,12 @@ export class ProjectManager {
 			return;
 		}
 
-		this.storageMigrationPromise = (async () => {
+		// Never cache a REJECTED attempt. A transient failure (a quota error
+		// while listing projects, a blocked database) would otherwise reject
+		// every later storage read for the rest of the process, leaving the
+		// project list permanently empty with no way to retry. StorageService
+		// had the same defect (D-024) and clears it the same way.
+		const attempt = (async () => {
 			await runStorageMigrations({
 				migrations,
 				onProgress: (progress: MigrationProgress) => {
@@ -79,8 +84,16 @@ export class ProjectManager {
 				},
 			});
 		})();
+		this.storageMigrationPromise = attempt;
 
-		await this.storageMigrationPromise;
+		try {
+			await attempt;
+		} catch (error) {
+			if (this.storageMigrationPromise === attempt) {
+				this.storageMigrationPromise = null;
+			}
+			throw error;
+		}
 	}
 
 	async createNewProject({ name }: { name: string }): Promise<string> {
@@ -135,12 +148,17 @@ export class ProjectManager {
 			this.notify();
 		}
 
-		this.editor.save.pause();
-		await this.ensureStorageMigrations();
-		this.editor.media.clearAllAssets();
-		this.editor.scenes.clearScenes();
-
+		// `save.pause()` must be balanced by the `finally` below. Everything it
+		// guards therefore lives inside the try: with the pause (and the
+		// migration await) outside it, a rejected migration left the save
+		// manager paused for the life of the process, so every later edit was
+		// silently never autosaved and `isLoading` never returned to false.
 		try {
+			this.editor.save.pause();
+			await this.ensureStorageMigrations();
+			this.editor.media.clearAllAssets();
+			this.editor.scenes.clearScenes();
+
 			const result = await storageService.loadProject({ id });
 			if (!result) {
 				throw new Error(`Project with id ${id} not found`);
@@ -278,7 +296,14 @@ export class ProjectManager {
 				continue;
 			}
 
-			this.active = updatedProject;
+			// The user may have opened another project while the write was in
+			// flight. Adopting this snapshot as active then would make the next
+			// autosave write the NEW project's scenes into this record, which
+			// destroys both projects. Only adopt it while it is still open; the
+			// saved-projects list still needs the new on-disk metadata either way.
+			if (this.active?.metadata.id === projectId) {
+				this.active = updatedProject;
+			}
 			this.updateMetadata(updatedProject);
 			return;
 		}
@@ -358,34 +383,62 @@ export class ProjectManager {
 		const uniqueIds = Array.from(new Set(ids));
 		if (uniqueIds.length === 0) return;
 
-		try {
-			await Promise.all(
-				uniqueIds.map((id) =>
-					Promise.all([
-						storageService.deleteProjectMedia({ projectId: id }),
-						storageService.deleteProject({ id }),
-					]),
-				),
-			);
+		const removed: string[] = [];
+		const failed: string[] = [];
 
-			const idSet = new Set(uniqueIds);
-			this.savedProjects = this.savedProjects.filter(
-				(project) => !idSet.has(project.id),
-			);
-
-			const shouldClearActive =
-				this.active && idSet.has(this.active.metadata.id);
-
-			if (shouldClearActive) {
-				this.active = null;
-				this.editor.media.clearAllAssets();
-				this.editor.scenes.clearScenes();
+		for (const id of uniqueIds) {
+			// Record first, media second. These used to run inside one
+			// Promise.all: when the record delete rejected after the media
+			// delete had already succeeded the project stayed listed with every
+			// clip dead, and the catch only logged, so the user was never told.
+			// In this order the worst case is an orphaned media set, which is
+			// invisible to the user and reclaimable, rather than a listed but
+			// unusable project.
+			try {
+				await storageService.deleteProject({ id });
+				removed.push(id);
+			} catch (error) {
+				console.error(`Failed to delete project ${id}:`, error);
+				failed.push(id);
+				continue;
 			}
 
-			this.notify();
-		} catch (error) {
-			console.error("Failed to delete projects:", error);
+			try {
+				await storageService.deleteProjectMedia({ projectId: id });
+			} catch (error) {
+				console.error(
+					`Deleted project ${id} but left its media behind:`,
+					error,
+				);
+			}
 		}
+
+		if (failed.length > 0) {
+			toast.error({
+				message:
+					removed.length === 0
+						? "Couldn't delete project"
+						: "Some projects could not be deleted",
+				description: `${failed.length} of ${uniqueIds.length} still in your projects`,
+			});
+		}
+
+		if (removed.length === 0) return;
+
+		const idSet = new Set(removed);
+		this.savedProjects = this.savedProjects.filter(
+			(project) => !idSet.has(project.id),
+		);
+
+		const shouldClearActive = this.active && idSet.has(this.active.metadata.id);
+
+		if (shouldClearActive) {
+			this.active = null;
+			this.editor.media.clearAllAssets();
+			this.editor.scenes.clearScenes();
+		}
+
+		this.notify();
 	}
 
 	closeProject(): void {
