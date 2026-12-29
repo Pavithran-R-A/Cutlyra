@@ -28,11 +28,47 @@ import type { TScene } from "@/timeline";
 import { roundMediaTime } from "@/wasm";
 import { serializeScene, deserializeScene } from "./scene-serialization";
 
+/**
+ * Every `mediaId` reachable in a serialized project record.
+ *
+ * Deliberately structural rather than typed: the point is to find references
+ * wherever they live (scene tracks, overlays, keyframed elements, future
+ * element kinds), because the caller uses this set to decide whether a media
+ * namespace is safe to delete. A missed reference means deleting media another
+ * project still uses.
+ */
+export function collectReferencedMediaIds({
+	value,
+	into = new Set<string>(),
+}: {
+	value: unknown;
+	into?: Set<string>;
+}): Set<string> {
+	if (value === null || typeof value !== "object") return into;
+	if (Array.isArray(value)) {
+		for (const item of value) collectReferencedMediaIds({ value: item, into });
+		return into;
+	}
+	for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+		if (key === "mediaId" && typeof item === "string" && item.length > 0) {
+			into.add(item);
+		} else {
+			collectReferencedMediaIds({ value: item, into });
+		}
+	}
+	return into;
+}
+
 class StorageService {
 	private projectsAdapter: IndexedDBAdapter<SerializedProject>;
 	private savedSoundsAdapter: IndexedDBAdapter<SavedSoundsData>;
 	private config: StorageConfig;
 	private migrationsPromise: Promise<void> | null = null;
+	// Write-ahead queue for media cleanups that could not finish (D-045). Its
+	// own database: adding a store to an existing DB at a fixed version never
+	// triggers onupgradeneeded, so a store added to the projects DB would never
+	// be created on an installed device.
+	private mediaCleanupAdapter: IndexedDBAdapter<{ id: string }>;
 
 	constructor() {
 		this.config = {
@@ -51,6 +87,12 @@ class StorageService {
 		this.savedSoundsAdapter = new IndexedDBAdapter<SavedSoundsData>({
 			dbName: this.config.savedSoundsDb,
 			storeName: "saved-sounds",
+			version: this.config.version,
+		});
+
+		this.mediaCleanupAdapter = new IndexedDBAdapter<{ id: string }>({
+			dbName: "video-editor-maintenance",
+			storeName: "pending-media-cleanup",
 			version: this.config.version,
 		});
 	}
@@ -541,6 +583,52 @@ class StorageService {
 			mediaAssetsAdapter.remove(id),
 			mediaMetadataAdapter.remove(id),
 		]);
+	}
+
+	/**
+	 * Record that a project's media still has to be deleted (D-045).
+	 *
+	 * Written BEFORE the media delete is attempted, so an interruption between
+	 * "project record deleted" and "media deleted" is recoverable instead of
+	 * leaking silently. Idempotent: re-queueing an id is a no-op overwrite.
+	 */
+	async markMediaCleanupPending({ projectId }: { projectId: string }): Promise<void> {
+		await this.mediaCleanupAdapter.set({ key: projectId, value: { id: projectId } });
+	}
+
+	async listMediaCleanupPending(): Promise<string[]> {
+		return this.mediaCleanupAdapter.list();
+	}
+
+	async clearMediaCleanupPending({ projectId }: { projectId: string }): Promise<void> {
+		await this.mediaCleanupAdapter.remove(projectId);
+	}
+
+	/** Media asset ids physically present in a project's own namespace. */
+	async listProjectMediaAssetIds({
+		projectId,
+	}: {
+		projectId: string;
+	}): Promise<string[]> {
+		const { mediaMetadataAdapter } = this.getProjectMediaAdapters({ projectId });
+		return mediaMetadataAdapter.list();
+	}
+
+	/**
+	 * Media asset ids referenced by project records that still exist.
+	 *
+	 * Used as a guard before deleting a namespace: media is never deleted while
+	 * another live project's scenes reference one of its assets, which can
+	 * happen after a restore that reuses media ids.
+	 */
+	async listReferencedMediaAssetIds(): Promise<Set<string>> {
+		const ids = await this.projectsAdapter.list();
+		const referenced = new Set<string>();
+		for (const id of ids) {
+			const record = await this.projectsAdapter.get(id);
+			if (record) collectReferencedMediaIds({ value: record, into: referenced });
+		}
+		return referenced;
 	}
 
 	async deleteProjectMedia({

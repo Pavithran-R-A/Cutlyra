@@ -351,3 +351,20 @@ body {
 .kc-backup__stage { opacity: 0.75; margin-top: 16px !important; }
 .kc-backup__ok { color: #7ee2a8; margin-top: 16px !important; }
 .kc-backup__notice code, .kc-backup__section code { background: rgba(255,255,255,0.10); border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+
+/* D-046: a failed project read must not look like an empty library. */
+.kc-home__empty--failed {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 12px;
+	border: 1px solid var(--cc-danger-border, #7f1d1d);
+	border-radius: var(--cc-radius-chip, 12px);
+	padding: 16px;
+	text-align: left;
+}
+
+.kc-home__empty-hint {
+	font-size: 0.875rem;
+	opacity: 0.75;
+}

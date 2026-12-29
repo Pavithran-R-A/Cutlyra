@@ -641,7 +641,11 @@
 	top: 2px;
 	bottom: 2px;
 	border-radius: var(--cc-radius-chip);
-	overflow: hidden;
+	/* D-048: the trim readout sits ABOVE the clip and the trim handles overhang
+	   its edges, so the clip box cannot clip. The visible content (filmstrip,
+	   label) is clipped by .cc-timeline__clip-toggle instead, which is inset:0
+	   and inherits the radius. */
+	overflow: visible;
 	background: var(--cc-bg-raised);
 	cursor: pointer;
 	/* Every clip body owns its touches outright: move-drag (selected),
@@ -661,6 +665,9 @@
 .cc-timeline__clip-toggle {
 	position: absolute;
 	inset: 0;
+	/* D-048: takes over the clipping the clip box used to do. */
+	overflow: hidden;
+	border-radius: inherit;
 }
 .cc-timeline__clip--selected {
 	border: var(--cc-clip-selection-border);

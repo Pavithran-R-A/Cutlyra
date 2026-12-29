@@ -41,10 +41,26 @@ export interface MigrationState {
 	projectName: string | null;
 }
 
+/**
+ * A short, user-facing reason a storage read failed (D-046).
+ *
+ * Never surfaces the raw error text: it can carry internal paths and tells the
+ * user nothing. The UI only needs to distinguish "your projects are temporarily
+ * unreadable, try again" from "the device is full".
+ */
+function describeStorageFailure({ error }: { error: unknown }): string {
+	const name = error instanceof Error ? error.name : "";
+	if (name === "QuotaExceededError" || name === "StorageQuotaExceededError") {
+		return "Your device is out of storage space, so your projects could not be read. Free some space and try again.";
+	}
+	return "Your projects could not be read from this device.";
+}
+
 export class ProjectManager {
 	private active: TProject | null = null;
 	private savedProjects: TProjectMetadata[] = [];
 	private isLoading = true;
+	private loadFailure: string | null = null;
 	private isInitialized = false;
 	private invalidProjectIds = new Set<string>();
 	private storageMigrationPromise: Promise<void> | null = null;
@@ -92,6 +108,17 @@ export class ProjectManager {
 			if (this.storageMigrationPromise === attempt) {
 				this.storageMigrationPromise = null;
 			}
+			// The runner reports isMigrating:false only on a clean finish, so a
+			// throw left it stuck true - and SaveManager skips every save while it
+			// is, which wedges autosave for the rest of the process (D-051). Same
+			// class as D-040, through a different flag.
+			this.migrationState = {
+				isMigrating: false,
+				fromVersion: null,
+				toVersion: null,
+				projectName: null,
+			};
+			this.notify();
 			throw error;
 		}
 	}
@@ -283,8 +310,13 @@ export class ProjectManager {
 			try {
 				await storageService.saveProject({ project: updatedProject });
 			} catch (error) {
+				// Rethrow instead of swallowing (D-052). Returning here made a failed
+				// write indistinguishable from a successful one to every caller, so
+				// the exit-save could not report it and SaveManager could not tell
+				// dirty state from clean state. Autosave logs it (its timer catches);
+				// the exit path shows it to the user.
 				console.error("Failed to save project:", error);
-				return;
+				throw error;
 			}
 
 			if (
@@ -358,6 +390,11 @@ export class ProjectManager {
 			this.notify();
 		}
 
+		// A failure here used to be indistinguishable from "you have no
+		// projects": the list rendered the first-run empty state with no error
+		// and no retry (D-046). Track the failure so the UI can say so.
+		let failure: string | null = null;
+
 		try {
 			await this.ensureStorageMigrations();
 			try {
@@ -366,16 +403,105 @@ export class ProjectManager {
 				this.notify();
 			} catch (error) {
 				console.error("Failed to load projects:", error);
+				failure = describeStorageFailure({ error });
 			} finally {
 				this.isLoading = false;
 				this.isInitialized = true;
+				this.loadFailure = failure;
 				this.notify();
 			}
 		} catch (error) {
 			console.error("Failed to run migrations:", error);
+			failure = describeStorageFailure({ error });
 			this.isLoading = false;
 			this.isInitialized = true;
+			this.loadFailure = failure;
 			this.notify();
+		}
+
+		// Fire and forget: finishing an interrupted delete must never block the
+		// project list from appearing (D-045).
+		void this.recoverPendingMediaCleanup().catch((error: unknown) => {
+			console.error("Pending media cleanup failed:", error);
+		});
+	}
+
+	/** Retry after a failed load (D-046). Re-runs migrations too: the cache no
+	 *  longer remembers a rejection, so a transient fault can recover. */
+	async retryLoadProjects(): Promise<void> {
+		this.loadFailure = null;
+		await this.loadAllProjects();
+	}
+
+	getLoadFailure(): string | null {
+		return this.loadFailure;
+	}
+
+	/**
+	 * Delete a project's media unless another live project's scenes still
+	 * reference one of its assets (D-045).
+	 *
+	 * Media namespaces are per-project, so a cross-project reference can only
+	 * come from a restore that reused media ids - but deleting it would destroy
+	 * a project the user still has, which is worse than leaking a namespace.
+	 */
+	private async deleteProjectMediaSafely({
+		projectId,
+	}: {
+		projectId: string;
+	}): Promise<void> {
+		const mediaIds = await storageService.listProjectMediaAssetIds({ projectId });
+
+		if (mediaIds.length > 0) {
+			const referenced = await storageService.listReferencedMediaAssetIds();
+			const shared = mediaIds.filter((id) => referenced.has(id));
+			if (shared.length > 0) {
+				throw new Error(
+					`refusing to delete ${shared.length} media asset(s) still referenced by another project`,
+				);
+			}
+		}
+
+		await storageService.deleteProjectMedia({ projectId });
+	}
+
+	/**
+	 * Finish media cleanups that were interrupted (D-045).
+	 *
+	 * The queue is written before any media is deleted, so a crash, a force
+	 * stop or a failed write leaves an entry rather than an unreclaimable
+	 * namespace. An entry whose project record still exists is dropped: the
+	 * delete never committed, so the project and its media are still live.
+	 */
+	async recoverPendingMediaCleanup(): Promise<void> {
+		let pending: string[];
+		try {
+			pending = await storageService.listMediaCleanupPending();
+		} catch (error) {
+			console.error("Could not read pending media cleanups:", error);
+			return;
+		}
+
+		for (const projectId of pending) {
+			try {
+				const record = await storageService.getSerializedProject({
+					id: projectId,
+				});
+				if (record) {
+					await storageService.clearMediaCleanupPending({ projectId });
+					continue;
+				}
+
+				await this.deleteProjectMediaSafely({ projectId });
+				await storageService.clearMediaCleanupPending({ projectId });
+			} catch (error) {
+				// Stays queued for the next launch: never drop the only record of
+				// work still owed.
+				console.error(
+					`Media cleanup for project ${projectId} is still pending:`,
+					error,
+				);
+			}
 		}
 	}
 
@@ -386,32 +512,61 @@ export class ProjectManager {
 		const removed: string[] = [];
 		const failed: string[] = [];
 
-		for (const id of uniqueIds) {
-			// Record first, media second. These used to run inside one
-			// Promise.all: when the record delete rejected after the media
-			// delete had already succeeded the project stayed listed with every
-			// clip dead, and the catch only logged, so the user was never told.
-			// In this order the worst case is an orphaned media set, which is
-			// invisible to the user and reclaimable, rather than a listed but
-			// unusable project.
-			try {
-				await storageService.deleteProject({ id });
-				removed.push(id);
-			} catch (error) {
-				console.error(`Failed to delete project ${id}:`, error);
-				failed.push(id);
-				continue;
-			}
+		// Ids are independent, so they run in parallel; the steps WITHIN an id
+		// are strictly ordered. Deleting the record first means a failure leaves
+		// an orphaned media set (invisible, and now recoverable) instead of a
+		// project still listed with every clip dead.
+		//
+		// The cleanup entry is written BEFORE the record delete so that an
+		// interruption anywhere after this point is recoverable at next launch.
+		// If it cannot be written, nothing is deleted for that id: an
+		// unrecoverable orphan is worse than a delete the user can retry.
+		await Promise.all(
+			uniqueIds.map(async (id) => {
+				try {
+					await storageService.markMediaCleanupPending({ projectId: id });
+				} catch (error) {
+					console.error(
+						`Refusing to delete project ${id}: could not record the intent:`,
+						error,
+					);
+					failed.push(id);
+					return;
+				}
 
-			try {
-				await storageService.deleteProjectMedia({ projectId: id });
-			} catch (error) {
-				console.error(
-					`Deleted project ${id} but left its media behind:`,
-					error,
-				);
-			}
-		}
+				try {
+					// A missing record is success, not failure: a repeated delete, a
+					// double tap or a stale id from the list is already deleted (D-049).
+					await storageService.deleteProject({ id });
+					removed.push(id);
+				} catch (error) {
+					console.error(`Failed to delete project ${id}:`, error);
+					failed.push(id);
+					// The project is still live; its media must not be reclaimed.
+					await storageService
+						.clearMediaCleanupPending({ projectId: id })
+						.catch((clearError: unknown) => {
+							console.error(
+								`Could not clear the media cleanup entry for ${id}:`,
+								clearError,
+							);
+						});
+					return;
+				}
+
+				try {
+					await this.deleteProjectMediaSafely({ projectId: id });
+					await storageService.clearMediaCleanupPending({ projectId: id });
+				} catch (error) {
+					// Left queued on purpose: recoverPendingMediaCleanup retries it at
+					// the next launch instead of leaking the namespace forever.
+					console.error(
+						`Deleted project ${id} but its media cleanup is pending:`,
+						error,
+					);
+				}
+			}),
+		);
 
 		if (failed.length > 0) {
 			toast.error({

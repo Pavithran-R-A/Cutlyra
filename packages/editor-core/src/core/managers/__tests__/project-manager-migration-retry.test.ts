@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock } from "bun:test";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 
 // A transient storage fault must not disable the project list for the rest of
 // the process. The migration promise used to be cached unconditionally, so the
@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, mock } from "bun:test";
 // an empty list with no error and no retry.
 let attempts = 0;
 let failNext = true;
+let failAlways = false;
 
 // Keep every other export (CURRENT_PROJECT_VERSION and the step list are
 // imported directly by other storage modules) and replace only the runner.
@@ -15,6 +16,7 @@ mock.module("@/services/storage/migrations", () => ({
 	...realMigrations,
 	runStorageMigrations: async () => {
 		attempts += 1;
+		if (failAlways) throw new Error("database blocked");
 		if (failNext) {
 			failNext = false;
 			throw new Error("database blocked");
@@ -23,6 +25,7 @@ mock.module("@/services/storage/migrations", () => ({
 }));
 
 const { EditorCore } = await import("@/core");
+const { storageService } = await import("@/services/storage/service");
 
 describe("ProjectManager storage migration retry", () => {
 	afterEach(() => {
@@ -46,5 +49,40 @@ describe("ProjectManager storage migration retry", () => {
 			editor.project.loadProject({ id: "second-attempt" }),
 		).rejects.toThrow();
 		expect(attempts - afterFirst).toBe(2);
+	});
+});
+
+describe("ProjectManager project-list failure state", () => {
+	afterEach(() => {
+		EditorCore.reset();
+	});
+
+	it("distinguishes a failed read from an empty list and recovers on retry (D-046)", async () => {
+		// Migrations are the first thing a list load touches, and this is the
+		// transient-fault path D-039 made retryable. The user-facing half: the UI
+		// must be able to tell "could not read" from "you have no projects".
+		failAlways = true;
+		failNext = false;
+
+		const metadataSpy = spyOn(
+			storageService,
+			"loadAllProjectsMetadata",
+		).mockImplementation(async () => []);
+
+		try {
+			const editor = EditorCore.getInstance();
+			await editor.project.loadAllProjects();
+
+			expect(editor.project.getLoadFailure()).not.toBeNull();
+			expect(editor.project.getSavedProjects()).toEqual([]);
+
+			// Transient fault clears; the retry must recover without a reload.
+			failAlways = false;
+			await editor.project.retryLoadProjects();
+
+			expect(editor.project.getLoadFailure()).toBeNull();
+		} finally {
+			metadataSpy.mockRestore();
+		}
 	});
 });

@@ -12,6 +12,10 @@ import { FilmstripThumbnail } from "./filmstrip-thumbnail";
 import { AudioWaveformMini } from "./audio-waveform-mini";
 
 export const MIN_CLIP_DURATION_SEC = 0.2;
+
+/** Arrow-key trim step, in seconds (D-047). Shift uses the coarse step. */
+export const KEYBOARD_TRIM_STEP_FINE_SEC = 0.1;
+export const KEYBOARD_TRIM_STEP_COARSE_SEC = 1;
 const TARGET_THUMB_WIDTH_PX = 44;
 const TRACK_HEIGHT_PX = 48; // matches --cc-track-height; kept in sync by src/__tests__ (visual, not enforced by types)
 /** Horizontal px a pointer must travel on a SELECTED clip's body before the
@@ -383,6 +387,112 @@ export function TimelineClip({
 		[clip.id, clip.trackId, effectiveStartSec, effectiveDurationSec, onTrimCommit],
 	);
 
+	/**
+	 * Move a trim boundary by an absolute target, clamped to the same limits the
+	 * pointer drag uses (D-047). Commits exactly one undoable step per call, so
+	 * every Arrow press is one undo away - same as a drag gesture being one step.
+	 */
+	const setTrimBoundary = useCallback(
+		(edge: TrimEdge, targetSec: number) => {
+			const lowerBound =
+				edge === "start"
+					? minStartBoundSec
+					: effectiveStartSec + MIN_CLIP_DURATION_SEC;
+			const upperBound =
+				edge === "start"
+					? effectiveStartSec + effectiveDurationSec - MIN_CLIP_DURATION_SEC
+					: maxEndBoundSec;
+			const current =
+				edge === "start"
+					? effectiveStartSec
+					: effectiveStartSec + effectiveDurationSec;
+			const next = Math.min(upperBound, Math.max(lowerBound, targetSec));
+			if (Math.abs(next - current) < 1e-6) return;
+
+			onTrimPreview({
+				clipId: clip.id,
+				trackId: clip.trackId,
+				edge,
+				boundarySec: next,
+			});
+			onTrimCommit({
+				clipId: clip.id,
+				trackId: clip.trackId,
+				edge,
+				boundarySec: next,
+			});
+		},
+		[
+			clip.id,
+			clip.trackId,
+			minStartBoundSec,
+			maxEndBoundSec,
+			effectiveStartSec,
+			effectiveDurationSec,
+			onTrimPreview,
+			onTrimCommit,
+		],
+	);
+
+	/**
+	 * Keyboard operation for the trim handles (D-047, WCAG 2.1.1).
+	 *
+	 * These are focusable `role="slider"` handles, so they have to answer the
+	 * arrow keys, Home and End. Before this the handles took focus and ignored
+	 * every key, and TalkBack's adjust gesture had no handler behind it either.
+	 */
+	const onTrimKeyDown = useCallback(
+		(edge: TrimEdge) => (event: React.KeyboardEvent<HTMLDivElement>) => {
+			const current =
+				edge === "start"
+					? effectiveStartSec
+					: effectiveStartSec + effectiveDurationSec;
+			const step = event.shiftKey
+				? KEYBOARD_TRIM_STEP_COARSE_SEC
+				: KEYBOARD_TRIM_STEP_FINE_SEC;
+			const lowerBound =
+				edge === "start"
+					? minStartBoundSec
+					: effectiveStartSec + MIN_CLIP_DURATION_SEC;
+			const upperBound =
+				edge === "start"
+					? effectiveStartSec + effectiveDurationSec - MIN_CLIP_DURATION_SEC
+					: maxEndBoundSec;
+
+			let target: number;
+			switch (event.key) {
+				case "ArrowLeft":
+				case "ArrowDown":
+					target = current - step;
+					break;
+				case "ArrowRight":
+				case "ArrowUp":
+					target = current + step;
+					break;
+				case "Home":
+					target = lowerBound;
+					break;
+				case "End":
+					target = upperBound;
+					break;
+				default:
+					return;
+			}
+
+			// The timeline also listens for keys (nudge/seek); a trim handle owns them.
+			event.preventDefault();
+			event.stopPropagation();
+			setTrimBoundary(edge, target);
+		},
+		[
+			effectiveStartSec,
+			effectiveDurationSec,
+			minStartBoundSec,
+			maxEndBoundSec,
+			setTrimBoundary,
+		],
+	);
+
 	const durationLabel = formatClipDuration({ durationSec: effectiveDurationSec });
 	const highlighted = isSelected || Boolean(isInSelection);
 
@@ -466,16 +576,23 @@ export function TimelineClip({
 						onPointerMove={onTrimPointerMove}
 						onPointerUp={onTrimPointerEnd}
 						onPointerCancel={onTrimPointerEnd}
+						onKeyDown={onTrimKeyDown("start")}
 						role="slider"
 						aria-label="Trim clip start"
+						aria-orientation="horizontal"
+						aria-valuemin={minStartBoundSec}
+						aria-valuemax={
+							effectiveStartSec + effectiveDurationSec - MIN_CLIP_DURATION_SEC
+						}
 						aria-valuenow={effectiveStartSec}
-						aria-valuetext={`${effectiveStartSec.toFixed(2)} seconds`}
+						aria-valuetext={`Start ${effectiveStartSec.toFixed(2)} seconds`}
 						tabIndex={0}
 					>
 						<div className="cc-timeline__clip-handle-grip" />
 						{/* D-033: a role=slider needs BOTH aria-label and a real
 						    text child on WebView 159; aria-labelledby leaves the
-						    SeekBar unnamed there. */}
+						    SeekBar unnamed there. The value text names the edge so
+						    the two handles never sound identical (D-047). */}
 						<span className="cc-sr-only">Trim clip start</span>
 					</div>
 					<div
@@ -484,10 +601,14 @@ export function TimelineClip({
 						onPointerMove={onTrimPointerMove}
 						onPointerUp={onTrimPointerEnd}
 						onPointerCancel={onTrimPointerEnd}
+						onKeyDown={onTrimKeyDown("end")}
 						role="slider"
 						aria-label="Trim clip end"
+						aria-orientation="horizontal"
+						aria-valuemin={effectiveStartSec + MIN_CLIP_DURATION_SEC}
+						aria-valuemax={maxEndBoundSec}
 						aria-valuenow={effectiveStartSec + effectiveDurationSec}
-						aria-valuetext={`${(effectiveStartSec + effectiveDurationSec).toFixed(2)} seconds`}
+						aria-valuetext={`End ${(effectiveStartSec + effectiveDurationSec).toFixed(2)} seconds`}
 						tabIndex={0}
 					>
 						<div className="cc-timeline__clip-handle-grip" />

@@ -95,6 +95,20 @@ function boot() {
 				deletedMedia.push(projectId);
 			},
 		),
+		// D-045: the delete path now writes a cleanup intent first and checks
+		// that no live project references the media before clearing it.
+		spyOn(storageService, "markMediaCleanupPending").mockImplementation(
+			async () => undefined,
+		),
+		spyOn(storageService, "clearMediaCleanupPending").mockImplementation(
+			async () => undefined,
+		),
+		spyOn(storageService, "listProjectMediaAssetIds").mockImplementation(
+			async () => [],
+		),
+		spyOn(storageService, "listReferencedMediaAssetIds").mockImplementation(
+			async () => new Set<string>(),
+		),
 	];
 
 	// Seed the saved-projects list the way loadAllProjects() would.

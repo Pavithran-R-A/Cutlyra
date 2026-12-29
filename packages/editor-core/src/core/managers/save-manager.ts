@@ -134,6 +134,13 @@ export class SaveManager {
 		);
 		try {
 			await attempt;
+		} catch (error) {
+			// The write failed, so the state is still owed: restore the pending flag
+			// (the finally below re-queues it) and keep getIsDirty() honest. Without
+			// this, a failed save cleared the flag and nothing ever retried the
+			// edit, while the UI reported the project as saved (D-052).
+			this.hasPendingSave = true;
+			throw error;
 		} finally {
 			this.inFlightSave = null;
 			this.isSaving = false;

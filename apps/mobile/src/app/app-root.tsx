@@ -247,6 +247,9 @@ function HomeScreen({
 	// engine 1 / DOM 0). A SELECTOR subscription re-renders on the manager's
 	// array-replace notify.
 	const projects = useEditor((e) => e.project.getSavedProjects());
+	// D-046: a failed read used to render the first-run empty state, which is
+	// indistinguishable from losing every project. Track it separately.
+	const loadFailure = useEditor((e) => e.project.getLoadFailure());
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -297,7 +300,25 @@ function HomeScreen({
 				</div>
 			</header>
 			{error && <p className="kc-home__error">{error}</p>}
-			{projects.length === 0 ? (
+			{projects.length === 0 && loadFailure ? (
+				<div className="kc-home__empty kc-home__empty--failed" role="alert">
+					<p>{loadFailure}</p>
+					<button
+						type="button"
+						className="kc-home__new"
+						disabled={busy}
+						onClick={() =>
+							void run(() => editor.project.retryLoadProjects(), { open: false })
+						}
+					>
+						Try again
+					</button>
+					<p className="kc-home__empty-hint">
+						Your projects have not been deleted — Cutlyra could not read them
+						from this device’s storage.
+					</p>
+				</div>
+			) : projects.length === 0 ? (
 				<p className="kc-home__empty">No projects yet — tap “New project” to start editing.</p>
 			) : (
 				<ul className="kc-home__grid">
