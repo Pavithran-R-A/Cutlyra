@@ -34,10 +34,9 @@ verdicts (see the end).
 | A18 | Privacy policy ↔ behaviour | Play policy | in-app policy claims match the artifact | cross-check | PASS | `00e07e3e` | policy text vs manifest/permissions | version-neutral wording folded into the rebuild |
 | A19 | Variant equivalence | this mission's C08 | rc3 differs from release only by application id; assets pruned in both | `VARIANT_EQUIVALENCE.md` + artifact byte comparison | PASS | `00e07e3e` | variant matrix, prune fix `a6b61d72` | — |
 | A20 | QA3 signing | historic policy | determine if QA3 is mandatory or rc3 equivalent suffices | policy review | PASS (determination) | — | see below | — |
-| A21 | Final customer journey | G8 | install → … → restore without developer intervention | device session | PARTIAL: passes on `aa096143`; not on the final build | rc3 `aa096143` | evidence dirs | phone install |
+| A21 | Final customer journey | G8 | install → … → restore without developer intervention | device session | PASS on the `0c9de27c` candidate (`0e5ff31c`); BLOCKED on the newer candidate - the phone refuses installs again | rc3 `aa096143` | evidence dirs | phone install |
 | A22 | Play submission materials | G10 | listing text, icon, screenshots, declarations prepared | document review | PARTIAL | — | `docs/PLAY_STORE_LISTING.md`, `PLAY_STORE_RELEASE.md`, `PLAY_DATA_SAFETY.md` | final artifacts + owner account details |
-| A23 | Independent final review | G11 | no unresolved release blocker found by an adversarial read | review of the frozen candidate | NOT RUN | — | — | frozen candidate |
-
+| A23 | Independent final review | G11 | no unresolved release blocker found by an adversarial read | review of the frozen candidate | FAIL - 2 P1 + 4 P2 found, all data-integrity; fixes in PR #207 | `main` `5c2a7e17` + PR #207 `c6c88925` | `docs/release-ops/DEFECT_LEDGER.md` D-039..D-044 | re-review the merged candidate; A23 cannot pass on unmerged fixes |
 ## Requirements removed, with the audit trail
 
 | Removed | Why |
@@ -48,7 +47,10 @@ verdicts (see the end).
 
 ## Verdicts (kept separate on purpose)
 
-- **ENGINEERING RELEASE READY** — no. A03, A05, A12, A13, A21, A23 are not PASS on a final candidate.
+- **ENGINEERING RELEASE READY** - no. A23 is FAIL (D-039..D-044, fixes in PR #207, unmerged), A04/A05
+  are BLOCKED on a device install, and A21/A13/A04 must be re-run on whatever candidate finally ships.
+  A12 and A21 are PASS on the previous candidate (`0e5ff31c` / installed `0c9de27c`), which no longer
+  contains the a11y or data-loss fixes, so their evidence cannot qualify the next candidate.
 - **PLAY SUBMISSION READY** — no. A22 needs the final artifacts and owner account details.
 - **PUBLISHED** — no, and nothing has been uploaded.
 

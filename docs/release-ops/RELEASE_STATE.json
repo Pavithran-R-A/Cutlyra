@@ -1,11 +1,17 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-26T15:10:00Z",
+  "updated_at_utc": "2026-12-29T07:35:00Z",
   "branch": "main",
-  "canonical_commit": "658db29f6dc7c2728efdfb78d895d751da0b258e",
-  "code_canonical_commit": "00e07e3e",
-  "main_head_note": "PR #204 merged as 658db29f (merge commit, so every per-defect commit stays reachable: d5e55d02 D-025, ba8579ba D-026, f3a7b7ad D-027, 8370c104 D-028, 946fd54c D-029, faf41cb3 D-030, 62449da4 D-026 tests, 50a7fc9b D-031, 2f60b074 ledgers, 64bc97de backup error copy). Verified head 64bc97de is the PR tip; main adds only the merge commit.",
-  "pending_pr": null,
+  "canonical_commit": "5c2a7e17",
+  "code_canonical_commit": "5c2a7e17",
+  "main_head_note": "main 5c2a7e17 = squash of PR #206 (WebView 159 a11y naming). PR #207 c6c88925 (branch fix/project-lifecycle-data-loss) is open on top and fixes D-039..D-044.",
+  "pending_pr": {
+    "number": 207,
+    "head": "c6c88925",
+    "fixes": "D-039..D-044",
+    "ci": "running",
+    "hardware": "not installed"
+  },
   "status": "BLOCKED - NOT RELEASE READY",
   "ci": {
     "pr204_head_64bc97de": {
@@ -63,119 +69,63 @@
   "devices": {
     "poco": {
       "serial": "CIUWEMJBPBDUWC7D",
-      "package": "app.cutlyra.editor.rc3",
-      "installed_build": "rc3 equivalent QA variant built from aa096143 (app-rc3.apk, same `release` build type, same CN=Cutlyra Play Upload key, applicationIdSuffix .rc3); 0.1.1/versionCode 2, firstInstallTime 2026-12-25 18:56:03",
-      "last_update_time": "2026-12-22 20:26:22",
-      "first_install_time_preserved": "2026-11-18 20:03:45",
-      "cutlyra_packages": 7,
-      "storage": {
-        "size": "48G",
-        "used": "45G",
-        "free_before_exports": "2.7G",
-        "free_after_exports": "2.4G",
-        "use_percent": 95
-      },
-      "accessibility_settings": "restored (accessibility_enabled=0, touch_exploration_enabled=0, service eu.darken.sdmse/...AutomationService)",
-      "install_pending": "NONE - QA3 (run 50980823043, SHA-256 65c2ab0d66f2e8914d3166fddebcf2bcd9832c526565232a04c93139c96da02d) installed on POCO 2026-12-22 via device-scoped adb install -r (Success); data preserved; launch smoke passed.",
-      "storage_note": "93% used, ~3.6 GB free; Gate D6 remains NOT RUN. No owner files deleted.",
-      "locked_state": "Owner unlocked the device during the 2026-12-23 session; retests completed. Lock state is no longer a blocker.",
-      "adbs_state_2026_12_25": "ONLINE at 18:40 on 2026-12-25 (22031116AI, Android 13 / SDK 33). /data 48 G, 3.4 G free (93% used). Installed Cutlyra packages: editor (0.1.0/versionCode 1, firstInstallTime 2026-10-31), qa, qa2, qa3 (0.1.1/versionCode 2), rc, rc2, and editor.test. USB install of the candidate is refused by the device (see D-032); no app data was modified.",
-      "installed_build_is_candidate": true,
-      "candidate_variant_note": "The production APK cannot be upgraded in place on this phone: the pre-existing app.cutlyra.editor 0.1.0 was signed with a different key and uninstalling it would destroy that build's projects, which is forbidden. rc3 differs from the shipped artifact only by applicationIdSuffix, so it exercises the same code, R8 output and signing key while coexisting. Every physical result below is therefore qualified on the rc3 variant and the difference is stated, not assumed away.",
-      "physical_qualification_2026_12_25": {
-        "evidence_dir": "qa-evidence/poco-aa096143-20261225/",
-        "app_start": "cold start, first-run -> projects -> new project -> editor, no crash-buffer entry",
-        "media_import": "10-minute D6 fixture (d6-motion.mp4, sha256 365f369b...bb9e4) pushed to /sdcard/Movies/CutlyraFixtures/, MediaStore _id 1000219639; re-muxed copy with creation_time (d6-dated.mp4, _id 1000219643) needed because the photo picker only lists assets with datetaken. Clip lands on the timeline as 1000219643.mp4 with 00:00 / 10:00.",
-        "export_720p30_high": {
-          "result": "PASS",
-          "wall_clock": "13:34:39Z -> 13:40:29Z (5m50s)",
-          "gallery_file": "Cutlyra-bccea0e5-*.mp4",
-          "bytes": 301112111,
-          "sha256": "32c9243371fedbfbeed2ea17697f1bb95a4ea432420e159d55fd04b6f4b0f0b8",
-          "independent_validation": "PASS (basic + integrity + semantic): 1280x720, 30 fps, 600.009 s, full decode clean, audio RMS -21.1 dB, 11.4% of pixels change between 1 s and 2 s (real motion); frames extracted at 1 s / 300 s / 599 s."
-        },
-        "export_1080p30_veryhigh": {
-          "result": "PASS",
-          "gallery_file": "Cutlyra-ad3e738f-*.mp4",
-          "bytes": 655887909,
-          "independent_validation": "PASS: 1920x1080, 30 fps, 600.009 s, full decode clean."
-        },
-        "export_4k": "Gracefully refused by the encoder-capability check: \"4K export isn't supported on this device with these settings. Try 1080p.\" plus the pre-existing notice \"4K export is not yet verified on this device.\" Gallery file count unchanged (175 -> 175), so no partial file was left behind. This is the documented safe refusal, not a failure.",
-        "low_storage_refusal": "NOT RUN on hardware. The 1080p Very High export fits in the 2.4-2.7 GB that remained free, and deliberately filling the owner's device is forbidden, so the admission refusal (D-025) is covered by JVM + instrumentation tests only. Recorded as NOT RUN, never as a pass.",
-        "lifecycle": "Background -> return kept the export sheet state; device rotation 1 -> 0 rendered both orientations; `am force-stop` + relaunch showed the project list with \"10:00 Project 1 25/12/2026\" and the project reopened at 00:00 / 10:00 with no crash-buffer entry.",
-        "backup": "SAF save produced /sdcard/Download/Project 1 backup 2026-12-25.cutlyra-backup, 171,955,917 B. DocumentsUI displayed \"0 B\" (stale provider metadata); `ls -l` is authoritative.",
-        "restore": "PASS. Restoring that archive created a SECOND project with a fresh ID; the original was left untouched (both listed as \"10:00 Project 1 25/12/2026\"), the UI reported \"Restored as a NEW project with a fresh ID - your existing projects were left untouched.\", the restored project reopened in the editor at 00:00 / 10:00 with its media and the preview rendering, and the crash buffer stayed empty.",
-        "accessibility_tree_audit": "Static audit of the same tree TalkBack consumes: 2 unlabeled clickable nodes in the editor (fullscreen toggle, timeline tap surface) and 0 on the projects, backup and privacy-neutral screens. Root cause is the WebView dropping the accessible name of aria-pressed buttons (NAF=\"true\", empty content-desc), filed as D-033 and fixed in source. A runtime TalkBack session is still NOT RUN."
-      },
-      "installed_build_provenance_verified": {
-        "method": "adb pull of /data/app/.../base.apk, sha256, then unzip assets/public/build-info.json",
-        "sha256": "c8dbcf7f512085e796800557e3bb9889febda6f8b9722b074e32117e01895d37",
-        "source_commit": "00e07e3e48e546b81e220e1d610aeb2a45471b41",
-        "source_dirty": false,
-        "built_at_utc": "2026-12-25T14:05:10.645Z",
-        "conclusion": "The phone runs the 00e07e3e candidate, which has the playback-bar a11y fix but not the broader 22815d72 clip/slider naming. That is why the timeline clip was unnamed; it is a stale build, not a product defect (D-034 closed as invalid).",
-        "update_blocked_by": "adb install -r and pm install -r both return INSTALL_FAILED_USER_RESTRICTED"
-      },
-      "candidate_installed_2026_12_26": {
+      "model": "22031116AI",
+      "android": "13",
+      "installed": {
         "package": "app.cutlyra.editor.rc3",
-        "installed_sha256": "3fd4e5bd87b0fe371d549bf233785c850669f1a7905d475c986183fb21152b43",
-        "source_commit_web_bundle": "e34d9798f7ac575d2a6ffd980930fa274db3ddfa",
-        "signer": "9001715e20cf3303f14a4a50f2b3ab11550b6543f2bee3158713b88bf5e6bcda (CN=Cutlyra Play Upload)",
-        "install_time": "2026-12-26 15:02:12",
-        "provenance_check": "verify_installed_build.py -> OK, installed artifact matches the intended candidate",
-        "data_preserved": true,
-        "old_app_untouched": "app.cutlyra.editor 0.1.0 still installed, never uninstalled",
-        "transport_note": "the USB link dropped to offline/unauthorized repeatedly right after the install; install and provenance both completed before the drop"
-      }
+        "version": "0.1.1/2",
+        "sha256": "0c9de27c...9734",
+        "source_commit": "0e5ff31c",
+        "state": "STALE - predates D-033 WebView-159 fix and D-039..D-044"
+      },
+      "free_bytes_gib": 2.8,
+      "install_blocked": "INSTALL_FAILED_USER_RESTRICTED"
     },
-    "emulator_cutlyra_ci35": {
-      "serial": "emulator-5554",
-      "api": 35,
-      "packages": [
-        "app.cutlyra.editor",
-        "app.cutlyra.editor.test"
-      ],
-      "storage_free": "4.2G",
-      "storage_use_percent": 26
-    },
-    "emulator_d033_20261226": {
-      "serial": "emulator-5554",
-      "api": 35,
-      "build": "rc3 from a6b61d72 (branch fix/d033-webview-toggle-slider-names)",
-      "apk_bytes": 106253327,
-      "result": "PASS: 0 unlabeled clickable nodes in 3 states; fullscreen toggle, timeline clip and both trim handles named",
-      "evidence": "qa-evidence/d033-emulator-20261226/"
+    "ps16k_emulator": {
+      "name": "rc3",
+      "page_size": 16384,
+      "state": "process died during an app-server restart; A12 journey PASS recorded 2026-12-29"
     }
   },
   "completed_this_cycle": [
-    "Physical qualification of the release code path on POCO CIUWEMJBPBDUWC7D (rc3 variant from aa096143)",
-    "D6 gate: 720p/30/High and 1080p/30/Very High full-length exports, independently validated",
-    "Backup + restore round trip on hardware (fresh-ID project, original preserved, media intact)",
-    "Rotation, background/return and process-death recovery on hardware",
-    "D-033 filed and fixed: aria-pressed icon toggles lost their accessible name in Android WebView",
-    "Release ledger re-synced with the physical evidence and its hashes"
+    "A23 adversarial independent review executed; 2 P1 + 4 P2 data-integrity defects found (D-039..D-044)",
+    "All six fixed with regression tests that fail on the pre-fix code; suite 1391 pass / 0 fail",
+    "D-033/PR #206 merged to main after 7/7 checks green",
+    "rc3 APK built from the D-033 branch on this host (JAVA_HOME must be JDK 21): sha256 c5dffcfb...eedfa2",
+    "A21 verified complete on the installed 0c9de27c candidate (restore contents, mid-clip split persistence, system share sheet)"
   ],
-  "defects_this_cycle": {
-    "D-012": "FIXED in 850eb642 (PR #191): global video-export low-storage preflight before encoding. Required bytes = ceil((video bitrate + 192 kbps audio) x compressed duration) x 2 peak copies (temp output + Gallery copy on /data) + shared 16 MiB reserve. Refusal posts a clear storage error; no encoder start; instrumentation test proves refusal, no residue, retry success. Physical 10-min D6 still NOT RUN.",
-    "D-018": "FIXED in df9009d0 (PR #192): manifest extension must be a leading dot + 1-15 safe chars (no /, \\, NUL) in both TS validator and Kotlin importer.",
-    "D-019": "FIXED in 122b34fd (PR #194): BackupArchive.import streams entries to staging files with a 64 KiB buffer and enforces actual-decompressed-byte caps (100,000 entries, 4 GiB/entry, 16 GiB total, 16 MiB manifest, 64 MiB project.json) with overflow-safe arithmetic; rejects duplicate/unsafe paths and malformed metadata before extraction; requires appVersion/createdAt (consistent with TS); hashes staged files by streaming; cleans staging on failure/cancel. TS archive-format.ts enforces the same caps. Tests: local backup suite 31 pass; JVM BackupArchiveLimitsJvmTest; instrumentation BackupArchiveImportLimitsTest (10 cases). CI green on PR #194 and main.",
-    "D-020": "FIXED in 53e30eae (PR #193): PanelSheet required label prop mapped to aria-label; all 25 call sites labelled with the sheet title; panel-sheet.test.tsx asserts accessible name and modal state.",
-    "D-014": "POLICY FIXED/DEPLOYED 2026-12-22 (PR #196, 4d56c60e): both privacy-policy copies updated to disclose optional voiceover microphone use (RECORD_AUDIO) and dated December 22, 2026; production hosted policy redeployed and verified live (SHA-256 b8d3dd08...edb91 matches source); preview serves the same revision. Play Data Safety wording confirmation remains owner action.",
-    "D-021": "FIXED in 37c2e509 (PR #200): @types/bun pinned; bun install --frozen-lockfile now exits 0.",
-    "D-022": "FIXED in ae102143 (PR #200): autosave used the throwing getActive() behind a null guard, producing an unhandled 'No active project' rejection from the debounce timer. Now getActiveOrNull(), pending flag cleared on the no-project path, timer failures logged.",
-    "D-023": "FIXED in 2f7207af (PR #202): freeze/reverse prune deleted OTHER projects' generated files because referencedCustodyPaths swallowed scan errors and returned only the active project's paths, while native treated a missing array as 'delete everything'. strict option + prune-only-when-supplied.",
-    "D-024": "FIXED in b3808ba0 (PR #202): runStorageMigrations had no per-project try/catch and ensureMigrations cached a rejected promise forever, so one quota-failing project made every storage read reject for the session and every relaunch.",
-    "D-025": "FIXED in d5e55d02 (PR #204, IN REVIEW): archive import storage admission - injectable StorageCapacity, saturating required-bytes math with a 16 MiB reserve, refusal before extraction, 4 MiB streaming re-checks against ACTUAL decompressed bytes, per-attempt restore-staging/<uuid> registry, atomic commit with rollback, releaseStaging in finally. ENOSPC -> INSUFFICIENT_STORAGE, zip/JSON damage -> CORRUPT_ARCHIVE. 21 JVM cases; LOCAL PASS, instrumentation/CI NOT RUN.",
-    "D-026": "FIXED in ba8579ba + 62449da4 (PR #204, IN REVIEW): ReadSourcePolicy refuses every scheme except content:// (picker grant) and file/bare paths, which still go through fileFromNativeUri root confinement; both callers reject PERMISSION_DENIED before any I/O. 7 JVM cases; cross-app read not attempted (needs instrumentation).",
-    "D-027": "FIXED in f3a7b7ad (PR #204, IN REVIEW): requiredBytes adds INTERMEDIATES_ALLOWANCE_BYTES (64 MiB, the processed-audio cache budget) between the doubled encoded size and the reserve; DISK_BUDGET_BYTES is derived from it so drift is a compile error. Tests tightened, plus a D-027 regression case.",
-    "D-028": "FIXED in 8370c104 (PR #204, IN REVIEW): publish retries transient MediaStore failures (3 attempts, 0/250 ms/1 s), fails fast on permanent ones, deletes its own pending row per attempt, and the bridge deletes the unsaved private file deterministically when retries are exhausted. 7 JVM cases; real MediaStore behaviour still needs a device.",
-    "D-029": "FIXED in 946fd54c (PR #204, IN REVIEW): releasePlaybackResources() stops playback, disposes sinks/native inputs, clears prepared+decoded buffers WITHOUT unsubscribing, and is called on both editor-exit paths. SaveManager.stop() intentionally still uncalled - it would break autosave across project switches. Memory actually returned is a D1-D5 measurement, still NOT RUN.",
-    "D-030": "FIXED in faf41cb3 (PR #204): notices regenerated from the current lock; the generated block changes only its date. Inventory identical (1286 entries, 1171 packages, 17 groups, 0 unresolved). audit-wasm-licenses exit 0.",
-    "D-031": "FIXED in 50a7fc9b (PR #204, IN REVIEW): ensureAudioContext() requires a real AudioContext/webkitAudioContext constructor and treats a throwing constructor as \"no WebAudio\", instead of throwing \"undefined is not a constructor\" out of unlock()/getOutputLevel(). Found by CI run 51779141979.",
-    "D-033": "FIXED and VERIFIED at runtime on API 35 (a6b61d72)",
-    "D-032": "FIXED (rc3 variant installed and fully qualified on the POCO)",
-    "D-034": "CLOSED (invalid - stale build; proven from the installed APK's build-info)"
-  },
+  "defects_this_cycle": [
+    {
+      "id": "D-039",
+      "severity": "P1",
+      "state": "IN REVIEW (PR #207)"
+    },
+    {
+      "id": "D-040",
+      "severity": "P1",
+      "state": "IN REVIEW (PR #207)"
+    },
+    {
+      "id": "D-041",
+      "severity": "P2",
+      "state": "IN REVIEW (PR #207)"
+    },
+    {
+      "id": "D-042",
+      "severity": "P2",
+      "state": "IN REVIEW (PR #207)"
+    },
+    {
+      "id": "D-043",
+      "severity": "P2",
+      "state": "IN REVIEW (PR #207)"
+    },
+    {
+      "id": "D-044",
+      "severity": "P2",
+      "state": "IN REVIEW (PR #207)"
+    }
+  ],
   "gates": {
     "source_audit": "PARTIAL: security, persistence/backup/storage, accessibility, custody pruning, autosave lifecycle and dependency reproducibility reviewed; several feature areas still carry prior-cycle evidence only.",
     "unit_and_regression_suites": "PASS on 64bc97de. CI: Bun run 51781110884 green on ubuntu/macos/windows (canonical scripts/invariants.sh gate). Local: editor-core 1001/1001 (115 files), mobile-ui 258/258, apps/mobile 41/41, Kotlin/JVM harness 45/45, tsc --noEmit clean for apps/mobile and packages/editor-core, audit-wasm-licenses exit 0.",
@@ -197,15 +147,11 @@
     "sixteen_kb_compatibility": "STATIC PASS: every native lib in the APK and AAB has LOAD align 0x4000 for both ABIs, zipalign -c -P 16 4 verifies the APK, bundletool dump config shows the AAB requests PAGE_ALIGNMENT_16K for uncompressed native libs, and a bundletool-generated universal APK from the shipped AAB also verifies (both ABIs 0x4000, model 921e4cf8...20b1f). RUNTIME NOT RUN: 16 KB needs an arm64 host with the ps16k image (only x86_64 images here) or a physical 16 KB device; the API 35 emulator reports getconf PAGE_SIZE = 4096, so booting it proves nothing about 16 KB. See docs/release-ops/SIXTEEN_KB_QUALIFICATION.md."
   },
   "blockers": [
-    "D-010 low-storage admission refusal is NOT RUN on hardware: the only remaining free space (2.4-2.7 GB) is enough for the exports, and deliberately filling the owner's phone is forbidden. Covered by JVM + instrumentation tests only.",
-    "D-033 device re-check and any further physical work need the owner to re-enable Developer options -> \"Install via USB\" on the POCO (and confirm the on-device prompt): both `adb install -r` and `pm install -r` of the current rc3 build returned INSTALL_FAILED_USER_RESTRICTED.",
-    "QA3 signing requires dispatching qa3-apk.yml plus approval of the qa3-signing environment; the QA3 keystore password is not on this machine.",
-    "play-bundle.yml dispatch and the Play upload need explicit owner authorization.",
-    "D-014 Play Data Safety wording needs owner confirmation (draft in docs/PLAY_STORE_RELEASE.md).",
-    "Owner-only subjective acceptance remains open: bundled-sound preview, voiceover playback, noise-reduction A/B, ducking audibility, pinch+pan and trim feel, export cancel+retry.",
-    "D-008 R8 instrumentation flakiness is still not root-caused; it did not recur in the R8 job on the merged PR."
+    "POCO refuses installs: INSTALL_FAILED_USER_RESTRICTED via both adb install -r and pm install -r (D-032 recurrence). Owner must re-enable Developer options -> Install via USB.",
+    "A05 TalkBack session needs the fixed build installed first; the installed 0c9de27c predates the D-033 WebView-159 fix.",
+    "A22 Play submission materials need owner account details."
   ],
-  "next_action": "Owner re-enables Install via USB, then install the 00e07e3e rc3 build, re-dump the editor accessibility tree to confirm the fullscreen toggle now reports a name, and re-run the startup/editing/export smoke on that exact build. Everything else that remains is owner-only: a TalkBack session, a deliberate low-storage exercise, the QA3 keystore password, Play upload authorization and the D-014 Data Safety wording.",
+  "next_action": "Owner re-enables Install via USB; then merge PR #207, rebuild assembleRc3 with JDK 21, install, re-audit the a11y tree on WebView 159, stage A05, re-run A21/A13, re-issue A23.",
   "artifacts": {
     "directory": "C:/Users/Pavithran R A/Documents/Cutlyra-Private/Release/cutlyra-0.1.1-rc-2026-12-25-00e07e3e",
     "source_commit": "00e07e3e48e546b81e220e1d610aeb2a45471b41",
