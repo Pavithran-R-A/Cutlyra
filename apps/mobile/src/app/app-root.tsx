@@ -105,18 +105,36 @@ type Screen =
  * The audio teardown (D-029) runs in the `finally`, so it still happens when
  * the save fails, but never before the write has settled.
  */
+/**
+ * How long Back waits for the exit-save before leaving anyway. The save is a
+ * full project serialise plus a drain of pending media transactions, and
+ * neither has a timeout, so an unbounded await would make Back look dead on a
+ * large project (or a blocked IndexedDB write) with no spinner to explain it.
+ */
+const LEAVE_SAVE_TIMEOUT_MS = 4000;
+
 function leaveEditorSession({ onLeft }: { onLeft: () => void }): void {
 	const editor = EditorCore.getInstance();
-	void editor.project
-		.saveCurrentProject()
+	const leave = () => {
+		editor.audio.releasePlaybackResources();
+		onLeft();
+	};
+	void Promise.race([
+		editor.project.saveCurrentProject(),
+		new Promise<void>((_resolve, reject) => {
+			setTimeout(() => {
+				reject(new Error("exit save timed out"));
+			}, LEAVE_SAVE_TIMEOUT_MS);
+		}),
+	])
 		.catch((error: unknown) => {
 			console.error("Failed to save before leaving the editor:", error);
-			toast.error({ message: "Couldn't save your changes" });
+			toast.error({
+				message: "Couldn't save your changes",
+				description: "Leaving anyway - your last edits may not be kept",
+			});
 		})
-		.finally(() => {
-			editor.audio.releasePlaybackResources();
-			onLeft();
-		});
+		.finally(leave);
 }
 
 function App() {
@@ -164,6 +182,13 @@ function App() {
 	useEffect(() => {
 		const flushPendingSave = () => {
 			const editor = EditorCore.getInstance();
+			// Only when there is something to write. An unconditional flush also
+			// ran from the project list (closeProject is never called on mobile,
+			// so `active` outlives leaving the editor), re-stamping updatedAt and
+			// reshuffling the recently-updated order on every hide.
+			if (!editor.project.getActiveOrNull() || !editor.save.getIsDirty()) {
+				return;
+			}
 			void editor.save.flush().catch((error: unknown) => {
 				console.error("Background save flush failed:", error);
 			});

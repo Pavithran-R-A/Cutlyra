@@ -100,6 +100,35 @@ describe("ProjectManager failure recovery", () => {
 		);
 	});
 
+	it("writes the newer state when a flush lands during an in-flight save", async () => {
+		// D-044: on backgrounding, flush() is what guarantees the last edit is
+		// written. With a save already running, saveNow() returns early, so the
+		// old flush resolved without writing anything and the deferred re-queue
+		// never fired (the WebView is frozen). The edit was lost.
+		// The app only autosaves once boot has cleared `isLoading`; without this
+		// the flush is correctly a no-op and the test would prove nothing.
+		await editor.project.loadAllProjects().catch(() => undefined);
+		expect(editor.project.getIsLoading()).toBe(false);
+
+		let writes = 0;
+		const first = deferred();
+		const saveSpy = spyOn(storageService, "saveProject").mockImplementation(() => {
+			writes += 1;
+			return writes === 1 ? first.promise : Promise.resolve();
+		});
+		restores.push(() => saveSpy.mockRestore());
+
+		const inFlight = editor.save.flush();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const hidden = editor.save.flush();
+		first.resolve();
+		await Promise.all([inFlight, hidden]);
+
+		expect(writes).toBe(2);
+	});
+
 	it("keeps media when the project record delete fails", async () => {
 		// The old code deleted media and the record in one Promise.all: a
 		// rejected record delete left the project listed with every clip dead.
