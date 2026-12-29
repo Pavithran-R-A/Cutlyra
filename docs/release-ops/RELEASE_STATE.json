@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-29T08:25:00Z",
+  "updated_at_utc": "2026-12-29T09:05:00Z",
   "branch": "main",
-  "canonical_commit": "d79c33a0",
-  "code_canonical_commit": "d79c33a0",
-  "main_head_note": "main d79c33a0 = squash of PR #207 (D-039..D-044 storage data-loss fixes) on top of 5c2a7e17 (PR #206, WebView-159 a11y naming).",
+  "canonical_commit": "c917a994",
+  "code_canonical_commit": "c917a994",
+  "main_head_note": "main c917a994: PR #206 (5c2a7e17, WebView-159 a11y naming) + PR #207 (d79c33a0, D-039..D-044) + follow-up c917a994 (D-044 flush was a no-op mid-save; flush gated on active+dirty; bounded Back wait).",
   "pending_pr": {
     "number": 207,
     "state": "merged",
@@ -123,7 +123,37 @@
     {
       "id": "D-044",
       "severity": "P2",
-      "state": "FIXED (d79c33a0)"
+      "state": "FIXED (d79c33a0 + c917a994)"
+    },
+    {
+      "id": "D-045",
+      "severity": "P2",
+      "state": "OPEN"
+    },
+    {
+      "id": "D-046",
+      "severity": "P2",
+      "state": "OPEN"
+    },
+    {
+      "id": "D-047",
+      "severity": "P2",
+      "state": "OPEN"
+    },
+    {
+      "id": "D-048",
+      "severity": "P3",
+      "state": "OPEN"
+    },
+    {
+      "id": "D-049",
+      "severity": "P3",
+      "state": "OPEN"
+    },
+    {
+      "id": "D-050",
+      "severity": "P3",
+      "state": "OPEN"
     }
   ],
   "gates": {
@@ -151,7 +181,7 @@
     "A05 TalkBack session needs the fixed build installed first; the installed 0c9de27c predates the D-033 WebView-159 fix.",
     "A22 Play submission materials need owner account details."
   ],
-  "next_action": "Owner re-enables Install via USB; then merge PR #207, rebuild assembleRc3 with JDK 21, install, re-audit the a11y tree on WebView 159, stage A05, re-run A21/A13, re-issue A23.",
+  "next_action": "Owner re-enables Install via USB; then rebuild assembleRc3 with JDK 21 from c917a994, install, re-audit the a11y tree on WebView 159, stage A05, re-run A21/A13, and fix D-045..D-050 before re-issuing A23.",
   "artifacts": {
     "directory": "C:/Users/Pavithran R A/Documents/Cutlyra-Private/Release/cutlyra-0.1.1-rc-2026-12-25-00e07e3e",
     "source_commit": "00e07e3e48e546b81e220e1d610aeb2a45471b41",
