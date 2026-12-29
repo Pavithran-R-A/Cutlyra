@@ -1,70 +1,17 @@
 {
   "schema": 1,
-  "updated_at_utc": "2026-12-29T09:05:00Z",
+  "updated_at_utc": "2026-12-29T15:20:00Z",
   "branch": "main",
-  "canonical_commit": "c917a994",
-  "code_canonical_commit": "c917a994",
-  "main_head_note": "main c917a994: PR #206 (5c2a7e17, WebView-159 a11y naming) + PR #207 (d79c33a0, D-039..D-044) + follow-up c917a994 (D-044 flush was a no-op mid-save; flush gated on active+dirty; bounded Back wait).",
+  "canonical_commit": "0c74c647",
+  "code_canonical_commit": "0c74c647",
+  "main_head_note": "main 0c74c647. Batch 1 (d79c33a0) fixed D-039..D-044; batch 2 (132be4d7) fixed D-045..D-048, D-050 and found D-051/D-052; batch 3 (0c74c647) closed the two P2s the third A23 pass found (D-053 retry storm, D-054 delete/save race) plus D-055..D-057.",
   "pending_pr": {
-    "number": 207,
-    "state": "merged",
-    "merge_commit": "d79c33a0",
-    "head": "46db2fb5",
-    "checks": "7/7 green"
+    "number": null,
+    "state": "merged directly to main"
   },
   "status": "BLOCKED - NOT RELEASE READY",
   "ci": {
-    "pr204_head_64bc97de": {
-      "commit": "64bc97de",
-      "bun_ci": {
-        "run": 51781110884,
-        "conclusion": "success"
-      },
-      "mobile_ci": {
-        "run": 51781110916,
-        "conclusion": "success",
-        "jobs": [
-          "Android (debug APK) pass 4m52s",
-          "iOS (simulator, unsigned) pass 1m59s",
-          "Android instrumentation (API 35 emulator) pass 16m44s",
-          "Android instrumentation (R8 test variant) pass 20m31s"
-        ]
-      },
-      "note": "All seven required checks green on the exact merged head. Two earlier runs on the same branch failed for one real reason each: Bun 51779141979 found D-031 (WebAudio constructor), fixed in 50a7fc9b; the runs between were superseded by later pushes. No assertion was weakened and no test was disabled."
-    },
-    "previous_branch_runs": {
-      "note": "Bun 51781110884 was green on the same head as Mobile 51781110916; earlier runs 51780506512/51780506549 and 51780299923/51780299890 were cancelled by subsequent pushes and carry no verdict."
-    },
-    "main_aa096143": {
-      "commit": "aa096143280fcc1f80b4a9d05154b13cd20036a1",
-      "bun_ci": {
-        "run": 51784796430,
-        "conclusion": "success"
-      },
-      "mobile_ci": {
-        "run": 51784796446,
-        "conclusion": "success"
-      },
-      "note": "Main CI green on the EXACT source commit the release artifacts were built from (aa096143). Run 51781110884/51781110916 green on 64bc97de, the verified code tip before the two docs commits."
-    },
-    "candidate_00e07e3e": {
-      "commit": "00e07e3e",
-      "bun_ci": {
-        "run": 51796819993,
-        "conclusion": "success"
-      },
-      "mobile_ci": {
-        "run": 51796820093,
-        "conclusion": "success",
-        "jobs": [
-          "Android (debug APK) pass",
-          "iOS (simulator, unsigned) pass",
-          "Android instrumentation (API 35 emulator) pass",
-          "Android instrumentation (R8 test variant) pass"
-        ]
-      },
-      "note": "Both required workflows are green on the artifact source commit. Mobile run 51791109339 on 8a597d9e had failed earlier at the device-isolation guard self-test (every case reported the wrong verdict at once, including the gradle-wrapper-adjacent symptom the script documents from 2026-11-25); the same step passed on 00e07e3e and the two commits differ only in docs and web assets, so it is recorded as a runner flake, not as a fixed product defect. No assertion was weakened and no test was disabled."
-    }
+    "note": "main CI queued for 0c74c647; not yet observed green at write time"
   },
   "devices": {
     "poco": {
@@ -73,26 +20,38 @@
       "android": "13",
       "installed": {
         "package": "app.cutlyra.editor.rc3",
-        "version": "0.1.1/2",
         "sha256": "0c9de27c...9734",
         "source_commit": "0e5ff31c",
-        "state": "STALE - predates D-033 WebView-159 fix and D-039..D-044"
+        "state": "STALE - predates every fix in this cycle"
       },
-      "free_bytes_gib": 2.8,
-      "install_blocked": "INSTALL_FAILED_USER_RESTRICTED"
+      "free_bytes_gib": 2.7,
+      "install_blocked": "INSTALL_FAILED_USER_RESTRICTED via adb install -r AND pm install -r (retried this cycle)",
+      "owner_action_needed": "Developer options -> Install via USB must be re-enabled; HyperOS revokes it"
     },
     "ps16k_emulator": {
-      "name": "rc3",
+      "avd": "cutlyra_ps16k",
+      "api": 35,
       "page_size": 16384,
-      "state": "process died during an app-server restart; A12 journey PASS recorded 2026-12-29"
+      "installed": {
+        "package": "app.cutlyra.editor",
+        "version": "0.1.1/2",
+        "sha256": "e5f61d42...c26da",
+        "source_commit": "0c74c647"
+      },
+      "state": "candidate installed over the existing package with data preserved",
+      "verified": [
+        "Projects list intact after in-place upgrade of the release variant",
+        "Trim handles announce distinct edge-specific values on device: 'Start 0.00 seconds, Trim clip start' / 'End 1.50 seconds, Trim clip end'",
+        "A real keyevent committed a 0.1 s trim step and the announced value updated (End 1.50 -> 1.40, clamped at the clip maximum)"
+      ]
     }
   },
   "completed_this_cycle": [
-    "A23 adversarial independent review executed; 2 P1 + 4 P2 data-integrity defects found (D-039..D-044)",
-    "All six fixed with regression tests that fail on the pre-fix code; suite 1391 pass / 0 fail",
-    "PR #206 (D-033 WebView-159 a11y naming) merged: 5c2a7e17",
-    "PR #207 (D-039..D-044) merged with 7/7 checks green: d79c33a0",
-    "Signed production variant ac726439 (sha256 d9499d8c...2c38) verified on the API 35 16 KB emulator: clip restructure keeps tap/select working, trim handles named, editor 38 clickable / 0 unnamed, A12 split halves survive upgrade, D-044 edit survives HOME+force-stop"
+    "D-045..D-048, D-050 fixed with regression tests measured against the pre-fix code (delete path 8 fail before; trim keyboard 6 fail before)",
+    "D-049 closed as NOT REPRODUCIBLE (the guard test passes on the pre-fix code too)",
+    "D-051/D-052 found by those tests and fixed (wedged isMigrating; swallowed save failure)",
+    "Third adversarial A23 pass: 0 blockers, 2 P2 + 6 P3, all reproduced with probes. The two P2s are fixed (D-053, D-054); P3s D-055..D-057 fixed, F7/F8b recorded",
+    "Clean candidate built from 0c74c647 with source_dirty=false"
   ],
   "defects_this_cycle": [
     {
@@ -128,32 +87,67 @@
     {
       "id": "D-045",
       "severity": "P2",
-      "state": "OPEN"
+      "state": "FIXED (132be4d7)"
     },
     {
       "id": "D-046",
       "severity": "P2",
-      "state": "OPEN"
+      "state": "FIXED (132be4d7)"
     },
     {
       "id": "D-047",
       "severity": "P2",
-      "state": "OPEN"
+      "state": "FIXED (132be4d7)"
     },
     {
       "id": "D-048",
       "severity": "P3",
-      "state": "OPEN"
+      "state": "FIXED (132be4d7)"
     },
     {
       "id": "D-049",
       "severity": "P3",
-      "state": "OPEN"
+      "state": "CLOSED (not reproducible)"
     },
     {
       "id": "D-050",
       "severity": "P3",
-      "state": "OPEN"
+      "state": "FIXED (132be4d7)"
+    },
+    {
+      "id": "D-051",
+      "severity": "P2",
+      "state": "FIXED (132be4d7)"
+    },
+    {
+      "id": "D-052",
+      "severity": "P2",
+      "state": "FIXED (132be4d7)"
+    },
+    {
+      "id": "D-053",
+      "severity": "P2",
+      "state": "FIXED (0c74c647)"
+    },
+    {
+      "id": "D-054",
+      "severity": "P2",
+      "state": "FIXED (0c74c647)"
+    },
+    {
+      "id": "D-055",
+      "severity": "P3",
+      "state": "FIXED (0c74c647)"
+    },
+    {
+      "id": "D-056",
+      "severity": "P3",
+      "state": "FIXED (0c74c647)"
+    },
+    {
+      "id": "D-057",
+      "severity": "P3",
+      "state": "FIXED (0c74c647)"
     }
   ],
   "gates": {
@@ -177,41 +171,33 @@
     "sixteen_kb_compatibility": "STATIC PASS: every native lib in the APK and AAB has LOAD align 0x4000 for both ABIs, zipalign -c -P 16 4 verifies the APK, bundletool dump config shows the AAB requests PAGE_ALIGNMENT_16K for uncompressed native libs, and a bundletool-generated universal APK from the shipped AAB also verifies (both ABIs 0x4000, model 921e4cf8...20b1f). RUNTIME NOT RUN: 16 KB needs an arm64 host with the ps16k image (only x86_64 images here) or a physical 16 KB device; the API 35 emulator reports getconf PAGE_SIZE = 4096, so booting it proves nothing about 16 KB. See docs/release-ops/SIXTEEN_KB_QUALIFICATION.md."
   },
   "blockers": [
-    "POCO refuses installs: INSTALL_FAILED_USER_RESTRICTED via both adb install -r and pm install -r (D-032 recurrence). Owner must re-enable Developer options -> Install via USB.",
-    "A05 TalkBack session needs the fixed build installed first; the installed 0c9de27c predates the D-033 WebView-159 fix.",
-    "A22 Play submission materials need owner account details."
+    "POCO refuses installs (INSTALL_FAILED_USER_RESTRICTED). The shipped-candidate device gates cannot run until the owner re-enables Install via USB.",
+    "A05 TalkBack session not staged: it must run against the candidate, which is not installable on the phone.",
+    "A22 Play submission details are owner-only.",
+    "AAB not built this cycle; G9 needs it from the final candidate."
   ],
-  "next_action": "Owner re-enables Install via USB; then rebuild assembleRc3 with JDK 21 from c917a994, install, re-audit the a11y tree on WebView 159, stage A05, re-run A21/A13, and fix D-045..D-050 before re-issuing A23.",
+  "next_action": "Owner re-enables Install via USB. Then: install rc3 fd50c5b4 from 0c74c647, re-audit the a11y tree on WebView 159, stage A05, re-run A21/A13 on that artifact, build the AAB, and re-issue A23 against the final candidate.",
   "artifacts": {
-    "directory": "C:/Users/Pavithran R A/Documents/Cutlyra-Private/Release/cutlyra-0.1.1-rc-2026-12-25-00e07e3e",
-    "source_commit": "00e07e3e48e546b81e220e1d610aeb2a45471b41",
-    "tree_state": "clean (tracked files)",
-    "aab": {
-      "file": "cutlyra-0.1.1-00e07e3e.aab",
-      "bytes": 92465187,
-      "sha256": "b586430d109d8ad969110a5671de6c73f196f384b1517848605a754c236550be"
+    "source_commit": "0c74c647",
+    "source_dirty": false,
+    "built_at_utc": "2026-12-29T15:04:00Z",
+    "release": {
+      "file": "apps/mobile/android/app/build/outputs/apk/release/app-release.apk",
+      "bytes": 106257003,
+      "sha256": "e5f61d42b54cf4e43bdeb6bd632447915a4aa83be3acd0c62fae14545d5c26da",
+      "signer": "CN=Cutlyra Play Upload, O=Cutlyra / 9001715e20cf3303f14a4a50f2b3ab11550b6543f2bee3158713b88bf5e6bcda"
     },
-    "apk": {
-      "file": "cutlyra-0.1.1-00e07e3e.apk",
-      "bytes": 106252971,
-      "sha256": "d9d4875658ad48a193381f95663f2d909037607e792de24d08da9edca0e7c79a"
+    "rc3": {
+      "file": "apps/mobile/android/app/build/outputs/apk/rc3/app-rc3.apk",
+      "bytes": 106257003,
+      "sha256": "fd50c5b4831578124a698d610249addbcf8569c6c6e295bee32d2be6296dcb9e"
     },
-    "signer": "CN=Cutlyra Play Upload, O=Cutlyra / cert SHA-256 9001715e20cf3303f14a4a50f2b3ab11550b6543f2bee3158713b88bf5e6bcda",
-    "verified": [
-      "unzip -t OK for both containers",
-      "jarsigner -verify: jar verified, signer CN=Cutlyra Play Upload",
-      "apksigner --print-certs: 9001715e...e6bcda, no debug certificate",
-      "803 AAB entries, identical entry set to aa096143; only hashed web-bundle filenames and the D-033 CSS/JS sizes differ",
-      "whisper model ggml-tiny.en.bin sha256 921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f",
-      "16 KB ELF alignment 0x4000 for both ABIs (llvm-readelf, NDK 27.2.12479018)",
-      "verify_web_bundle.py OK on AAB and APK at commit 00e07e3e",
-      "aapt2 badging: app.cutlyra.editor 0.1.1 / versionCode 2 / minSdk 29 / targetSdk 36",
-      "sha256sum -c SHA256SUMS.txt OK",
-      "zipalign -c -P 16 4 and zipalign -c 4 both report \"Verification successful\" on the APK (4-byte and 16 KB page alignment)"
-    ],
-    "delta_vs_previous_candidate": "D-033 only (web assets + test); no native, dependency, permission or resource change",
-    "superseded": "cutlyra-0.1.1-rc-2026-12-25-aa096143 (predates D-033) and cutlyra-0.1.1-rc-2026-12-25-973b7223 (predates PR #202/#204, SUPERSEDED.txt)",
-    "uploaded_to_play": false,
-    "physical_run_of_this_build": "NOT RUN: adb install -r and pm install -r of the rc3 variant both returned INSTALL_FAILED_USER_RESTRICTED: Install canceled by user. The phone's Developer options -> \"Install via USB\" permission lapsed again and needs the owner. All physical evidence so far was collected on the aa096143 rc3 build."
-  }
+    "aab": "NOT BUILT this cycle (release APK only)"
+  },
+  "residual": [
+    "D-047 on device: on a ~69 px wide clip the two 24 px handle hit targets overlap, so a tap near the clip centre focused the END handle rather than the start. Keyboard stepping works; handle targeting on very narrow clips is unproven and needs a wide-clip retest.",
+    "F4 from the third pass: recoverPendingMediaCleanup has the same check-then-delete shape as D-054 but no save barrier; reachable only if a restore completes in that window.",
+    "F8b: editor-shell.tsx bootstrap `.then` has no `.catch`; the now-rethrowing save path can surface an unhandled rejection on the hidden #/autotest route (QA-only).",
+    "D-048 is asserted as a CSS contract, not a rendered layout; no layout engine in the test DOM."
+  ]
 }
