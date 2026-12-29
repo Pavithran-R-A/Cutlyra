@@ -81,7 +81,9 @@ stage)
 		exit 1
 	fi
 	echo "PASS: TalkBack attached"
-	$ADB shell am start -n app.cutlyra.editor/.MainActivity >/dev/null 2>&1 || true
+	# MainActivity is not exported (PERMISSION DENIAL via `am start -n`), so go
+	# through the launcher intent like the other QA drivers do.
+	$ADB shell monkey -p app.cutlyra.editor -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
 	echo
 	echo "Owner script for the listening session (each step must be understandable by ear alone):"
 	echo "  1. Home list: does it say the project name, duration and that it is a button?"

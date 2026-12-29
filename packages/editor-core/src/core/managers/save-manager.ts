@@ -125,6 +125,11 @@ export class SaveManager {
 		if (this.inFlightSave) {
 			await this.inFlightSave;
 		}
+		// A flush that cannot write must not spend the retry budget: resetting it
+		// here would wipe a spent budget without making a single attempt, so the
+		// "deliberate retry" below would never happen (A23 pass 5, F-1). The owed
+		// edit stays pending and resume() re-queues it.
+		if (this.isPaused) return;
 		// An explicit flush (backgrounding, leaving the editor) is a deliberate
 		// retry, so it gets a fresh budget.
 		this.consecutiveSaveFailures = 0;
