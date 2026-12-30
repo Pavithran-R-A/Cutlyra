@@ -1,16 +1,22 @@
 # Pro screen on device — rc3 from `b8a13568`
 
-Artifact: `app-rc3.apk`, 107,749,734 B, sha256
-`ea85772244d193388be1fc939b57ca87858808544bfad7d28e5f8c33be1398cb`,
-`source_dirty: false`, signer `CN=Cutlyra Play Upload` /
+Artifact: `app-rc3.apk`, 107,749,786 B, sha256
+`6cf23cf4f0b5b3d02f667e0e89208b4fd8e82968e53c4cadcbb4641f14e16025`,
+`source_dirty: false`, built from `42a7f3de69b3fa7cba49a31f9e6473c047f83c19`,
+signer `CN=Cutlyra Play Upload` /
 `9001715e20cf3303f14a4a50f2b3ab11550b6543f2bee3158713b88bf5e6bcda`.
+
+Captured twice: first on the `b8a13568` build (files without a suffix), then re-captured
+on the `42a7f3d` rebuild after the brand-kit UI fixes (`*-42a7f3d.*`). The screen is
+identical in both because the changes sit behind the entitlement gate; re-capturing is
+what makes the evidence belong to the shipped candidate instead of an ancestor.
 
 Device: `emulator-5554` (`cutlyra_ps16k`), 16 KB pages, API 35, no Play Store.
 
 Installed with `adb install -r` over the previous rc3 install, so app data was
 preserved. Launch → home → **Cutlyra Pro**.
 
-## What the tree shows (`ui-pro.xml`)
+## What the tree shows (`ui-pro-42a7f3d.xml`)
 
 ```
 Cutlyra Pro / NOT ACTIVE / Unlock Pro / Restore purchase

@@ -282,13 +282,14 @@ published artifact was changed.
 | Item | Value |
 | --- | --- |
 | Branch | `feat/cutlyra-pro` |
-| Candidate commit | `b8a1356832ef027ec008b299c5be3345949dbf72` (`source_dirty: false`) |
-| Release APK | 107,749,726 B, sha256 `c969ed0b682716a57e1f501efd4c11a2046a2b89e0b09c52704a91993c75e5fd`, package `app.cutlyra.editor`, versionCode 2 / 0.1.1 |
-| RC3 APK (device twin) | 107,749,734 B, sha256 `ea85772244d193388be1fc939b57ca87858808544bfad7d28e5f8c33be1398cb`, package `app.cutlyra.editor.rc3` |
-| AAB (Play) | 93,096,702 B, sha256 `1cd946e839d27de42e94faa675dea343bd589b214692b15b6692a0b240abd752` |
+| Candidate commit | `42a7f3de69b3fa7cba49a31f9e6473c047f83c19` (`source_dirty: false`) |
+| Release APK | 107,749,778 B, sha256 `905691ca2ddd7430e18c91c66902c73c0d003624b7e5b86190f8691d3109eeb2`, package `app.cutlyra.editor`, versionCode 2 / 0.1.1 |
+| RC3 APK (device twin) | 107,749,786 B, sha256 `6cf23cf4f0b5b3d02f667e0e89208b4fd8e82968e53c4cadcbb4641f14e16025`, package `app.cutlyra.editor.rc3` |
+| AAB (Play) | 93,096,758 B, sha256 `555fc2286851c738e306e37a499f92a4b11e38c7380200521eb8fabefaeed9ba` |
 | Signer | `CN=Cutlyra Play Upload`, `9001715e20cf3303f14a4a50f2b3ab11550b6543f2bee3158713b88bf5e6bcda` (unchanged) |
-| Local gates | `scripts/invariants.sh` green: build, 0 type errors in all five typecheck targets, lint 131 (= baseline), **1550 tests / 0 fail**, offline audit, bridge-import gate, mouse-event gate |
-| Device | rc3 installed over the previous install (data preserved) on the 16 KB emulator; Pro screen verified, see `qa-evidence/pro-ui-20261230/` |
+| Local gates | `scripts/invariants.sh` green: build, 0 type errors in all five typecheck targets, lint 131 (= baseline), **1551 tests / 0 fail**, offline audit, bridge-import gate, mouse-event gate |
+| CI | all 7 checks green on `3efcf839` (5 platform jobs + both Android instrumentation jobs). `42a7f3d` supersedes it with two P2 UI fixes and is pending its own run |
+| Device | rc3 from `42a7f3d` installed over the previous install (data preserved) on the 16 KB emulator; Pro screen re-captured: friendly copy, `Unlock Pro` `enabled=false`, Restore present, 0 raw Play codes (`qa-evidence/pro-ui-20261230/`) |
 
 ### What is proven, and what is not
 
