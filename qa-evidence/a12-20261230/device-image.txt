@@ -1,0 +1,4 @@
+google/sdk_gphone16k_x86_64/emu64xa16k:15/AE3A.240806.043/12960925:userdebug/dev-keys
+  Current WebView package (name, version): (com.google.android.webview, 124.0.6367.219)
+    versionCode=2 minSdk=29 targetSdk=36
+    versionName=0.1.1

@@ -42,14 +42,26 @@ reject any diff that leaks outside those four keys.
 ## 3. Play Billing integration
 
 - **Native**: `apps/mobile/android/app/src/main/java/app/cutlyra/editor/billing/CutlyraBillingPlugin.kt`
-  (Capacitor plugin, Play Billing **8.0.0**). It only reports facts: owned product ids,
+  (Capacitor plugin, Play Billing **9.2.1**). It only reports facts: owned product ids,
   pending product ids, purchase token, or the store's error code.
-- **Why 8.0.0 and not 7.1.1**: Google's migration guidance is that Billing Library 7
-  can no longer be used to publish app updates after 1 November 2026, and new apps must
-  target a supported version. Staying on 7.1.1 would have produced a candidate that
-  could not be uploaded. Migrating now cost two API adaptations, both mechanical:
-  `queryProductDetailsAsync` yields a `ProductDetailsResult` with a *nullable*
-  `productDetailsList`, and connection recovery is `enableAutoServiceReconnection()`.
+- **Why 9.2.1 and not 7.1.1 or 8.0.0**: Google's migration guidance is that Billing
+  Library 7 can no longer be used to publish app updates after 1 November 2026, and new
+  apps must target a supported version. 8.0.0 was the first migration (from 7.1.1); it
+  cost two mechanical adaptations — `queryProductDetailsAsync` yields a
+  `ProductDetailsResult` with a *nullable* `productDetailsList`, and connection recovery
+  is `enableAutoServiceReconnection()`. The 8 → 9 step added three more, all verified
+  against the Play Billing 9 documentation rather than guessed:
+  - `enablePendingPurchases()` with no argument is **removed**. 9 requires
+    `PendingPurchasesParams.newBuilder().enableOneTimeProducts().build()`. Without it the
+    client cannot be built at all.
+  - One-time products can carry several purchase options, each with its own
+    `offerToken` on `ProductDetails.oneTimePurchaseOfferDetailsList`. The plugin passes
+    the first option's token to `BillingFlowParams` when the list is non-empty and
+    omits it when empty, which is what the multi-option docs require and what a plain
+    single-option product also accepts.
+  - `purchase.productsList` replaces the deprecated `skus` list, and Play is allowed to
+    reclassify a blocked Play Store as response code 3 instead of a generic error — the
+    second one is why `isStoreUnavailable` exists in the TypeScript layer.
 - **Seam**: `packages/native-bridge/src/billing.ts` is the only file that touches
   `@capacitor/*` for billing (the repo bans Capacitor imports outside native-bridge, and
   lint enforces it — this was a real finding while building it).
@@ -77,6 +89,37 @@ reject any diff that leaks outside those four keys.
   the store sheet carries the amount.
 - **Restore / reinstall / refund / pending** are handled by
   `reduceStoreOutcome` (see §4) and covered by tests.
+
+### Purchase lifecycle audit (against Play Billing 9.2.1 docs, 2026-12-30)
+
+Every row below was checked by reading the shipping code path, and every row that can be
+proven without Play has an automated test. "Proven by" names what actually ran; "ROB"
+means the row needs a real Play transaction (see `PLAY_CONSOLE_PRO_SETUP.md` §4).
+
+| # | Play lifecycle case | Code path | Behaviour | Proven by |
+| --- | --- | --- | --- | --- |
+| 1 | `PURCHASED` arrives via `onPurchasesUpdated` | `snapshotFrom` → `outcome="purchased"` → `toPurchaseStart` → `refresh()` | Entitlement comes from the store query, not from the callback payload | `billing-outcome` + `pro-store` tests; ROB |
+| 2 | Purchase made while app backgrounded, sheet callback lost | `handleOnResume` re-queries and resolves the held call, else emits `purchaseUpdated` | Buy button can never stay locked; grant only if Play says `PURCHASED` | `pro-store` stale-refresh tests; ROB |
+| 3 | `PENDING` (slow card / family approval) | `snapshotFrom` puts the id in `pending`, never in `owned` | `pending: true`, no Pro, no revocation of existing Pro, buy button inert | `entitlements` pending tests (`pending never grants`) |
+| 4 | Pending → approved after a few minutes | resume query / `purchaseUpdated` / Restore | Pro appears on the next authoritative answer | `reduceStoreOutcome` ok-path tests; ROB |
+| 5 | Pending → declined | Play reports neither owned nor pending | Pending lock clears on the next real answer; no entitlement | `entitlements` tests |
+| 6 | `USER_CANCELED` on the sheet | `purchase()` resolves `outcome="cancelled"`; `buy()` treats it as neutral | No error banner, no pending lock, entitlement untouched, retry possible | `pro-store` cancel test |
+| 7 | `ITEM_ALREADY_OWNED` | resolves `outcome="already_owned"` → `toPurchaseStart` → `started` | Treated as ownership, refreshes and confirms; never a purchase error | `billing-outcome` tests |
+| 8 | Declined payment / ineligible account | `subResponseCode` 1 and 2 mapped to friendly copy | No Pro granted, friendly text, no raw Play debug string | `billing-outcome` decline tests |
+| 9 | Acknowledgement fails | `acknowledgeIfNeeded` on every query | Retried on every query/resume, so a lost ack cannot cost the purchase at the 3-day production deadline | code review; ROB |
+| 10 | Process death mid-purchase | Nothing is persisted locally before Play answers | Boot query asks Play; a pending attempt grants nothing | `pro-store` hydrate tests; ROB |
+| 11 | Restore / reinstall | `restore()` is the same authoritative query | Owner regains Pro without re-buying; local kits are not restored (they died with the reinstall) | `pro-store` restore tests; ROB |
+| 12 | Refund without revoke | Play still reports the item owned | Deliberately follows Play's owned answer (documented, not a bug) | `entitlements` tests |
+| 13 | Refund with revoke | Definitive "not owned" answer | The only revoking path; message shown; editor/export stay free; local kits kept | `entitlements` revoke tests; ROB |
+| 14 | Store unavailable (no Play Store) | code 3 → `isStoreUnavailable` | Buy is disabled, friendly copy, no raw `3:` string, Restore still offered | `billing-outcome` + `pro-panel` tests; device-verified on the Play-less 16 KB emulator |
+| 15 | Offline start with cached Pro | `cacheToState` applied before first render | Pro active from cache, never revoked by a failed query | `pro-store` hydrate tests |
+| 16 | Two refreshes in flight | `refreshGeneration` monotonic guard | An older answer can never overwrite a newer one | `pro-store` ordering test |
+
+Still unproven without a Play transaction: that the product/signature is recognised,
+that the sheet actually opens, that Play emits the codes as mapped, that ack reaches
+Play inside the deadline, and that Play reports owned/not-owned after reinstall and
+refund. Those are **ROB** and are listed as owner actions, not as passes.
+
 
 ### Purchase-token verification and tampering (honest limits)
 
@@ -184,9 +227,12 @@ All in `packages/editor-core/src/pro/__tests__` and
 | pending | `does not grant Pro while a purchase is pending`, `treats a pending purchase as neither owned nor a failure` |
 | refund | `revokes only on a definitive not-owned answer (refund)` |
 | never lock out | `ignores a cached non-entitlement on read`, `does not let a corrupt cache grant Pro`, `keeps Pro when the store cannot be reached` |
-| UI gate | `ProPanel` 5 cases: inactive→buy+restore, active→kits+apply, no selection→disabled, pending→inert, offline→no upsell |
-| brand kit purity | 6 cases: validation, four-key projection, no background when absent, no mutation, diff guard, idempotence |
-| brand kit store | 8 cases: parse/serialize round-trip, bare-array migration, unknown schema refused, cap at 50, corrupt input never throws |
+| UI gate | `ProPanel` 17 cases: inactive→buy+restore, active→kits+apply, no selection→disabled apply, pending→inert, offline→no upsell, feature-not-ready→buy disabled + warning, store-unavailable→friendly copy with no raw code, empty state |
+| brand kit form | create, edit, cancel, rename, name validation, hex validation, plate on/off, delete needs confirmation, delete of the open kit closes the form, 50-kit cap disables "+ New kit" |
+| brand kit purity | 9 cases: validation, four-key projection, no background when absent, no mutation, diff guard, idempotence |
+| brand kit store | 13 cases: parse/serialize round-trip, bare-array migration, unknown schema refused, cap at 50, corrupt input never throws, duplicate ids dropped, update preserves id/createdAt/position, rename, remove, write-failure surfaced |
+| purchase outcome mapping | `billing-outcome` 11 cases: purchased/pending/cancelled/already-owned/failed, sub-response decline copy, code-3 store marker preserved, plugin-throw fallback, no raw Play debug text |
+| feature readiness | 3 cases: passes on a healthy device, fails when the kit projection breaks, fails when the storage probe fails — the gate that disables purchase |
 | kit application (real engine) | 10 cases: writes the kit's keys, preserves foreign params, no invented background, multi-clip single undo, redo, listener notification, video-only no-op, mixed selection styles text only, empty selection, panel/command agreement |
 | stale response | `does not let an older refresh answer revoke a newer owned answer` (fails without the guard) |
 | cache shape | `ignores a cached non-entitlement on read`, `does not let a corrupt cache grant Pro` — the cache reader takes `unknown` and narrows |
@@ -210,14 +256,19 @@ restore and refund stay **BLOCKED** (no product exists to buy).
 1. **No real-store verification.** Purchase, restore, pending, refund and reinstall have
    been proven against a fake store port and the real Kotlin plugin compiles, but no
    transaction has ever run against Play: there is no `cutlyra_pro` product and no
-   licence tester. Marked BLOCKED, not PASS.
-2. **Templates and batch export are designed, not implemented.** The panel lists brand
-   kits only.
-3. **Brand-kit creation has no UI yet.** Kits persist, list and apply; creating one is
-   still a code-level operation (`brand-kits-store` CRUD + `kit-storage`). A "New kit"
-   form is the next slice.
-4. **iOS has no billing path.** The bridge is Android-only; on iOS Pro stays inactive
+   licence tester. Marked BLOCKED, not PASS. The full runbook is
+   `PLAY_CONSOLE_PRO_SETUP.md`.
+2. **Templates and batch export are designed, not implemented.** The panel sells and
+   lists brand kits only; the product description must not promise more.
+3. **Brand-kit CRUD could not be exercised on a device.** The UI now exists (create,
+   edit, rename, delete with confirmation, validation, 50-kit cap, apply) and is covered
+   by 17 panel tests + 13 store tests, but the kit section only renders for an
+   entitlement holder, and no entitlement can be obtained until the Play product exists.
+   What *was* device-verified is the pre-entitlement Pro screen. So: engine and UI proof
+   yes, on-device end-to-end no — the same blocker as (1), not a separate defect.
+4. **Kits are device-local.** They live in WebView localStorage and are not part of the
+   project file, so uninstalling the app (or clearing app data) loses them, and they do
+   not move between devices. Documented rather than silently surprising.
+5. **iOS has no billing path.** The bridge is Android-only; on iOS Pro stays inactive
    and nothing is locked (consistent with §4).
-5. **Server receipt validation** is not implemented (see §3 for the zero-cost option).
-6. **No device verification of the Pro screen** on an installed build this cycle — see
-   the mission report for what that leaves open.
+6. **Server receipt validation** is not implemented (see §3 for the zero-cost option).

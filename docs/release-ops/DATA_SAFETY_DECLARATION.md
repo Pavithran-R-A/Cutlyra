@@ -191,3 +191,27 @@ For a Pro-enabled submission the truthful answers are:
 
 Privacy-policy text for a Pro-enabled release must include the "Purchases" paragraph
 drafted in `PRO_MONETIZATION.md` §5 before that build is submitted.
+
+### Recheck for billing behaviour (2026-12-30)
+
+Verified against the shipping code in this branch, not against intent:
+
+| Claim | How it was checked | Result |
+| --- | --- | --- |
+| No payment data reaches Cutlyra | The only fields the native plugin reads from a `Purchase` are `productsList` (product ids), `purchaseState`, `isAcknowledged` and `purchaseToken`. No name, email, address, card or order id is read. | Holds |
+| Nothing sensitive is logged | `grep -nE "Log\.|println|System\.out|printStackTrace"` over `CutlyraBillingPlugin.kt` returns nothing; no `console.*` in `apps/mobile/src/pro/` or `packages/native-bridge/src/billing.ts`. | Holds |
+| Local footprint is minimal | `cutlyra.pro.entitlement.v1` holds exactly `{schema, pro, source, verifiedAt, purchaseToken}` (`entitlements.ts` `stateToCache`); `cutlyra.pro.brandkits.v1` holds the user's own kits. Both live in WebView localStorage and die with app data. | Holds |
+| No new outbound network surface beyond Play | The repo's offline audit (`scripts/offline-audit.mjs`, run by `scripts/invariants.sh`) stays clean; the billing client is Play's own library talking to Play services. | Holds |
+| Editing stays offline | `PRO_MONETIZATION.md` §4 + `pro-store` tests: offline/error outcomes never revoke and never gate the editor. | Holds |
+
+**One thing is still open, and it is an owner action.** The public privacy policy
+(`apps/web/public/privacy-policy.html`, mirrored in the hosting bundle) currently
+describes the **submitted 0.1.1 build**, which has no billing code, so it is accurate
+today. A Pro-enabled submission needs the "Purchases" paragraph from
+`PRO_MONETIZATION.md` §5 added, and the policy **redeployed**, because
+`.github/workflows/bun-ci.yml` compares the live URL's bytes against the committed file
+and fails the build on any drift. Editing the file without redeploying would therefore
+break CI and ship a policy that no longer matches the app; deploying it changes a public
+web page. Both are out of scope for an autonomous code branch, so:
+**privacy-policy update + redeploy = BLOCKED on owner authorization**, and it must
+happen before a Pro build is submitted, not after.
