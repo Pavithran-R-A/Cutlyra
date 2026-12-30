@@ -48,8 +48,8 @@ const baseProps = {
 	onBuy: () => undefined,
 	onRestore: () => undefined,
 	onApplyKit: () => undefined,
-	onCreateKit: () => undefined,
-	onUpdateKit: () => undefined,
+	onCreateKit: () => true,
+	onUpdateKit: () => true,
 	onDeleteKit: () => undefined,
 };
 
@@ -189,7 +189,10 @@ describe("ProPanel", () => {
 				{...baseProps}
 				kits={[]}
 				state={activeState}
-				onCreateKit={(draft) => created.push(draft)}
+				onCreateKit={(draft) => {
+					created.push(draft);
+					return true;
+				}}
 			/>,
 		);
 		expect(ui.getByText(/No brand kits yet/)).toBeTruthy();
@@ -221,6 +224,27 @@ describe("ProPanel", () => {
 		expect(ui.queryByRole("form", { name: "Create a brand kit" })).toBeNull();
 	});
 
+	it("keeps the form and the typed draft open when the store refuses the save", () => {
+		// Found by adversarial review: save() closed the form unconditionally, so a
+		// refusal (50-kit cap, storage error) threw away everything the user typed
+		// while the only feedback appeared behind the form.
+		const ui = render(
+			<ProPanel
+				{...baseProps}
+				kits={[]}
+				state={activeState}
+				onCreateKit={() => false}
+			/>,
+		);
+		fireEvent.click(ui.getByRole("button", { name: "+ New kit" }));
+		fireEvent.change(ui.getByLabelText("Name"), { target: { value: "Half-typed kit" } });
+		fireEvent.click(ui.getByRole("button", { name: "Save kit" }));
+
+		expect(ui.getByRole("form", { name: "Create a brand kit" })).toBeTruthy();
+		expect(inputValue({ ui, label: "Name" })).toBe("Half-typed kit");
+		expect(ui.getByText(/couldn’t be saved/)).toBeTruthy();
+	});
+
 	it("refuses to save invalid drafts and explains what to fix", () => {
 		const created: BrandKitDraft[] = [];
 		const ui = render(
@@ -228,7 +252,10 @@ describe("ProPanel", () => {
 				{...baseProps}
 				kits={[]}
 				state={activeState}
-				onCreateKit={(draft) => created.push(draft)}
+				onCreateKit={(draft) => {
+					created.push(draft);
+					return true;
+				}}
 			/>,
 		);
 		fireEvent.click(ui.getByRole("button", { name: "+ New kit" }));
@@ -280,7 +307,10 @@ describe("ProPanel", () => {
 				{...baseProps}
 				kits={[kit, withPlate]}
 				state={activeState}
-				onUpdateKit={(update) => updated.push(update)}
+				onUpdateKit={(update) => {
+					updated.push(update);
+					return true;
+				}}
 			/>,
 		);
 		fireEvent.click(ui.getByRole("button", { name: "Edit Aria Studio" }));
@@ -337,7 +367,10 @@ describe("ProPanel", () => {
 			<ProPanel
 				{...baseProps}
 				state={activeState}
-				onUpdateKit={({ id }) => updated.push(id)}
+				onUpdateKit={({ id }) => {
+					updated.push(id);
+					return true;
+				}}
 			/>,
 		);
 		fireEvent.click(ui.getByRole("button", { name: "Edit Aria Studio" }));

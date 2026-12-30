@@ -227,7 +227,7 @@ All in `packages/editor-core/src/pro/__tests__` and
 | pending | `does not grant Pro while a purchase is pending`, `treats a pending purchase as neither owned nor a failure` |
 | refund | `revokes only on a definitive not-owned answer (refund)` |
 | never lock out | `ignores a cached non-entitlement on read`, `does not let a corrupt cache grant Pro`, `keeps Pro when the store cannot be reached` |
-| UI gate | `ProPanel` 17 cases: inactive→buy+restore, active→kits+apply, no selection→disabled apply, pending→inert, offline→no upsell, feature-not-ready→buy disabled + warning, store-unavailable→friendly copy with no raw code, empty state |
+| UI gate | `ProPanel` 18 cases: inactive→buy+restore, active→kits+apply, no selection→disabled apply, pending→inert, offline→no upsell, feature-not-ready→buy disabled + warning, store-unavailable→friendly copy with no raw code, empty state, refused save keeps the form and the draft |
 | brand kit form | create, edit, cancel, rename, name validation, hex validation, plate on/off, delete needs confirmation, delete of the open kit closes the form, 50-kit cap disables "+ New kit" |
 | brand kit purity | 9 cases: validation, four-key projection, no background when absent, no mutation, diff guard, idempotence |
 | brand kit store | 13 cases: parse/serialize round-trip, bare-array migration, unknown schema refused, cap at 50, corrupt input never throws, duplicate ids dropped, update preserves id/createdAt/position, rename, remove, write-failure surfaced |

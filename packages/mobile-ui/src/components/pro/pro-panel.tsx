@@ -31,8 +31,9 @@ export type ProPanelProps = {
 	onBuy: () => void;
 	onRestore: () => void;
 	onApplyKit: (kit: BrandKit) => void;
-	onCreateKit: (draft: BrandKitDraft) => void;
-	onUpdateKit: (update: { id: string; draft: BrandKitDraft }) => void;
+	/** Returns false when the store refused (cap, invalid, storage error). */
+	onCreateKit: (draft: BrandKitDraft) => boolean;
+	onUpdateKit: (update: { id: string; draft: BrandKitDraft }) => boolean;
 	onDeleteKit: (id: string) => void;
 };
 
@@ -121,8 +122,15 @@ export function ProPanel({
 			setError(validation);
 			return;
 		}
-		if (mode.kind === "create") onCreateKit(next);
-		else onUpdateKit({ id: mode.id, draft: next });
+		// Keep the form (and the typed draft) open when the store refuses: closing
+		// it would throw away work the user just typed for an error they cannot
+		// see inside the form they were using.
+		const accepted =
+			mode.kind === "create" ? onCreateKit(next) : onUpdateKit({ id: mode.id, draft: next });
+		if (!accepted) {
+			setError("That kit couldn’t be saved. Check the details and try again.");
+			return;
+		}
 		closeForm();
 	};
 

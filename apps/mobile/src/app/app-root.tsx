@@ -275,7 +275,10 @@ function ProScreen({ onBack }: { onBack: () => void }) {
 		setState(store.getState());
 		void store.refresh().then(setState).catch(() => undefined);
 		const unsubscribe = store.subscribe(setState);
-		setKits(getKitStore().reload());
+		// Deliberately NOT reload()ing the kit store here. It is the only writer
+		// in this WebView, so storage cannot hold anything newer than memory -
+		// but a re-read DOES drop kits that were created while the write failed,
+		// which the notice above promises to keep for this session.
 		return unsubscribe;
 	}, []);
 
@@ -297,7 +300,7 @@ function ProScreen({ onBack }: { onBack: () => void }) {
 		setNotice(describeApply(result, kit));
 	};
 
-	const createKit = (draft: BrandKitDraft) => {
+	const createKit = (draft: BrandKitDraft): boolean => {
 		const store = getKitStore();
 		const now = Date.now();
 		let kit: BrandKit;
@@ -306,7 +309,7 @@ function ProScreen({ onBack }: { onBack: () => void }) {
 		} catch {
 			// The panel validates first; this is the defence if a draft slips past.
 			setNotice("That kit couldn’t be created. Check the name, font and colours.");
-			return;
+			return false;
 		}
 		const before = store.list().length;
 		const next = store.save(kit);
@@ -316,16 +319,17 @@ function ProScreen({ onBack }: { onBack: () => void }) {
 			setNotice(
 				`You already have ${MAX_BRAND_KITS} brand kits — delete one before adding another.`,
 			);
-			return;
+			return false;
 		}
 		setNotice(
 			store.lastWriteFailed()
 				? `“${kit.name}” was added for this session, but it couldn’t be saved to this device.`
 				: `“${kit.name}” created. Select a text clip and tap Apply to use it.`,
 		);
+		return true;
 	};
 
-	const updateKit = ({ id, draft }: { id: string; draft: BrandKitDraft }) => {
+	const updateKit = ({ id, draft }: { id: string; draft: BrandKitDraft }): boolean => {
 		const store = getKitStore();
 		const before = store.list().find((kit) => kit.id === id);
 		const next = store.update({ id, ...draft, now: Date.now() });
@@ -333,13 +337,14 @@ function ProScreen({ onBack }: { onBack: () => void }) {
 		const after = next.find((kit) => kit.id === id);
 		if (!before || !after || after === before) {
 			setNotice("That kit couldn’t be updated. Check the name, font and colours.");
-			return;
+			return false;
 		}
 		setNotice(
 			store.lastWriteFailed()
 				? `“${after.name}” was updated for this session, but the change couldn’t be saved to this device.`
 				: `“${after.name}” updated.`,
 		);
+		return true;
 	};
 
 	const deleteKit = (id: string) => {
