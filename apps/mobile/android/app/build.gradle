@@ -358,7 +358,9 @@ dependencies {
     implementation project(':capacitor-android')
     // Cutlyra Pro: one-time non-consumable unlock. BillingClient is the only
     // store SDK in the app and the only reason release needs network access.
-    implementation "com.android.billingclient:billing:8.0.0"
+    // 9.2.1: sub-response codes for declined/ineligible purchases, one-time
+    // offer tokens, BILLING_UNAVAILABLE for a system-blocked Play Store.
+    implementation "com.android.billingclient:billing:9.2.1"
     // Cutlyra M4/M9 (corpus 08 §8): Media3 Transformer drives the native
     // short-GOP preview-proxy transcode on import AND the M9 EDL export.
     // media3-effect brings `Presentation` (downscale-to-height) and the

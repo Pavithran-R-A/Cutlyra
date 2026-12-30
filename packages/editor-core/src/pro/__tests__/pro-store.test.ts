@@ -184,6 +184,63 @@ describe("Pro store", () => {
 		off();
 	});
 
+	it("treats a cancelled sheet as neutral: no error, no pending lock, no downgrade", async () => {
+		const h = harness({ purchaseResult: { kind: "cancelled" } });
+		const state = await h.store.buy();
+		expect(state.pro).toBe(false);
+		expect(state.pending).toBe(false);
+		expect(state.lastError).toBeNull();
+		expect(h.getQueries()).toBe(0);
+	});
+
+	it("clears a stale error when the user cancels a retry", async () => {
+		const h = harness({ purchaseResult: { kind: "cancelled" } });
+		await h.store.buy();
+		const failed = harness({ purchaseResult: { kind: "failed", message: "declined" } });
+		await failed.store.buy();
+		// A fresh harness cannot cancel after failing with a fixed port result, so
+		// drive the store directly with a scripted port.
+		let call = 0;
+		const store = createProStore({
+			readCache: () => null,
+			writeCache: () => undefined,
+			port: {
+				query: async () => ({ kind: "ok", snapshot: { ownedProductIds: [], pendingProductIds: [], purchaseToken: null } }),
+				purchase: async () => {
+					call += 1;
+					return call === 1 ? { kind: "failed", message: "declined" } : { kind: "cancelled" };
+				},
+			},
+			now: () => NOW,
+		});
+		expect((await store.buy()).lastError).toBe("declined");
+		const afterCancel = await store.buy();
+		expect(afterCancel.lastError).toBeNull();
+		expect(afterCancel.pending).toBe(false);
+	});
+
+	it("clears the cached purchase token on a definitive not-owned answer", async () => {
+		const h = harness({
+			initialCache: { schema: 1, pro: true, source: "purchase", verifiedAt: NOW - 5, purchaseToken: "tok-9" },
+			outcome: { kind: "ok", snapshot: { ownedProductIds: [], pendingProductIds: [], purchaseToken: null } },
+		});
+		expect(h.store.getToken()).toBe("tok-9");
+		await h.store.refresh();
+		expect(h.store.getState().pro).toBe(false);
+		expect(h.store.getToken()).toBeNull();
+		expect(h.getCache()?.purchaseToken).toBeNull();
+	});
+
+	it("never caches a token for a different product as the Pro token", async () => {
+		const h = harness({
+			outcome: { kind: "ok", snapshot: { ownedProductIds: ["cutlyra_tips"], pendingProductIds: [], purchaseToken: "other-token" } },
+		});
+		await h.store.refresh();
+		expect(h.store.getState().pro).toBe(false);
+		expect(h.store.getToken()).toBeNull();
+		expect(h.getCache()?.purchaseToken).toBeNull();
+	});
+
 	it("does not let an older refresh answer revoke a newer owned answer", async () => {
 		// Two refreshes in flight (startup + restore tap) may resolve out of
 		// order; the stale one must not win.

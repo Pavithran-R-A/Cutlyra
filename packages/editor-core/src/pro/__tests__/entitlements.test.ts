@@ -177,7 +177,13 @@ describe("Pro entitlement state", () => {
 
 		it("leaves ordinary errors alone", () => {
 			expect(isStoreUnavailable({ ...INITIAL_PRO_STATE, lastError: "Network error. Please retry." })).toBe(false);
+			expect(isStoreUnavailable({ ...INITIAL_PRO_STATE, lastError: "13:Internal" })).toBe(false);
 			expect(isStoreUnavailable(INITIAL_PRO_STATE)).toBe(false);
+		});
+
+		it("recognises code 3 nested behind purchase prefixes and Billing 9's blocked-store copy", () => {
+			expect(isStoreUnavailable({ ...INITIAL_PRO_STATE, lastError: "not_available:3:Billing service unavailable" })).toBe(true);
+			expect(isStoreUnavailable({ ...INITIAL_PRO_STATE, lastError: "launch_failed:3:Play Store is blocked on this device." })).toBe(true);
 		});
 
 		it("never reports a missing store once Pro is active", () => {

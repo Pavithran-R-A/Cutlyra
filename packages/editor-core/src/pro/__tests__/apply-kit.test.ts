@@ -31,7 +31,7 @@ const kit = createBrandKit({
 const kitNoPlate = createBrandKit({
 	id: "kit-2",
 	name: "Brand B",
-	fontFamily: "Georgia",
+	fontFamily: "Albert Sans",
 	color: "#ff0000",
 	now: 2,
 });

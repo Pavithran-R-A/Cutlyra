@@ -30,18 +30,26 @@ export type ProState = {
 };
 
 /** Play's `BILLING_UNAVAILABLE` (code 3) surfaces as "3:<message>". */
-const STORE_UNAVAILABLE_HINTS = ["billing service unavailable", "billing_unavailable"];
+const STORE_UNAVAILABLE_HINTS = [
+	"billing service unavailable",
+	"billing_unavailable",
+	"play store is blocked",
+];
+/** Matches `3:...`, `not_available:3:...`, `launch_failed:3:...` and the bare name. */
+const STORE_UNAVAILABLE_CODE = /(^|:)(3|billing_unavailable)(?=:|$)/i;
 
 /**
  * True when the store itself is missing rather than the purchase being wrong.
  * Observed on a device with no Play Store: Play returns code 3 and the raw
- * string reached the UI, leaving a buy button that could only fail.
+ * string reached the UI, leaving a buy button that could only fail. Billing 9
+ * also reports a system-blocked Play Store as code 3 instead of ERROR.
  */
 export function isStoreUnavailable(state: ProState): boolean {
 	if (state.pro) return false;
 	if (state.lastError === null) return false;
 	const reason = state.lastError.trimStart().toLowerCase();
 	if (reason.startsWith("3:")) return true;
+	if (STORE_UNAVAILABLE_CODE.test(reason)) return true;
 	return STORE_UNAVAILABLE_HINTS.some((hint) => reason.includes(hint));
 }
 
@@ -190,7 +198,7 @@ export function markPending({ state, now }: { state: ProState; now: number }): P
 }
 
 /** A purchase the user completed and we acknowledged. */
-export function markPurchased({ state, now }: { state: ProState; now: number }): ProState {
+export function markPurchased({ now }: { state: ProState; now: number }): ProState {
 	return {
 		pro: true,
 		source: "purchase",
@@ -200,7 +208,7 @@ export function markPurchased({ state, now }: { state: ProState; now: number }):
 	};
 }
 
-/** A user-visible failure (cancelled dialog, declined card, store error). */
+/** A user-visible failure (declined card, store error). */
 export function markFailure({
 	state,
 	message,
@@ -208,7 +216,8 @@ export function markFailure({
 	state: ProState;
 	message: string;
 }): ProState {
-	// Cancelling the sheet is not an error, and nothing here may downgrade.
+	// Cancelling the sheet is handled as a neutral no-op before this point; a
+	// failure must clear the pending lock but can never downgrade an entitlement.
 	return { ...state, pending: false, lastError: message };
 }
 

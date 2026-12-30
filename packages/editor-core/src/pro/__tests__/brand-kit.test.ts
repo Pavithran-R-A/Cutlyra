@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
 	applyBrandKit,
 	brandKitDiffKeys,
+	brandKitValidationError,
 	createBrandKit,
 	isValidBrandKit,
 } from "@/pro/brand-kit";
@@ -86,5 +87,57 @@ describe("brand kits", () => {
 		const once = applyBrandKit({ params, kit });
 		const twice = applyBrandKit({ params: once, kit });
 		expect(twice).toEqual(once);
+	});
+
+	it("accepts only fonts bundled with the app", () => {
+		expect(isValidBrandKit({ name: "Ok", fontFamily: "Inter", color: "#ffffff" })).toBe(true);
+		expect(isValidBrandKit({ name: "Ok", fontFamily: "Albert Sans", color: "#ffffff" })).toBe(true);
+		// An unbundled face would silently fall back to the system font on device.
+		expect(isValidBrandKit({ name: "Ok", fontFamily: "Georgia", color: "#ffffff" })).toBe(false);
+		expect(brandKitValidationError({ name: "Ok", fontFamily: "Arial", color: "#ffffff", backgroundColor: null })).toContain("font");
+	});
+
+	it("validates the optional background colour as #rrggbb or null", () => {
+		expect(
+			isValidBrandKit({ name: "Ok", fontFamily: "Inter", color: "#ffffff", backgroundColor: null }),
+		).toBe(true);
+		expect(
+			isValidBrandKit({ name: "Ok", fontFamily: "Inter", color: "#ffffff", backgroundColor: "#0A0b0C" }),
+		).toBe(true);
+		expect(
+			isValidBrandKit({ name: "Ok", fontFamily: "Inter", color: "#ffffff", backgroundColor: "black" }),
+		).toBe(false);
+		expect(
+			isValidBrandKit({ name: "Ok", fontFamily: "Inter", color: "#ffffff", backgroundColor: "#fff" }),
+		).toBe(false);
+		expect(() =>
+			createBrandKit({
+				id: "x",
+				name: "Ok",
+				fontFamily: "Inter",
+				color: "#ffffff",
+				backgroundColor: "transparent",
+				now: NOW,
+			}),
+		).toThrow(/background/);
+	});
+
+	it("rejects a missing id or timestamp, trims the name, and returns friendly validation errors", () => {
+		expect(() =>
+			createBrandKit({ id: "  ", name: "Ok", fontFamily: "Inter", color: "#ffffff", now: NOW }),
+		).toThrow();
+		expect(() =>
+			createBrandKit({ id: "x", name: "Ok", fontFamily: "Inter", color: "#ffffff", now: Number.NaN }),
+		).toThrow();
+		expect(kit.name).toBe("Aria Studio");
+		expect(
+			brandKitValidationError({ name: "   ", fontFamily: "Inter", color: "#ffffff", backgroundColor: null }),
+		).toContain("name");
+		expect(
+			brandKitValidationError({ name: "Ok", fontFamily: "Inter", color: "red", backgroundColor: null }),
+		).toContain("hex");
+		expect(
+			brandKitValidationError({ name: "x".repeat(41), fontFamily: "Inter", color: "#ffffff", backgroundColor: null }),
+		).toContain("40");
 	});
 });

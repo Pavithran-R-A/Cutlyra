@@ -16,9 +16,12 @@ import {
 } from "@/pro/entitlements";
 
 export type PurchaseStart =
+	/** The sheet completed, or the account already owns the item; refresh to confirm. */
 	| { kind: "started" }
 	/** The store says the transaction is pending (slow card, approval). */
 	| { kind: "pending" }
+	/** The user closed the Play sheet. Neutral: not an error and never downgrades. */
+	| { kind: "cancelled" }
 	| { kind: "failed"; message: string };
 
 export type ProStorePort = {
@@ -104,11 +107,18 @@ export function createProStore({ readCache, writeCache, port, now = Date.now }: 
 			// A newer refresh already answered; this snapshot is history.
 			return state;
 		}
-		const snapshotToken =
-			outcome.kind === "ok" ? outcome.snapshot.purchaseToken : null;
+		// A definitive answer replaces the cached token: a refund/revocation must
+		// clear it, while an offline/error answer keeps whatever we had. A token
+		// for some other product is never stored as the Pro token.
+		const nextToken =
+			outcome.kind === "ok"
+				? outcome.snapshot.ownedProductIds.includes(PRO_PRODUCT_ID)
+					? outcome.snapshot.purchaseToken
+					: null
+				: token;
 		commit({
 			next: reduceStoreOutcome({ state, outcome, now: now() }),
-			nextToken: snapshotToken ?? token,
+			nextToken,
 		});
 		return state;
 	}
@@ -124,6 +134,13 @@ export function createProStore({ readCache, writeCache, port, now = Date.now }: 
 				kind: "failed",
 				message: error instanceof Error ? error.message : "purchase_failed",
 			};
+		}
+		if (result.kind === "cancelled") {
+			// Closing the Play sheet is not a failure. Leave entitlement and any
+			// real pending transaction alone, and clear a stale error from an
+			// earlier attempt.
+			commit({ next: { ...state, lastError: null } });
+			return state;
 		}
 		if (result.kind === "failed") {
 			commit({ next: { ...state, pending: false, lastError: result.message } });

@@ -7,6 +7,12 @@
  */
 import { billingBridge } from "@cutlyra/native-bridge";
 import {
+	purchaseErrorToStart,
+	queryErrorToStoreOutcome,
+	toPurchaseStart,
+	toStoreOutcome,
+} from "@/pro/billing-outcome";
+import {
 	type EntitlementCache,
 	type ProState,
 	PRO_PRODUCT_ID,
@@ -21,53 +27,31 @@ import {
 
 const CACHE_KEY = "cutlyra.pro.entitlement.v1";
 
-type BillingPluginResult = Awaited<ReturnType<typeof billingBridge.getEntitlement>>;
-
-
-function toOutcome(result: BillingPluginResult): StoreOutcome {
-	if (!result.available) {
-		// No Play (web build, sideload without Play, service down): not an answer.
-		return { kind: "offline", message: result.message ?? "billing_unavailable" };
-	}
-	return {
-		kind: "ok",
-		snapshot: {
-			ownedProductIds: result.ownedProductIds ?? [],
-			pendingProductIds: result.pendingProductIds ?? [],
-			purchaseToken: result.purchaseToken ?? null,
-		},
-	};
-}
-
 export function createCapacitorBillingPort(): ProStorePort {
 	return {
 		async query(): Promise<StoreOutcome> {
 			try {
-				return toOutcome(await billingBridge.getEntitlement());
+				return toStoreOutcome(await billingBridge.getEntitlement());
 			} catch (error) {
-				return {
-					kind: "offline",
-					message: error instanceof Error ? error.message : "billing_unavailable",
-				};
+				// No bridge (web / iOS) or the plugin could not be reached: not an
+				// answer, so a cached entitlement stays intact.
+				return queryErrorToStoreOutcome(error);
 			}
 		},
 		async purchase(productId: string): Promise<PurchaseStart> {
 			try {
 				// The plugin settles this promise only when Play has an answer:
-				// PURCHASED, PENDING, cancelled or an error. There is deliberately
-				// no client-side timeout - a slow card, a bank challenge or a
-				// parental approval can legitimately take minutes, and timing it out
-				// showed a paying user a failure. Process death is handled at boot
-				// instead: the store is asked again and anything unacknowledged is
-				// acknowledged then.
-				const result = await billingBridge.purchase(productId);
-				return result?.started ? { kind: "started" } : { kind: "pending" };
+				// PURCHASED, PENDING, cancelled, already owned or a declined/error
+				// outcome. There is deliberately no client-side timeout - a slow card,
+				// a bank challenge or a parental approval can legitimately take
+				// minutes, and timing it out showed a paying user a failure. Process
+				// death is handled at boot instead: the store is asked again and
+				// anything unacknowledged is acknowledged then.
+				return toPurchaseStart(await billingBridge.purchase(productId));
 			} catch (error) {
-				const message = error instanceof Error ? error.message : "purchase_failed";
-				// Owning it already is success: end up Pro via the refresh that follows.
-				if (message.includes("ITEM_ALREADY_OWNED")) return { kind: "started" };
-				// The user closing the sheet is not an error worth shouting about.
-				return { kind: "failed", message };
+				// Only a flow that could not start at all lands here (bad args, no
+				// activity, missing store, plugin unavailable).
+				return purchaseErrorToStart(error);
 			}
 		},
 	};
@@ -116,6 +100,60 @@ export function getProStore(): ProStore {
 		});
 	}
 	return store;
+}
+
+/**
+ * Keep the Pro store in step with Play while the app is alive.
+ *
+ * The native plugin pushes `purchaseUpdated` for out-of-band changes (a pending
+ * purchase approved while backgrounded, a purchase made on another device, a
+ * refund or revocation picked up by its resume query). The visibility listener
+ * is the backup path: it also covers the moment the WebView returns from the
+ * Play sheet and platforms where no native event can arrive. Both only ask the
+ * store to refresh - a failed or offline query never revokes a cached answer.
+ *
+ * Returns a cleanup that removes the listener and the DOM handler; safe under
+ * React StrictMode's mount/unmount/mount cycle.
+ */
+export function listenForProBillingUpdates(): () => void {
+	const proStore = getProStore();
+	let cancelled = false;
+	let handle: { remove: () => Promise<void> } | null = null;
+	const refresh = () => {
+		void proStore.refresh().catch(() => undefined);
+	};
+	try {
+		void billingBridge
+			.addPurchaseUpdatedListener(() => {
+				refresh();
+			})
+			.then((registered) => {
+				if (cancelled) void registered.remove();
+				else handle = registered;
+			})
+			.catch(() => {
+				// No native plugin on this platform (web / iOS): nothing to listen to.
+			});
+	} catch {
+		// registerPlugin itself threw: no native billing here.
+	}
+	const onVisibilityChange = () => {
+		if (document.visibilityState === "visible") refresh();
+	};
+	document.addEventListener("visibilitychange", onVisibilityChange);
+	return () => {
+		cancelled = true;
+		document.removeEventListener("visibilitychange", onVisibilityChange);
+		if (handle) {
+			void handle.remove();
+			handle = null;
+		}
+	};
+}
+
+/** Test-only: drop the memoized store so a fresh cache can be read. */
+export function _resetProStoreForTests(): void {
+	store = null;
 }
 
 export function isProEnabled(state: ProState): boolean {

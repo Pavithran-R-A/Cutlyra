@@ -8,6 +8,9 @@
  * is undoable, and cannot corrupt an element it does not understand.
  */
 
+import { getLocallyAvailableFonts } from "@/fonts/local-fonts";
+import type { ParamValues } from "@/params";
+
 export type BrandKit = {
 	id: string;
 	name: string;
@@ -19,6 +22,14 @@ export type BrandKit = {
 	updatedAt: number;
 };
 
+/** The editable fields of a kit, shared by the create and edit forms. */
+export type BrandKitDraft = {
+	name: string;
+	fontFamily: string;
+	color: string;
+	backgroundColor: string | null;
+};
+
 /** The param keys a kit is allowed to write. Anything else is ignored. */
 export const BRAND_KIT_PARAM_KEYS = [
 	"fontFamily",
@@ -27,18 +38,54 @@ export const BRAND_KIT_PARAM_KEYS = [
 	"background.color",
 ] as const;
 
-import type { ParamValues } from "@/params";
-
 export type BrandKitParams = Record<string, unknown>;
 
-const MAX_NAME_LENGTH = 40;
+export const MAX_BRAND_KIT_NAME_LENGTH = 40;
 
-/** Accept only what we can render: hex colours and a sane font name. */
-export function isValidBrandKit( kit: Pick<BrandKit, "name" | "fontFamily" | "color"> ): boolean {
-	const name = kit.name.trim();
-	if (name.length === 0 || name.length > MAX_NAME_LENGTH) return false;
-	if (kit.fontFamily.trim().length === 0) return false;
-	return /^#[0-9a-fA-F]{6}$/.test(kit.color);
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+export function isHexColor(value: string): boolean {
+	return HEX_COLOR.test(value);
+}
+
+/**
+ * User-facing validation for a kit draft. Returns `null` when the draft can be
+ * saved. Kept in one place so the form and the store cannot disagree about what
+ * a valid kit is.
+ */
+export function brandKitValidationError(draft: BrandKitDraft): string | null {
+	const name = draft.name.trim();
+	if (name.length === 0 || name.length > MAX_BRAND_KIT_NAME_LENGTH) {
+		return `Enter a kit name (1-${MAX_BRAND_KIT_NAME_LENGTH} characters).`;
+	}
+	// Only fonts bundled with the app can be applied offline; anything else
+	// silently falls back to the system face and would make a kit misleading.
+	if (!getLocallyAvailableFonts().includes(draft.fontFamily)) {
+		return "Choose a font bundled with Cutlyra.";
+	}
+	if (!isHexColor(draft.color)) {
+		return "Use a 6-digit hex colour for the text, like #F2C14E.";
+	}
+	if (draft.backgroundColor !== null && !isHexColor(draft.backgroundColor)) {
+		return "Use a 6-digit hex colour for the background, like #1B1B1B.";
+	}
+	return null;
+}
+
+/** Accept only what we can render: hex colours and a locally available font. */
+export function isValidBrandKit(
+	kit: Pick<BrandKit, "name" | "fontFamily" | "color"> & {
+		backgroundColor?: string | null;
+	},
+): boolean {
+	return (
+		brandKitValidationError({
+			name: kit.name,
+			fontFamily: kit.fontFamily,
+			color: kit.color,
+			backgroundColor: kit.backgroundColor ?? null,
+		}) === null
+	);
 }
 
 export function createBrandKit({
@@ -56,19 +103,29 @@ export function createBrandKit({
 	backgroundColor?: string | null;
 	now: number;
 }): BrandKit {
-	const kit: BrandKit = {
-		id,
+	const cleanId = id.trim();
+	if (cleanId.length === 0) {
+		throw new Error("Invalid brand kit: an id is required");
+	}
+	if (!Number.isFinite(now)) {
+		throw new Error("Invalid brand kit: a timestamp is required");
+	}
+	const draft: BrandKitDraft = {
 		name: name.trim(),
 		fontFamily,
 		color,
 		backgroundColor,
+	};
+	const error = brandKitValidationError(draft);
+	if (error) {
+		throw new Error(`Invalid brand kit: ${error}`);
+	}
+	return {
+		id: cleanId,
+		...draft,
 		createdAt: now,
 		updatedAt: now,
 	};
-	if (!isValidBrandKit(kit)) {
-		throw new Error("Invalid brand kit: name, font and #rrggbb colour are required");
-	}
-	return kit;
 }
 
 /**

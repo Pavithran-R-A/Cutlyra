@@ -32,11 +32,13 @@ import { getNativeBridge } from "@cutlyra/native-bridge";
 import { loadFontAtlas, loadFonts } from "@cutlyra/editor-core/fonts/local-fonts";
 import { useEditor } from "@cutlyra/editor-core/react";
 import { EditorShell, ensurePreviewGpu, ProPanel } from "@cutlyra/mobile-ui";
-import type { BrandKit } from "@/pro/brand-kit";
+import { type BrandKit, type BrandKitDraft, createBrandKit } from "@/pro/brand-kit";
+import { MAX_BRAND_KITS } from "@/pro/brand-kits-store";
 import { applyKitToSelection, selectedTextElementRefs, type ApplyKitResult } from "@/pro/apply-kit";
 import type { ProState } from "@/pro/entitlements";
-import { getProStore } from "../pro/billing";
-import { getKitStore } from "../pro/kit-storage";
+import { checkProFeatureReadiness } from "@/pro/feature-readiness";
+import { getProStore, listenForProBillingUpdates } from "../pro/billing";
+import { getKitStore, probeKitStorage } from "../pro/kit-storage";
 import { installSystemBackNavigation } from "./back-navigation";
 import {
 	archiveFileName,
@@ -214,10 +216,15 @@ function App() {
 	// Pro: apply the cached entitlement before anything renders, then ask Play in
 	// the background. This is also the acknowledgement retry - a purchase that
 	// completed while the process was dying is acknowledged on this query.
+	// The native listener keeps the store in step while the app is alive: the
+	// plugin pushes `purchaseUpdated` when a resume query sees a change (pending
+	// approved, purchase made on another device, refund or revocation) and the
+	// visibility handler is the backup when the WebView returns to the front.
 	useEffect(() => {
 		const store = getProStore();
 		store.hydrate();
 		void store.refresh().catch(() => undefined);
+		return listenForProBillingUpdates();
 	}, []);
 	if (screen.name === "editor") {
 		return <EditorShell bootstrap={NOOP_BOOTSTRAP} onBack={leaveEditor} />;
@@ -256,6 +263,11 @@ function ProScreen({ onBack }: { onBack: () => void }) {
 	const [hasTextSelection, setHasTextSelection] = useState(
 		() => selectedTextElementRefs().length > 0,
 	);
+	// Gate on a real self-test + storage round-trip each time this screen opens:
+	// Pro must never be offered when brand kits cannot work on this device.
+	const [featuresReady] = useState(
+		() => checkProFeatureReadiness({ storageProbe: probeKitStorage }).ready,
+	);
 	const [notice, setNotice] = useState<string | null>(null);
 
 	useEffect(() => {
@@ -285,6 +297,64 @@ function ProScreen({ onBack }: { onBack: () => void }) {
 		setNotice(describeApply(result, kit));
 	};
 
+	const createKit = (draft: BrandKitDraft) => {
+		const store = getKitStore();
+		const now = Date.now();
+		let kit: BrandKit;
+		try {
+			kit = createBrandKit({ id: newKitId(now), ...draft, now });
+		} catch {
+			// The panel validates first; this is the defence if a draft slips past.
+			setNotice("That kit couldn’t be created. Check the name, font and colours.");
+			return;
+		}
+		const before = store.list().length;
+		const next = store.save(kit);
+		setKits(next);
+		if (next.length === before) {
+			// Store refused: the 50-kit cap. Existing kits are never evicted.
+			setNotice(
+				`You already have ${MAX_BRAND_KITS} brand kits — delete one before adding another.`,
+			);
+			return;
+		}
+		setNotice(
+			store.lastWriteFailed()
+				? `“${kit.name}” was added for this session, but it couldn’t be saved to this device.`
+				: `“${kit.name}” created. Select a text clip and tap Apply to use it.`,
+		);
+	};
+
+	const updateKit = ({ id, draft }: { id: string; draft: BrandKitDraft }) => {
+		const store = getKitStore();
+		const before = store.list().find((kit) => kit.id === id);
+		const next = store.update({ id, ...draft, now: Date.now() });
+		setKits(next);
+		const after = next.find((kit) => kit.id === id);
+		if (!before || !after || after === before) {
+			setNotice("That kit couldn’t be updated. Check the name, font and colours.");
+			return;
+		}
+		setNotice(
+			store.lastWriteFailed()
+				? `“${after.name}” was updated for this session, but the change couldn’t be saved to this device.`
+				: `“${after.name}” updated.`,
+		);
+	};
+
+	const deleteKit = (id: string) => {
+		const store = getKitStore();
+		const target = store.list().find((kit) => kit.id === id);
+		if (!target) return;
+		const next = store.remove(id);
+		setKits(next);
+		setNotice(
+			store.lastWriteFailed()
+				? `“${target.name}” was removed for this session, but the change couldn’t be saved to this device.`
+				: `“${target.name}” deleted.`,
+		);
+	};
+
 	return (
 		<main className="kc-privacy" data-cutlyra-theme="cutlyra-dark">
 			<header className="kc-privacy__header">
@@ -298,11 +368,15 @@ function ProScreen({ onBack }: { onBack: () => void }) {
 					state={state}
 					kits={kits}
 					hasTextSelection={hasTextSelection}
+					featuresReady={featuresReady}
 					onBuy={() => void getProStore().buy().then(setState).catch(() => undefined)}
 					onRestore={() =>
 						void getProStore().restore().then(setState).catch(() => undefined)
 					}
 					onApplyKit={applyKit}
+					onCreateKit={createKit}
+					onUpdateKit={updateKit}
+					onDeleteKit={deleteKit}
 				/>
 				{notice && (
 					<p className="kc-pro__notice" role="status">
@@ -312,6 +386,15 @@ function ProScreen({ onBack }: { onBack: () => void }) {
 			</div>
 		</main>
 	);
+}
+
+/** Unique, readable kit id; randomUUID is present on every WebView Capacitor 8 supports, with a fallback. */
+function newKitId(now: number): string {
+	const random =
+		typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+			? crypto.randomUUID()
+			: Math.random().toString(36).slice(2, 10);
+	return `kit-${now.toString(36)}-${random}`;
 }
 
 function describeApply(result: ApplyKitResult, kit: BrandKit): string {
@@ -567,17 +650,19 @@ function PrivacyScreen({ onBack }: { onBack: () => void }) {
 				</p>
 				<h2>Collection and sharing</h2>
 				<p>Cutlyra does not transmit your projects, media, captions, usage activity, identifiers, contacts, location, or other personal data off your device. It contains no advertising SDK, analytics SDK, telemetry service, account system, or cloud sync. No user data is sold or shared.</p>
+				<h2>Purchases (Cutlyra Pro)</h2>
+				<p>Cutlyra Pro is an optional one-time purchase processed entirely by Google Play. Cutlyra does not run a payment server and never sees or stores your card or payment details; the purchase screen, payment, receipts and refunds are provided by Google Play under your Google account. To unlock Pro, Cutlyra asks Google Play what that account owns and keeps the resulting purchase status and purchase token on your device so Pro keeps working offline. Cutlyra does not use this information for advertising, analytics or tracking. Brand kits you create are stored only on your device.</p>
 				<h2>Storage, retention, and deletion</h2>
 				<p>Projects and imported working media remain in local app storage until you delete the project or remove the app/data from Android settings. Android cloud backup is disabled for Cutlyra. Exported videos remain wherever you choose to save them and are under your control.</p>
 				<h2>Accounts</h2>
-				<p>Cutlyra does not provide user accounts or sign-in, so it does not hold server-side account data and there is no cloud account to delete.</p>
+				<p>Cutlyra does not provide user accounts or sign-in, so it does not hold server-side account data and there is no cloud account to delete. A Google Play purchase is tied to the Google account that bought it and is managed through Google Play, not a Cutlyra account.</p>
 				<h2>On-device captions</h2>
 				<p>Automatic captions use Cutlyra's bundled whisper.cpp runtime and English model locally on supported Android devices. Audio/video is not uploaded to a speech-recognition service.</p>
 				<h2>Third-party components</h2>
 				<p>Cutlyra uses open-source libraries for its app shell, editing, media processing, and on-device captions. They are used locally by the app; Cutlyra does not integrate advertising, analytics, or tracking services.</p>
 				<h2>Privacy inquiries</h2>
 				<p>Use the verified developer/support email on Cutlyra's official Google Play listing for privacy inquiries.</p>
-				<p className="kc-privacy__updated">Last updated: 29 October 2026</p>
+				<p className="kc-privacy__updated">Last updated: 30 December 2026</p>
 			</div>
 		</main>
 	);
