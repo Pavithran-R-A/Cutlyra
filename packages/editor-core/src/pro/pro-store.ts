@@ -165,8 +165,26 @@ export function createProStore({ readCache, writeCache, port, now = Date.now }: 
 		getState: () => state,
 		getToken: () => token,
 		getLastPurchaseStartedAt: () => lastPurchaseStartedAt,
+		/**
+		 * Re-apply the persisted answer, typically on a component re-mount.
+		 *
+		 * This must never cost a payer their Pro, so it is deliberately
+		 * asymmetric: a cache that does not grant is not a revocation (only an
+		 * authoritative store answer can revoke), and an unreadable cache means
+		 * "no information", not "not owned". Both cases previously wrote
+		 * `pro: false` back over a real purchase.
+		 */
 		hydrate: () => {
-			commit({ next: cacheToState({ cache: safeRead(readCache) }) });
+			let raw: EntitlementCache | null;
+			try {
+				raw = readCache();
+			} catch {
+				// Unreadable, not absent: keep the live state and write nothing.
+				return state;
+			}
+			const cached = cacheToState({ cache: raw });
+			if (!cached.pro) return state;
+			commit({ next: cached, nextToken: raw?.purchaseToken ?? token });
 			return state;
 		},
 		refresh,

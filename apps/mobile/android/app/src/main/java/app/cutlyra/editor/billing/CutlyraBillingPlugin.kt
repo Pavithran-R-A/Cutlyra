@@ -337,7 +337,27 @@ class CutlyraBillingPlugin : Plugin(), PurchasesUpdatedListener {
                     // Hold the call before launching: if Play delivers
                     // onPurchasesUpdated synchronously the callback settles it.
                     pendingPurchaseCall = call
-                    val launch = billing.launchBillingFlow(activity, flowParams)
+                    // launchBillingFlow can throw (wrong thread, bad params).
+                    // Without this guard the held call stayed set forever and
+                    // every later purchase() rejected `purchase_in_progress`,
+                    // which JS maps to a silent "cancelled" - a permanent dead
+                    // buy button until the next resume.
+                    val launch = try {
+                        billing.launchBillingFlow(activity, flowParams)
+                    } catch (error: Exception) {
+                        pendingPurchaseCall = null
+                        call.resolve(
+                            purchasePayload(
+                                failureResult(
+                                    BillingClient.BillingResponseCode.ERROR,
+                                    error.message ?: "launch_failed",
+                                ),
+                                "failed",
+                                null,
+                            ),
+                        )
+                        return@queryProductDetailsAsync
+                    }
                     if (pendingPurchaseCall !== call) return@queryProductDetailsAsync
                     when (launch.responseCode) {
                         BillingClient.BillingResponseCode.OK -> {
@@ -435,9 +455,13 @@ class CutlyraBillingPlugin : Plugin(), PurchasesUpdatedListener {
                         val outcome = when {
                             snapshot.owned.contains(PRO_PRODUCT_ID) -> "purchased"
                             snapshot.pending.contains(PRO_PRODUCT_ID) -> "pending"
-                            // Sheet closed and Play says nothing is owned or
-                            // pending: the purchase was not completed.
-                            else -> "cancelled"
+                            // Neither owned nor pending yet. This is NOT proof the
+                            // user cancelled: Play can take a moment to index a
+                            // purchase that just completed, and the JS side treats
+                            // "cancelled" as a neutral no-op (no refresh), which
+                            // would leave a payer non-Pro until they tapped Buy
+                            // again. Report "started" so the caller re-queries.
+                            else -> "started"
                         }
                         call.resolve(purchasePayload(result, outcome, snapshot))
                     } else {

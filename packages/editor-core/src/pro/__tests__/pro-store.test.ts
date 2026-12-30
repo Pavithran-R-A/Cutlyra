@@ -277,3 +277,69 @@ describe("Pro store", () => {
 		expect(store.getState().pro).toBe(true);
 	});
 });
+
+describe("hydrate never costs a payer their Pro", () => {
+	// Found by adversarial review of the brand-kit/Pro branch: hydrate() wrote
+	// the cache back unconditionally, so a single failed read (storage busy,
+	// quota, Safari private mode) persisted `pro:false` over a real purchase.
+	it("keeps a stored entitlement when the cache read throws", () => {
+		const stored: EntitlementCache = {
+			schema: 1,
+			pro: true,
+			source: "purchase",
+			verifiedAt: NOW - 1000,
+			purchaseToken: "tok-1",
+		};
+		let cache: EntitlementCache | null = stored;
+		let reads = 0;
+		const store = createProStore({
+			readCache: () => {
+				reads += 1;
+				// createProStore reads once at construction; hydrate is the second read.
+				if (reads > 1) throw new Error("transient storage failure");
+				return cache;
+			},
+			writeCache: (next) => {
+				cache = next;
+			},
+			port: {
+				query: async () => ({ kind: "offline", message: "no network" }),
+				purchase: async () => ({ kind: "cancelled" }),
+			},
+		});
+
+		const after = store.hydrate();
+
+		expect(after.pro).toBe(true);
+		expect(cache?.pro).toBe(true);
+	});
+
+	it("does not downgrade a live entitlement when the persisted cache is missing", () => {
+		// The cache write after a verified purchase can fail (full storage). A
+		// later re-mount must not treat "nothing written" as "not owned": the
+		// store answered, and only a new authoritative answer may revoke.
+		const store = createProStore({
+			readCache: () => null,
+			writeCache: () => {
+				throw new Error("storage full");
+			},
+			port: {
+				query: async () => ({
+					kind: "ok",
+					snapshot: {
+						ownedProductIds: [PRO_PRODUCT_ID],
+						pendingProductIds: [],
+						purchaseToken: "tok-2",
+					},
+				}),
+				purchase: async () => ({ kind: "started" }),
+			},
+		});
+
+		return store.refresh().then(() => {
+			expect(store.getState().pro).toBe(true);
+			store.hydrate();
+			expect(store.getState().pro).toBe(true);
+		});
+	});
+});
