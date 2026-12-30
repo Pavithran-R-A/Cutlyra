@@ -26,6 +26,14 @@ update must land **before** that submission, not after.
 
 ## The exact change
 
+Packaged as **`docs/release-ops/privacy-policy-purchases.patch`** — a unified diff covering
+both byte-identical copies (`apps/web/public/privacy-policy.html` and
+`hosting/privacy-policy/public/privacy-policy.html`). `git apply --check` confirms it
+applies cleanly to the current tree, and the working tree is deliberately left untouched so
+Bun CI keeps passing until the deploy is authorized.
+
+The text it inserts, for approval reading:
+
 File: `apps/web/public/privacy-policy.html`, plus the byte-identical copy at
 `hosting/privacy-policy/public/privacy-policy.html`.
 
@@ -54,32 +62,22 @@ Then update the trailing date line from
 ## Applying it, in order
 
 ```sh
-# 1. both committed copies must stay byte-identical
-python - <<'PY'
-import pathlib, re
-src = pathlib.Path("apps/web/public/privacy-policy.html")
-html = src.read_text(encoding="utf-8")
-assert "<h2>Purchases</h2>" not in html, "already applied"
-section = '''<h2>Purchases</h2>
-<p>...the paragraph above...</p>
+# 1. apply the reviewed patch (both committed copies, one hunk each)
+git apply docs/release-ops/privacy-policy-purchases.patch
 
-'''
-anchor = "<h2>Changes to this policy</h2>"
-assert anchor in html
-src.write_text(html.replace(anchor, section + anchor, 1), encoding="utf-8")
-PY
+# 2. confirm the two copies are still byte-identical (CI checks this too)
+tr -d '' < apps/web/public/privacy-policy.html | sha256sum
+tr -d '' < hosting/privacy-policy/public/privacy-policy.html | sha256sum
 
-cp apps/web/public/privacy-policy.html hosting/privacy-policy/public/privacy-policy.html
+# 3. deploy the hosting bundle - this is the publish step that needs authorization
 
-# 2. deploy the hosting bundle (this is the publish step that needs the owner)
-
-# 3. prove the live page matches, which is what CI checks
-curl -fsSL https://site-dcfc842ddace4944a7faea3dcc59ff84.freebuff.page/privacy-policy \
-  | tr -d '\r' | sha256sum
-tr -d '\r' < apps/web/public/privacy-policy.html | sha256sum
+# 4. prove the live page matches, which is exactly what CI checks
+curl -fsSL https://site-dcfc842ddace4944a7faea3dcc59ff84.freebuff.page/privacy-policy   | tr -d '' | sha256sum
 ```
 
-The two hashes must match. CI then re-checks the same thing on the next run.
+The hash from step 2 and step 4 must match. CI then re-checks the same thing on the next
+run. Do not apply the patch before the deploy is scheduled: an applied-but-undeployed
+policy fails CI, which is the guard that prevents a half-synced claim.
 
 ## Also update, in the same commit
 

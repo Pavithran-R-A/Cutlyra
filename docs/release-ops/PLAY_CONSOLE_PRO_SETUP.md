@@ -143,10 +143,34 @@ Row ids, in the order to run them:
 | `out-of-app-purchase` | a purchase made elsewhere appears without a re-buy | Play Billing Lab out-of-app |
 | `paid-sanity` | the flow on an ordinary account | real card; refund + revoke afterwards |
 
+### Before you start: preflight
+
+```sh
+# Refuses to let the matrix start on a device that cannot transact.
+bash scripts/qa/pro-billing-evidence.sh preflight
+```
+
+It checks the installed build is versionCode >= 3, that a Play Store is present, and that a
+Google account is signed in - the three failures that make every row fail for the wrong
+reason. It prints `READY`/`BLOCKED` and exits non-zero on blocked. It cannot tell you
+whether `cutlyra_pro` exists: that is what row `approved` proves.
+
+Measured on this machine on 2026-12-30, so nobody repeats the investigation:
+
+| Candidate device | Verdict |
+| --- | --- |
+| POCO `22031116AI` (Android 13, real Play 35.0.15) | **BLOCKED.** It carries `app.cutlyra.editor` **0.1.0 / versionCode 1**, installed 2026-10-31 and signed with a *different* key, so the vc3 release APK cannot replace it (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`) and uninstalling would destroy that build's projects. `app.cutlyra.editor.rc3` is fine for UI checks but useless for billing: Play does not know that applicationId, so `queryProductDetails` fails regardless of whether the product exists. |
+| Emulator `cutlyra_ps16k` (16 KB, API 35) | **BLOCKED.** No working Play Store: `com.android.vending` exists at an old version but cannot transact. |
+| Emulator `qa54` (`google_apis_playstore_ps16k`, API 37) | **BLOCKED.** It is the right image, but it does not boot on this host (software OpenGL fails), and it would still need a signed-in tester account, which only you can provide. |
+
+So a Play-capable device signed into the licence-tester account, with room for the vc3
+release package (`app.cutlyra.editor`, versionCode 3), is a prerequisite the owner must
+supply. Do not uninstall the 0.1.0 install on the POCO to make room.
+
 ### Running it
 
 ```sh
-# 1. What am I about to test? Device, installed build, whether Play exists at all.
+# 1. What am I about to test? Device, installed build, Play presence, signed-in account.
 bash scripts/qa/pro-billing-evidence.sh doctor
 
 # 2. After each row, record it. Artefacts are captured, not typed in.

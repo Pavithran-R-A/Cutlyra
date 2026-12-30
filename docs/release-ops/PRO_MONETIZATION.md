@@ -305,3 +305,22 @@ published artifact was changed.
   `DATA_SAFETY_DECLARATION.md`, "Recheck for billing behaviour").
 - **Known limitation recorded:** brand-kit CRUD cannot be exercised on a device until an
   entitlement exists; it is proven at component and store level only.
+
+### Artifact verification (2026-12-30, after the freeze)
+
+Re-derived from the files on disk rather than trusted from the earlier note:
+
+- `sha256sum` reproduces `cdb29c20…` (release APK), `54812d30…` (rc3), `ae651f09…` (AAB).
+- `www/build-info.json` still says `source_commit ff0d3f29`, `source_dirty: false`.
+- `git diff --name-only ff0d3f29..HEAD` restricted to the bundle's `SOURCE_PATHS` returns
+  **0 files**, so the delivered commits changed docs, evidence and the QA script only —
+  the product code that produced these artifacts is what HEAD contains.
+- `aapt2 badging` / `bundletool` / on-device `dumpsys` all agree on `versionCode 3`,
+  `versionName 0.2.0`; signer remains `9001715e…e6bcda`.
+
+Data Safety was re-checked against the shipping artifact, not the intention:
+`qa-evidence/data-safety-vc3/` holds the permission dump, a network scan of the **shipping**
+mobile bundle (no absolute-URL `fetch`, only a local `./legal/` asset), the WebView and
+manifest flags (`allowBackup=false`, no debugging, no relaxed file/mixed-content access),
+the exact billing fields read, and the local storage keys. One decision is parked there:
+`CAMERA` is declared but never requested.

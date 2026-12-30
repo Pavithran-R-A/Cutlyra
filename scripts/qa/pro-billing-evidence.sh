@@ -14,6 +14,7 @@
 #                          screenshot for one row, and write its result
 #   attach <id> <name> <f> add a human-produced artefact (order-state, export-check)
 #   annotate <id> "text"   append a timestamped, auditable note to that row
+#   preflight              refuse the matrix outright if this device cannot transact
 #   check                  refuse "pass" on any row that is missing required
 #                          evidence; exits non-zero while the matrix is incomplete
 #
@@ -46,7 +47,7 @@ PY="$(pick_python)" || {
 ADB_BIN="${ADB:-adb}"
 
 usage() {
-	sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+	sed -n '2,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
 	exit 2
 }
 
@@ -195,7 +196,8 @@ cmd_record() {
 	# otherwise the evidence would name a build that was not the one under test.
 	{
 		printf 'rc3: '
-		"$ADB_BIN" -s "$s" shell 'dumpsys package app.cutlyra.editor.rc3 | grep -E "versionCode" | head -1' 2>/dev/null | tr -d '' || true
+		"$ADB_BIN" -s "$s" shell 'dumpsys package app.cutlyra.editor.rc3 | grep -E "versionCode" | head -1' 2>/dev/null | tr -d '
+' || true
 	} >>"$rowdir/installed.txt"
 	"$ADB_BIN" -s "$s" shell 'dumpsys package com.android.vending | grep -E "versionName" | head -1' >>"$rowdir/installed.txt" 2>&1 || true
 	if [ -n "$apk" ]; then
@@ -253,6 +255,60 @@ cmd_attach() {
 	echo "attached $name -> $rowdir/$name.${file##*.}"
 }
 
+cmd_preflight() {
+	local s ok=1 pkg minvc
+	s="$(serial)"
+	pkg="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8"))["product"]["package"])' "$MATRIX")"
+	minvc="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8"))["product"]["min_version_code"])' "$MATRIX")"
+	echo "== preflight: can this device run the billing matrix at all? =="
+
+	local vc
+	vc=$("$ADB_BIN" -s "$s" shell "dumpsys package $pkg | grep -oE 'versionCode=[0-9]+' | head -1" 2>/dev/null | tr -d '\r' | cut -d= -f2)
+	if [ -z "$vc" ]; then
+		echo "BLOCKED  $pkg is not installed"
+		ok=0
+	elif [ "$vc" -lt "$minvc" ]; then
+		echo "BLOCKED  $pkg is versionCode $vc; the matrix needs >= $minvc"
+		ok=0
+	else
+		echo "ok       $pkg versionCode $vc (>= $minvc)"
+	fi
+
+	if "$ADB_BIN" -s "$s" shell 'dumpsys package com.android.vending' 2>/dev/null | grep -q versionName; then
+		echo "ok       Play Store package present (does not prove it can transact)"
+	else
+		echo "BLOCKED  no com.android.vending: this device cannot transact"
+		ok=0
+	fi
+
+	# A licence tester still needs a signed-in account before anything can be bought
+	# or restored. Without one, every row would fail for the wrong reason.
+	local accounts
+	accounts=$("$ADB_BIN" -s "$s" shell 'dumpsys account 2>/dev/null | grep -c "com.google"' 2>/dev/null | tr -d '\r')
+	case "$accounts" in
+	''|*[!0-9]*) accounts=0 ;;
+	esac
+	if [ "$accounts" -gt 0 ]; then
+		echo "ok       a Google account is signed in ($accounts reference(s))"
+	else
+		echo "BLOCKED  no Google account signed in: no purchase or restore is possible"
+		echo "         sign the device into the licence-tester account first"
+		ok=0
+	fi
+
+	# Honest limit: product existence cannot be read from a device.
+	echo "unknown  whether cutlyra_pro exists and is active - only a real"
+	echo "         purchase attempt proves that, so row 'approved' is the test"
+
+	echo
+	if [ "$ok" -eq 1 ]; then
+		echo "READY (device side). Product and licence testing still unproven."
+		return 0
+	fi
+	echo "BLOCKED. Do not start the matrix on this device."
+	return 1
+}
+
 cmd_check() {
 	local dir bad=0 total=0 done=0
 	dir="$(evidence_dir)"
@@ -300,6 +356,7 @@ cmd_check() {
 
 case "${1:-}" in
 doctor) cmd_doctor ;;
+preflight) cmd_preflight ;;
 record) shift; cmd_record "$@" ;;
 attach) shift; cmd_attach "$@" ;;
 annotate) shift; cmd_annotate "$@" ;;

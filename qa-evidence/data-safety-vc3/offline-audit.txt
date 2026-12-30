@@ -1,0 +1,11 @@
+offline-audit: 7 known-gap warning(s) (non-blocking):
+
+  scripts\offline-audit.mjs:163  [repo scripts: disallowed network API (known gap: onnxruntime-web/transformers.js — see KNOWN_VENDOR_ML_RUNTIME_SIGNATURES)]
+  scripts\offline-audit.mjs:250  [repo scripts: disallowed network API (known gap: onnxruntime-web/transformers.js — see KNOWN_VENDOR_ML_RUNTIME_SIGNATURES)]
+  apps\web\.next\static\chunks\7712cd511bdbf162.js:2  [built client bundle: disallowed network API (known gap: onnxruntime-web/transformers.js — see KNOWN_VENDOR_ML_RUNTIME_SIGNATURES)]
+  apps\web\.next\static\chunks\7712cd511bdbf162.js:2805  [built client bundle: host "cdn.jsdelivr.net" is not on the allowlist (known gap: onnxruntime-web/transformers.js — see KNOWN_VENDOR_ML_RUNTIME_SIGNATURES)]
+  apps\web\.next\static\chunks\7712cd511bdbf162.js:2805  [built client bundle: host "huggingface.co" is not on the allowlist (known gap: onnxruntime-web/transformers.js — see KNOWN_VENDOR_ML_RUNTIME_SIGNATURES)]
+  apps\web\.next\static\chunks\a6dad97d9634a72d.js:1  [built client bundle: disallowed network API (known gap: onnxruntime-web/transformers.js — see KNOWN_VENDOR_ML_RUNTIME_SIGNATURES)]
+  apps\web\.next\static\media\ort.bundle.min.b4209e00.mjs:7  [built client bundle: disallowed network API (known gap: onnxruntime-web/transformers.js — see KNOWN_VENDOR_ML_RUNTIME_SIGNATURES)]
+
+offline-audit: clean — no outbound-network references found in source or the built bundle (see known-gap warnings above).

@@ -1,0 +1,8 @@
+# localStorage / persistent keys written by the app
+"cutlyra.pro.brandkits.probe"
+"cutlyra.pro.brandkits.v1"
+"cutlyra.pro.entitlement.v1"
+"opencut-wasm"
+
+# camera / microphone usage in app code
+(above = real runtime uses)

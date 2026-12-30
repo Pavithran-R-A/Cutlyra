@@ -1,0 +1,11 @@
+# what the billing plugin reads from a Purchase (no PII fields)
+180:        ret.put("purchaseToken", snapshot?.token)
+210:            // Billing 9: `productsList` replaces the deprecated `skus` list.
+211:            val products = purchase.productsList.map { it.productId }
+212:            when (purchase.purchaseState) {
+216:                        if (token == null) token = purchase.purchaseToken
+493:        if (purchase.isAcknowledged) return
+495:            .setPurchaseToken(purchase.purchaseToken)
+
+# any logging of purchase data (empty = none)
+(none)

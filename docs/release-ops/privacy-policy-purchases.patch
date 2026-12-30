@@ -1,0 +1,36 @@
+--- a/apps/web/public/privacy-policy.html
++++ b/apps/web/public/privacy-policy.html
+@@ -54,6 +54,15 @@
+   <h2>Third-party components</h2>
+   <p>Cutlyra uses open-source software libraries for its app shell, editing engine, media processing, and on-device captions. They run as part of the app. Cutlyra does not integrate advertising, analytics, or tracking SDKs in the Android v0.1.0 release.</p>
+ 
++  <h2>Purchases</h2>
++  <p>Cutlyra Pro is a one-time purchase processed entirely by Google Play. When you buy or
++  restore, Cutlyra asks Google Play what your Google account owns and stores that answer,
++  together with the purchase token, on your device so Pro keeps working offline. Google
++  processes the payment; the Cutlyra developer does not receive your name, email address,
++  payment details or order identifiers, and Cutlyra operates no server. Deleting the app or
++  clearing its data removes the stored answer. Your purchase itself remains with your Google
++  account and can be restored with Restore purchase.</p>
++
+   <h2>Changes to this policy</h2>
+   <p>This policy may be updated when Cutlyra's data practices or features change. The date at the top identifies the current revision.</p>
+ 
+--- a/hosting/privacy-policy/public/privacy-policy.html
++++ b/hosting/privacy-policy/public/privacy-policy.html
+@@ -54,6 +54,15 @@
+   <h2>Third-party components</h2>
+   <p>Cutlyra uses open-source software libraries for its app shell, editing engine, media processing, and on-device captions. They run as part of the app. Cutlyra does not integrate advertising, analytics, or tracking SDKs in the Android v0.1.0 release.</p>
+ 
++  <h2>Purchases</h2>
++  <p>Cutlyra Pro is a one-time purchase processed entirely by Google Play. When you buy or
++  restore, Cutlyra asks Google Play what your Google account owns and stores that answer,
++  together with the purchase token, on your device so Pro keeps working offline. Google
++  processes the payment; the Cutlyra developer does not receive your name, email address,
++  payment details or order identifiers, and Cutlyra operates no server. Deleting the app or
++  clearing its data removes the stored answer. Your purchase itself remains with your Google
++  account and can be restored with Restore purchase.</p>
++
+   <h2>Changes to this policy</h2>
+   <p>This policy may be updated when Cutlyra's data practices or features change. The date at the top identifies the current revision.</p>
+ 

@@ -1,0 +1,5 @@
+# manifest flags
+8:        android:allowBackup="false"
+
+# webview explicit settings (empty = Capacitor defaults, no debugging in release)
+(empty above = none set)
