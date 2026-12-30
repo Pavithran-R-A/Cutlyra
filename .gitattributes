@@ -1,0 +1,5 @@
+# Patch files must keep LF so `git apply` works after a checkout on Windows
+# (core.autocrlf=true would otherwise rewrite them to CRLF and the hunks stop
+# matching). Nothing else here: no blanket normalisation, so existing files are
+# untouched.
+*.patch text eol=lf
