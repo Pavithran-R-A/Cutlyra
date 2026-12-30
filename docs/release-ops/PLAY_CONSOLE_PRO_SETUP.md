@@ -114,30 +114,76 @@ are charged for real** on test tracks.
 
 ---
 
-## 4. Real-billing test matrix and expected Cutlyra behaviour
+## 4. Real-billing matrix (16 rows) and how to run it
 
-Run every row on the test phone with the release APK/AAB (`app.cutlyra.editor`).
-After each step, record: date/time, device model + Android version, Play Store
-version, APK sha256, tester account (pseudonym is fine), the test instrument used,
-and logcat lines for `CutlyraBilling` / `BillingClient` / `BillingService`. Do not
-publish order numbers or personal account details in the repository.
+The matrix is **data**, not prose: `docs/release-ops/pro-billing-matrix.json`. Each row
+carries its own `steps`, `expect` and the evidence files it needs, and
+`scripts/qa/pro-billing-evidence.sh` refuses to record a pass that is missing them. There
+is no second table here on purpose - a hand-maintained copy would drift from the machine
+list, and the machine list is the thing that gets checked.
 
-| # | Scenario | How to run it | Expected Cutlyra behaviour |
-| --- | --- | --- | --- |
-| 1 | **Approved purchase** | Home footer → Cutlyra Pro → **Unlock Pro** → choose **Test instrument, always approves** → complete purchase. | Sheet completes; panel badge becomes **Active** ("Pro is active on this account"); Brand kits section appears. `cutlyra.pro.entitlement.v1` in WebView localStorage has `pro: true` and the purchase token. Order appears in Play Console. |
-| 2 | **Acknowledgement within 3 minutes** | Immediately after row 1, wait ≥ 4 minutes, then check the order in Play Console and reopen the app. | For licence testers Google Play **auto-refunds a purchase that is not acknowledged within 3 minutes** (not 3 days). The order must NOT be refunded; the app is still Active after reopening. The plugin acknowledges inside `snapshotFrom` when it sees `PURCHASED`, and retries ack on every query/resume. |
-| 3 | **Force-stop / restart persistence** | With Pro active: `adb shell am force-stop app.cutlyra.editor`, relaunch, open Cutlyra Pro. | Still **Active** immediately from the saved entitlement; no "Unlock Pro" flash. |
-| 4 | **Offline access** | With Pro active: airplane mode ON, force-stop, relaunch, open Cutlyra Pro and apply a kit to a text clip. | Pro stays active from the cached entitlement; status line says it is active from the saved entitlement; no revocation. |
-| 5 | **Already owned** | With Pro active the Unlock Pro button is not shown. To exercise code 7, use Play Billing Lab's response-code simulation (or attempt to buy the same product again from a second install/session where Play reports `ITEM_ALREADY_OWNED`). | `already_owned` is treated as owned/start ("started"), the app refreshes and confirms Pro; it never shows a purchase error. |
-| 6 | **Cancelled sheet** | If Pro is not active: tap **Unlock Pro**, then close/back out of the Play sheet without paying. | No error banner, badge stays **Not active**, no pending lock; **Unlock Pro** can be tapped again. |
-| 7 | **Declined payment** | Not active: tap **Unlock Pro** → **Test instrument, always declines** (record the `subResponseCode` from logcat; Play Billing Lab can also inject specific response codes). | Purchase fails with a friendly message (insufficient-funds copy when `subResponseCode` is 1, otherwise the generic "Google Play couldn't complete the purchase…" copy). Never grants Pro; **Unlock Pro** becomes tappable again; no raw Play debug text appears. |
-| 8 | **Pending → approved** | Not active: tap **Unlock Pro** → **Slow test card, approves after a few minutes** → complete checkout. | Immediately after the sheet: badge **Pending**, status "Play is still processing your purchase…", **Unlock Pro** disabled, **no Brand kits section** and no Pro access. Force-stop/relaunch while pending: still not Pro. After a few minutes bring the app to the foreground (or tap **Restore purchase**): resume query / `purchaseUpdated` / visibility refresh picks up the approved purchase and the panel becomes **Active**. |
-| 9 | **Pending → declined** | Not active: buy with **Slow test card, declines after a few minutes**. Wait, then resume/relaunch. | While pending: same as row 8 (no Pro). After the decline: no Pro entitlement, pending lock clears after the next authoritative query, and a new purchase can be started. No crash. |
-| 10 | **Restore after reinstall** | With a purchased/owned test purchase: uninstall the app (this clears localStorage), reinstall the release build with the same tester account, launch and open Cutlyra Pro. | Boot refresh asks Play; the panel becomes **Active** without tapping anything (and **Restore purchase** also works). Brand kits that were only stored locally are gone with the uninstall — expected; entitlement is restored. |
-| 11 | **Refund / revoke** | Play Console → **Order management** → find the test order → refund and **revoke entitlement** (support answer 2741495). Then foreground/relaunch the app. | The next authoritative query returns "not owned": Pro is revoked while the editor/exports stay free; the panel shows "Purchase is no longer active on this account". Locally stored brand kits are not deleted. For a repeat test, re-buy after revocation. A refund **without** revoke leaves Play reporting the item as owned; the app deliberately follows Play's owned answer. |
-| 12 | **Process death mid-flow** | Start a purchase and kill the app process (`adb shell am force-stop`) while the sheet/pending state is active; relaunch. | Nothing is granted locally from the interrupted attempt; the boot refresh asks Play and grants only if Play reports `PURCHASED`. A licence-tester purchase killed before acknowledgement is auto-refunded by Play after 3 minutes; the next query then sees no owned item. |
-| 13 | **Out-of-app purchase** | Use Play Billing Lab's out-of-app purchase test (or a second device with the same tester account) while the app is backgrounded/stopped. | On return/resume, the plugin's resume query / `purchaseUpdated` event triggers a refresh and Pro becomes Active. |
-| 14 | **Non-licence-tester sanity (optional, costs real money unless refunded)** | On a non-tester account on an internal-testing install, make a real purchase, verify it is granted/acknowledged, then refund/revoke it in Play Console. | Real purchase flow grants Pro; refund + revoke removes it on next query. Only do this when you are prepared to pay and then refund; it is the only row that spends money. |
+Row ids, in the order to run them:
+
+| id | what it proves | instrument |
+| --- | --- | --- |
+| `approved` | Cutlyra can actually sell Pro | Test instrument, always approves |
+| `acknowledgement` | the ack reached Play before the deadline | (follow-on, wait 4 min) |
+| `pending-approved` | pending grants nothing, then completes | Slow test card, approves after a few minutes |
+| `pending-declined` | a declined pending purchase clears cleanly | Slow test card, declines after a few minutes |
+| `cancelled` | closing the sheet is neutral | any, then back out |
+| `already-owned` | code 7 is ownership, not an error | Play Billing Lab code-7 simulation |
+| `declined` | a failed payment grants nothing and explains itself | Test instrument, always declines |
+| `restore` | an owner is never locked out | Restore purchase |
+| `reinstall` | entitlement survives uninstall/reinstall | uninstall + reinstall |
+| `refund-revoke` | the only legitimate revocation path | Play Console order management |
+| `refund-no-revoke` | documents that Play's owned answer is followed | Play Console refund only |
+| `offline-entitled` | offline never revokes, editing still works | airplane mode with Pro active |
+| `offline-unentitled` | Pro gating never touches free functionality | airplane mode, not Pro |
+| `process-death` | nothing is granted locally from an interrupted attempt | `am force-stop` mid-flow |
+| `out-of-app-purchase` | a purchase made elsewhere appears without a re-buy | Play Billing Lab out-of-app |
+| `paid-sanity` | the flow on an ordinary account | real card; refund + revoke afterwards |
+
+### Running it
+
+```sh
+# 1. What am I about to test? Device, installed build, whether Play exists at all.
+bash scripts/qa/pro-billing-evidence.sh doctor
+
+# 2. After each row, record it. Artefacts are captured, not typed in.
+export APK=apps/mobile/android/app/build/outputs/apk/rc3/app-rc3.apk
+bash scripts/qa/pro-billing-evidence.sh record approved --result pass --apk "$APK"
+# then add the note that makes the row auditable:
+bash scripts/qa/pro-billing-evidence.sh annotate approved "alias qa1, always-approves"
+
+# 3. Human-produced artefacts (Play Console order state, export check) get attached.
+bash scripts/qa/pro-billing-evidence.sh attach approved order-state order.png
+
+# 4. Completion check. Exits non-zero until every row has a result and every
+#    claimed pass has its evidence.
+bash scripts/qa/pro-billing-evidence.sh check
+```
+
+Results land in `qa-evidence/pro-billing-<date>/`: per-row `device.txt`, `installed.txt`
+(package versionCode/versionName, Play Store version, APK sha256), `logcat-billing.txt`,
+`screenshot.png`, `note.txt`, plus `rows.jsonl`. Do not commit order numbers, tester
+emails or payment details - an alias is enough.
+
+### Play facts that govern these rows
+
+- **Acknowledgement deadline for testers is 3 minutes, not 3 days.** Google Play
+  auto-refunds and revokes a licence-tester purchase that is not acknowledged within
+  3 minutes. `acknowledgement` is therefore the sharpest row in the matrix and the one
+  most likely to expose a real bug.
+- **Licence testers can sideload.** Play's test documentation says billing works for a
+  licence tester on an app whose package name matches an app already in Play Console, so
+  the internal-testing track is optional. The build must still be signed with the Play
+  upload key and carry `versionCode` **3 or higher** (2 is already used; Play permanently
+  rejects a reused code).
+- **The app never hardcodes a price.** The sheet shows Play's localised amount; ₹299 is
+  only the suggested India price set on the product.
+- **Instruments** available to testers: always approves, always declines, slow approve,
+  slow decline, approve-then-chargeback. Users who are *not* testers are charged for real
+  on test tracks.
 
 ### What unit tests already cover vs what these rows add
 

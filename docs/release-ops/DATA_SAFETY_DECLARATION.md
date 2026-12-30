@@ -173,14 +173,14 @@ Owner: confirm each line; the Data Safety form is submitted only by the owner in
 
 Owner decision (date / initials): ____________________
 
-## Addendum — Pro-enabled builds (branch `feat/cutlyra-pro`)
+## Data Safety answers for 0.2.0 / versionCode 3 (the Pro release)
 
-The rows above describe the **submitted 0.1.1 production candidate**, which contains no
-billing code and for which row 5 ("Financial info — no billing library, no purchases") is
-accurate. They must NOT be reused verbatim for a Pro-enabled release: that build does
-link Google Play Billing, so row 5 becomes misleading if left as-is.
+The rows above are the record of the **submitted 0.1.1 production candidate**, which
+contains no billing code, so its row 5 ("Financial info — no billing library, no
+purchases") was accurate *for that build*. The Pro candidate links Google Play Billing,
+so those rows must not be reused verbatim: row 5 in particular becomes misleading.
 
-For a Pro-enabled submission the truthful answers are:
+The truthful answers for 0.2.0 are:
 
 | Question | Answer |
 | --- | --- |
@@ -191,6 +191,31 @@ For a Pro-enabled submission the truthful answers are:
 
 Privacy-policy text for a Pro-enabled release must include the "Purchases" paragraph
 drafted in `PRO_MONETIZATION.md` §5 before that build is submitted.
+
+### Validated answer sheet — what to type into the Play Console form
+
+Each answer was checked against the shipping code, not against intent. "Evidence" names
+the thing that makes the answer true, so a reviewer can re-derive it.
+
+| Play Console field | Answer for 0.2.0 | Evidence |
+| --- | --- | --- |
+| Does your app collect or share any required user data types? | **No** | No Cutlyra server exists; the offline audit (`scripts/offline-audit.mjs`, run by `scripts/invariants.sh`) finds no outbound-network references in source or the built bundle except known vendor ML runtime gaps. |
+| Financial info — purchase history | **Not declared as collected by Cutlyra** | Google Play processes the transaction. The app reads only product id, purchase state, acknowledgement flag and purchase token (`CutlyraBillingPlugin.kt` `snapshotFrom`); no name, email, card or order id reaches the app. |
+| Data types — all others | **None** | As in the 0.1.1 rows above; unchanged by billing. |
+| Is all data encrypted in transit? | Not applicable / no data collected | The only network traffic is Play Billing's own, handled by Google. |
+| Do you provide a way to request data deletion? | No account; local data is deleted by uninstall/clear app data | No server-side data exists to delete. |
+| App content → Payments (in-app purchases) | **Yes** — the app sells one one-time digital item via Play Billing | `PRO_PRODUCT_ID = "cutlyra_pro"` in `packages/editor-core/src/pro/entitlements.ts`; product configured per `PLAY_CONSOLE_PRO_SETUP.md`. |
+| App content → Ads | **No** | No ad SDK in the dependency tree; offline audit clean. |
+| Target audience / Families | Unchanged from 0.1.1 (not enrolled in Families) | — |
+| Sensitive permissions | Unchanged: no camera at runtime, microphone only for voiceover | `docs/release-ops/DATA_SAFETY_DECLARATION.md` §2 evidence. |
+
+Two answers must move **together with a policy change** or the submission becomes
+inaccurate: "no data collected" stays correct, but the public privacy policy must mention
+purchases before a build that sells something is reviewed. See
+`docs/release-ops/PRIVACY_POLICY_UPDATE.md` for the staged paragraph and why it is not yet
+applied.
+
+
 
 ### Recheck for billing behaviour (2026-12-30)
 
