@@ -1,7 +1,7 @@
 # A12 — WebView SIGTRAP, bounded retest (2026-12-30)
 
-Defect: D-058 (A12) — process dies with signal 5 (SIGTRAP) when an accessibility
-service attaches to a live WebView.
+Defect: D-058 (A12) — process dies with signal 5 (SIGTRAP) while an accessibility
+service is active.
 
 | Item | Value |
 | --- | --- |
@@ -13,10 +13,22 @@ service attaches to a live WebView.
 | App | `app.cutlyra.editor.rc3`, 0.1.1, versionCode 2, minSdk 29, targetSdk 36 |
 | Accessibility service | `com.google.android.marvin.talkback/.TalkBackService` |
 
-## Reproduction (1 crash in 10 attempts)
+## Reproduction (3 crashes in about 12 app launches)
 
-The one reproduction: app already running (pid 5025), TalkBack enabled while the
-WebView was live, then swipe / tap / swipe. Crash at `13:38:02.597`.
+Three separate crashes were captured in this session, all with an **identical** fault
+signature: same 15 `libmonochrome_64.so` PCs, same two bionic frames, same thread.
+
+| pid | when | state at the time |
+| --- | --- | --- |
+| 5025 | `13:38:02` | app already running; TalkBack enabled while the WebView was live, then swipe / tap / swipe |
+| 6898 | after a scripted 5× launch loop | TalkBack still enabled |
+| 3954 | `14:06:43` | **cold start with TalkBack already enabled** (auto-started at boot) |
+
+The third one matters: it breaks the earlier assumption that attaching TalkBack *before*
+launch is a safe mitigation. A second, reachable detail: at `14:06:25`, 18 seconds before
+the app died, **TalkBack itself SIGSEGV'd**
+(`Fatal signal 11 (SIGSEGV), code 1, tid FinalizerDaemon, pid marvin.talkback`), so the
+accessibility host process is not stable on this image either.
 
 ```
 F libc : Fatal signal 5 (SIGTRAP), code 128 (SI_KERNEL), fault addr 0x0
@@ -27,7 +39,8 @@ F DEBUG: pid: 5025, tid: 5101, name: MemoryInfra  >>> app.cutlyra.editor.rc3 <<<
          #16 __start_thread+56              libc.so
 ```
 
-Full block: `tombstone-reproduced.txt`. Full crash buffer: `crash-buffer.txt`.
+Evidence files: `tombstone-reproduced.txt` (pid 5025),
+`tombstone-coldstart-with-talkback.txt` (pid 3954), `crash-buffer.txt`.
 
 ## What the tombstone proves
 
@@ -35,30 +48,36 @@ Full block: `tombstone-reproduced.txt`. Full crash buffer: `crash-buffer.txt`.
   bionic thread startup. No `libcutlyra*`, no Capacitor, no app frame anywhere.
 - **No `Abort message:` line.** Chromium emits an abort string for a `LOG(FATAL)` /
   `CHECK` with a streamed message; its absence means `IMMEDIATE_CRASH()`
-  (`__builtin_trap()`), i.e. a message-less `CHECK`/`NOTREACHED`/`DCHECK` in release.
-- **`rax = 746e756f63666572`** = ASCII `refcount`, the same value recorded in the
-  original A12 capture. Consistent with Chromium's own memory-instrumentation state on
-  the `MemoryInfra` thread, not with app data.
+  (`__builtin_trap()`), i.e. a message-less `CHECK`/`NOTREACHED` in release.
+- **`rax = 746e756f63666572`** = ASCII `refcount`, the same value recorded in the original
+  A12 capture, consistent with Chromium's own memory instrumentation on the
+  `MemoryInfra` thread rather than with app data.
+- **The fault instruction is identical every time** (`#00 pc 0x3edc194`), so this is one
+  deterministic fault site with an intermittent trigger, not a family of unrelated bugs.
 
-## Controls (all survived — no crash)
+## Controls
 
 | # | Sequence | Result |
 | --- | --- | --- |
-| A | TalkBack bound **before** cold launch, wait 25 s | survived, pid unchanged |
+| A | TalkBack bound **before** cold launch, wait 25 s | survived *that* launch |
 | B | detach TalkBack, then re-attach to an already-live WebView | survived |
-| C | 5× force-stop + cold launch + swipe/tap/swipe under TalkBack | 0 crashes |
+| C | 5× force-stop + cold launch + swipe/tap/swipe under TalkBack | 0 crashes *during the loop* |
 | D | 3 rounds of swipe/tap with TalkBack attached | 0 crashes |
 
-Interpretation: the crash is a low-frequency race inside WebView's accessibility /
-memory-infra initialisation, not a deterministic consequence of any app call sequence.
-It cannot be triggered on demand from the app, which is why the count is 1/10.
+Interpretation: the crash is an intermittent race inside WebView's accessibility /
+memory-infra startup, not a deterministic consequence of an app call sequence. Control A
+surviving once was **not** a mitigation — pid 3954 later died on a cold start with
+TalkBack already enabled, so "attach before launch" is withdrawn as a mitigation claim.
+The controls do show that no app-level call sequence reliably triggers it, and that every
+crash lands on the same instruction inside WebView.
 
 ## Deliberately not run
 
 Reproduction on the physical POCO (`CIUWEMJBPBDUWC7D`, Android 13, 4 KB pages) was
-**not** attempted: the only known trigger is enabling TalkBack, and changing
-accessibility settings on the owner's personal phone is a device-side change that was
-not authorized. The POCO runs the same app normally with TalkBack off.
+**not** attempted: the only known trigger is enabling TalkBack, and changing accessibility
+settings on the owner's personal phone is a device-side change that was not authorized.
+(The POCO was also back to `adb` state `offline` for most of this session; it recovered
+once and dropped again.)
 
 ## Uncertainty, stated plainly
 
@@ -67,11 +86,11 @@ not authorized. The POCO runs the same app normally with TalkBack off.
   build `2fdf3a98…` that are not available offline.
 - Whether it affects any shipping 16 KB-page **device** is **unknown**. It was never
   observed on 4 KB hardware. 16 KB page support only becomes mandatory for new Play
-  uploads targeting Android 15+ on 16 KB devices, so this is a risk to track, not a
+  uploads when targeting Android 15+ on 16 KB devices, so this is a risk to track, not a
   demonstrated customer-facing crash.
-- Mitigation is unchanged and unproven at scale: attach the accessibility service before
-  launching the app rather than during a live editing session.
+- No mitigation is claimed: attaching the service before launch did not prevent the
+  cold-start crash (pid 3954).
 
-Status: **OPEN, external (Chromium/WebView).** No product-code fix is available; the app
-recovers cleanly on relaunch (5/5 runs above) and no user data is lost because autosave
-runs before the trap.
+Status: **OPEN, external (Chromium/WebView).** No product-code fix is available. Nothing
+is lost to the user: autosave runs before the trap, and relaunch is clean (5/5 runs
+above).
