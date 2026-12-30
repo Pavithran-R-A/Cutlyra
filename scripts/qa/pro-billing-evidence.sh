@@ -139,6 +139,8 @@ PY
 	echo "== Play Store =="
 	if "$ADB_BIN" -s "$s" shell 'dumpsys package com.android.vending' | grep -q versionName; then
 		"$ADB_BIN" -s "$s" shell 'dumpsys package com.android.vending' | grep -E 'versionName' | head -1 | tr -d '\r'
+		echo "  (the package being present does NOT prove Play can transact -"
+		echo "   only an 'approved' row with a real order proves that)"
 	else
 		echo "com.android.vending absent: this device cannot make a real Play purchase."
 	fi
@@ -188,6 +190,13 @@ cmd_record() {
 
 	"$ADB_BIN" -s "$s" shell 'getprop ro.product.model; getprop ro.build.version.release; getprop ro.build.version.sdk; getprop ro.build.fingerprint; getprop ro.product.cpu.page_size' >"$rowdir/device.txt" 2>&1 || true
 	"$ADB_BIN" -s "$s" shell 'dumpsys package app.cutlyra.editor | grep -E "versionName|versionCode"' >"$rowdir/installed.txt" 2>&1 || true
+	# The rc3 QA twin is a legitimate device for these rows (same release build
+	# type, same key, different applicationId), so its identity is captured too -
+	# otherwise the evidence would name a build that was not the one under test.
+	{
+		printf 'rc3: '
+		"$ADB_BIN" -s "$s" shell 'dumpsys package app.cutlyra.editor.rc3 | grep -E "versionCode" | head -1' 2>/dev/null | tr -d '' || true
+	} >>"$rowdir/installed.txt"
 	"$ADB_BIN" -s "$s" shell 'dumpsys package com.android.vending | grep -E "versionName" | head -1' >>"$rowdir/installed.txt" 2>&1 || true
 	if [ -n "$apk" ]; then
 		[ -f "$apk" ] || {

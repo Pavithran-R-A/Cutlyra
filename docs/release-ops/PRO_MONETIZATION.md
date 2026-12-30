@@ -282,14 +282,16 @@ published artifact was changed.
 | Item | Value |
 | --- | --- |
 | Branch | `feat/cutlyra-pro` |
-| Candidate commit | `42a7f3de69b3fa7cba49a31f9e6473c047f83c19` (`source_dirty: false`) |
-| Release APK | 107,749,778 B, sha256 `905691ca2ddd7430e18c91c66902c73c0d003624b7e5b86190f8691d3109eeb2`, package `app.cutlyra.editor`, versionCode 2 / 0.1.1 |
-| RC3 APK (device twin) | 107,749,786 B, sha256 `6cf23cf4f0b5b3d02f667e0e89208b4fd8e82968e53c4cadcbb4641f14e16025`, package `app.cutlyra.editor.rc3` |
-| AAB (Play) | 93,096,758 B, sha256 `555fc2286851c738e306e37a499f92a4b11e38c7380200521eb8fabefaeed9ba` |
+| Candidate commit | `ff0d3f299899f5d0c791155d1a095d7901e8c081` (`source_dirty: false`) |
+| Version | **`versionCode 3` / `versionName 0.2.0`** (2 is the highest code already uploaded: both AABs in `play-artifacts-dl/` dump as vc2) |
+| Release APK | 107,749,782 B, sha256 `cdb29c20af20b02eb8af9fc658517d08608fbe278744f72a67f5e74ddc83d4d3`, package `app.cutlyra.editor`, versionCode 3 / 0.2.0 |
+| RC3 APK (device twin) | 107,749,790 B, sha256 `54812d30fad1e678f8f3bbe9e12e24effafffc46aaecf8ed55593fcc5a74bb69`, package `app.cutlyra.editor.rc3` |
+| AAB (Play) | 93,096,754 B, sha256 `ae651f09c04ba65accbabc9fd5cb8306f068e040bc7b0447ffebd67184c06635` |
 | Signer | `CN=Cutlyra Play Upload`, `9001715e20cf3303f14a4a50f2b3ab11550b6543f2bee3158713b88bf5e6bcda` (unchanged) |
 | Local gates | `scripts/invariants.sh` green: build, 0 type errors in all five typecheck targets, lint 131 (= baseline), **1551 tests / 0 fail**, offline audit, bridge-import gate, mouse-event gate |
-| CI | all 7 checks green on `3efcf839` (5 platform jobs + both Android instrumentation jobs). `42a7f3d` supersedes it with two P2 UI fixes and is pending its own run |
-| Device | rc3 from `42a7f3d` installed over the previous install (data preserved) on the 16 KB emulator; Pro screen re-captured: friendly copy, `Unlock Pro` `enabled=false`, Restore present, 0 raw Play codes (`qa-evidence/pro-ui-20261230/`) |
+| CI | all 7 checks green on `5adcef7e`; the `0.2.0` candidate is newer and its run is recorded on PR #208 |
+| Device | rc3 (`versionCode 3`) installed over the previous install (data preserved) on the 16 KB emulator. Pro screen: friendly copy, `Unlock Pro` `enabled=false`, Restore present, 0 raw Play codes. Offline (airplane mode) cold start → home → project created → editor with Export/Play/Undo/Redo/Add clip, 0 fatal lines (`qa-evidence/offline-rc3-vc3/`) |
+| Real billing | **NOT RUN.** `cutlyra_pro` does not exist and no licence tester is configured, so all 16 matrix rows are unrecorded. `scripts/qa/pro-billing-evidence.sh check` reports `0/16` and exits non-zero |
 
 ### What is proven, and what is not
 
