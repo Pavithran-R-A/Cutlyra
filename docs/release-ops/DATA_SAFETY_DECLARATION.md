@@ -1,10 +1,18 @@
-# Cutlyra — Google Play Data Safety declaration (0.1.1, versionCode 2)
+# Cutlyra — Google Play Data Safety declaration (0.1.1 submitted record and 0.2.0 candidate)
 
 Status: **PREPARED — owner confirmation required before the Play Console form is submitted.**
-Prepared 2026-12-26 from the source tree and the release artifacts. No form was submitted;
-nothing was uploaded to Play.
+Prepared 2026-12-26 from the source tree and the release artifacts; 0.2.0/versionCode 3
+reconciliation added 2026-12-31. No form was submitted; nothing was uploaded to Play.
 
-Scope: Android app `app.cutlyra.editor`, versionName `0.1.1`, versionCode `2`
+> **Current candidate: 0.2.0 / versionCode 3 (Cutlyra Pro).** The first part of this file
+> (§1–§4) is the historical record for the **submitted 0.1.1 / versionCode 2** production
+> build, which declared `CAMERA` and contained no billing library. Do not copy its
+> permission rows into the 0.2.0 form. For the Pro candidate use "Data Safety answers for
+> 0.2.0 / versionCode 3" below: `091d20d1` removed the unused `CAMERA` permission from
+> `AndroidManifest.xml`, and the app adds Play Billing (`cutlyra_pro`). The shipping
+> artifact's permission dumps, signer and checksum are in `qa-evidence/final-vc3/`.
+
+Scope of the 0.1.1 record: Android app `app.cutlyra.editor`, versionName `0.1.1`, versionCode `2`
 (minSdk 29, targetSdk/compileSdk 36). This declaration supersedes the v0.1.0 draft in
 `docs/PLAY_STORE_RELEASE.md` § "Play Console declaration draft for v0.1.0" wherever the two
 differ; the data practices themselves are unchanged between 0.1.0 and 0.1.1.
@@ -55,7 +63,9 @@ shared"**, with the permission notes for `RECORD_AUDIO`, `CAMERA` and `INTERNET`
   contains only `INTERNET`, `CAMERA`, `RECORD_AUDIO`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK`
   and the AndroidX-internal `app.cutlyra.editor.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
   No `READ_MEDIA_*`, `READ_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`, location, contacts,
-  SMS, call-log or phone permission (`aapt2 dump permissions` on the release APK).
+  SMS, call-log or phone permission (`aapt2 dump permissions` on the 0.1.1 release APK).
+  (**Historical for 0.2.0:** the 0.2.0/vc3 merged release manifest no longer declares
+  `CAMERA`; see the 0.2.0 section below and `qa-evidence/final-vc3/`.)
 - Imports use the system Photo Picker (`MediaPickerIntents.buildLibraryPickIntent`,
   `NativeBridgePlugin.kt:456,461`) and SAF document pickers (`ACTION_OPEN_DOCUMENT`,
   `NativeBridgePlugin.kt:1032,1130`). Selected media is copied into app-private storage
@@ -105,8 +115,10 @@ shared"**, with the permission notes for `RECORD_AUDIO`, `CAMERA` and `INTERNET`
   app). The Android `INTERNET` permission is declared so the Capacitor WebView can serve the
   bundled app from the locally intercepted `https://appassets.androidplatform.net` origin
   (`apps/mobile/capacitor.config.ts`; `allowMixedContent: false`; no remote `server.url`).
-- The `CAMERA` capture path exists in Java but is unreachable from the UI; no runtime camera
-  permission request exists in any shipped screen.
+- In 0.1.1, the `CAMERA` capture path existed in Java but was unreachable from the UI and
+  no shipped screen requested it. In 0.2.0/vc3 the manifest declaration is removed too:
+  `AndroidManifest.xml` no longer declares `CAMERA`, so the capability is neither declared
+  nor requestable at runtime (`091d20d1`).
 
 ### 2.6 Backup / restore and export require user action
 
@@ -123,11 +135,17 @@ shared"**, with the permission notes for `RECORD_AUDIO`, `CAMERA` and `INTERNET`
   project, clears app data or uninstalls. Exported videos stay where the user saved them.
   There is no Cutlyra server or account, so there is no server-side data to delete.
 
-### 2.8 `CAMERA` permission
+### 2.8 `CAMERA` permission (0.1.1 record; removed in 0.2.0)
 
-- Declared in `AndroidManifest.xml` only because a camera-capture code path exists in the
-  shell; the shipped UI exposes no camera capture, no runtime request is made and no camera
-  data is accessed. Revealed in the policy (paragraph 2 under "Data Cutlyra accesses").
+- **0.1.1 (submitted):** declared in `AndroidManifest.xml` only because a camera-capture
+  code path existed in the shell; the shipped UI exposed no camera capture, no runtime
+  request was made and no camera data was accessed. Revealed in the 0.1.1 policy
+  (paragraph 2 under "Data Cutlyra accesses").
+- **0.2.0 / versionCode 3:** the declaration is removed (`091d20d1`). The merged release
+  manifest and the final APK/AAB contain no `android.permission.CAMERA`. The Kotlin
+  permission alias still exists in `NativeBridgePlugin.kt`, but no shipped screen calls it
+  and, with the manifest declaration gone, Android would not grant it. The staged policy
+  update removes the old "manifest declares CAMERA" sentence; it is not applied yet.
 
 ### 2.9 Policy convergence (D-014)
 
@@ -138,10 +156,18 @@ shared"**, with the permission notes for `RECORD_AUDIO`, `CAMERA` and `INTERNET`
 - Live URL verified 2026-12-26: `https://site-dcfc842ddace4944a7faea3dcc59ff84.freebuff.page/privacy-policy`
   returned HTTP 200 and its bytes are identical to the committed source (same SHA-256).
   Bun CI carries the same equality check.
-- The policy text still refers to the "v0.1.0" app in its Summary / Data-accessed wording.
-  Data practices did not change between 0.1.0 and 0.1.1 (no new data type, permission or
-  transmission), so the answers above hold; the owner may align that wording before
-  submission (documentation-only, not a data-practice change).
+- The 0.1.1 policy text still referred to the "v0.1.0" app in its Summary / Data-accessed
+  wording. Data practices did not change between 0.1.0 and 0.1.1 (no new data type,
+  permission or transmission), so the 0.1.1 answers held.
+- **0.2.0 / versionCode 3:** the committed and live policy is still the 0.1.1 text. It is
+  accurate for the submitted 0.1.1 build but **not** for the Pro candidate: it omits
+  purchases and says the manifest declares `CAMERA`. The owner-approval patch at
+  `docs/release-ops/privacy-policy-purchases.patch` (documented in
+  `PRIVACY_POLICY_UPDATE.md`) adds the Purchases section, removes the stale `CAMERA`
+  sentence and makes the version wording neutral. It has **not** been applied or deployed;
+  the live page still matches the committed 0.1.1 text (normalized SHA-256
+  `486c9ebf7e9879ae1f7c5a2336c239778aa2f15aaf1ff499eb25cc8b09803dee` on 2026-12-31; raw live
+  CRLF bytes hash to `b8d3dd08…edb91`).
 
 ## 3. Reconciliation with earlier documents
 
@@ -150,8 +176,9 @@ shared"**, with the permission notes for `RECORD_AUDIO`, `CAMERA` and `INTERNET`
 | `docs/PLAY_STORE_RELEASE.md` Data Safety draft (v0.1.0) | "No collection/sharing; `RECORD_AUDIO` local; `CAMERA` declared but unused; `INTERNET` unused" | Same answers, carried forward to 0.1.1 / versionCode 2 and backed by the evidence in §2. |
 | Privacy policy before 2026-12-22 | Said Cutlyra never requests microphone permission | Corrected 2026-12-22; hosted copy live and hash-identical (D-014). |
 | `docs/PLAY_STORE_RELEASE.md` § "Release gate" checkboxes | Several pre-2026-11 checkboxes describe the older v0.1.0 cycle (e.g. "unused microphone permission removed") | The microphone permission is now intentionally present for local voiceover; rely on this declaration, not those checkboxes. |
+| `docs/release-ops/DATA_SAFETY_DECLARATION.md` §1–§2, `qa-evidence/data-safety-vc3/` | 0.1.1 / early-vc3 wording: `CAMERA` declared but never requested | Historical. `091d20d1` removed the `CAMERA` declaration; the final 0.2.0/vc3 merged manifest and APK/AAB contain no `CAMERA`. The old evidence directory is marked superseded; final dumps are in `qa-evidence/final-vc3/`. |
 
-## 4. Owner approval sheet (fill in, then enter the answers in Play Console)
+## 4. Owner approval sheet for 0.1.1 (historical; do not reuse for 0.2.0)
 
 Owner: confirm each line; the Data Safety form is submitted only by the owner in Play Console.
 
@@ -190,7 +217,10 @@ The truthful answers for 0.2.0 are:
 | Data deletion | Unchanged: uninstalling / clearing app data removes the local entitlement cache; the purchase itself is restored from Play. |
 
 Privacy-policy text for a Pro-enabled release must include the "Purchases" paragraph
-drafted in `PRO_MONETIZATION.md` §5 before that build is submitted.
+drafted in `PRO_MONETIZATION.md` §5 **and** stop claiming that the manifest declares
+`CAMERA`, because the 0.2.0 candidate does not. Both changes are staged together in
+`docs/release-ops/privacy-policy-purchases.patch` (see `PRIVACY_POLICY_UPDATE.md`); they
+are not applied or deployed yet.
 
 ### Validated answer sheet — what to type into the Play Console form
 
@@ -207,12 +237,13 @@ the thing that makes the answer true, so a reviewer can re-derive it.
 | App content → Payments (in-app purchases) | **Yes** — the app sells one one-time digital item via Play Billing | `PRO_PRODUCT_ID = "cutlyra_pro"` in `packages/editor-core/src/pro/entitlements.ts`; product configured per `PLAY_CONSOLE_PRO_SETUP.md`. |
 | App content → Ads | **No** | No ad SDK in the dependency tree; offline audit clean. |
 | Target audience / Families | Unchanged from 0.1.1 (not enrolled in Families) | — |
-| Sensitive permissions | Unchanged: no camera at runtime, microphone only for voiceover | `docs/release-ops/DATA_SAFETY_DECLARATION.md` §2 evidence. |
+| Sensitive permissions | **No `CAMERA` permission declared or requested** (`091d20d1` removed it); `RECORD_AUDIO` only for the optional voiceover, requested when recording starts; `INTERNET` for the local Capacitor WebView origin (and Play Billing's own Play-services traffic); `com.android.vending.BILLING` for Pro | Merged release manifest + `aapt2 dump permissions` on the final release APK + `bundletool dump manifest` on the final AAB in `qa-evidence/final-vc3/` (see the permission summary below). |
 
 Two answers must move **together with a policy change** or the submission becomes
 inaccurate: "no data collected" stays correct, but the public privacy policy must mention
-purchases before a build that sells something is reviewed. See
-`docs/release-ops/PRIVACY_POLICY_UPDATE.md` for the staged paragraph and why it is not yet
+purchases before a build that sells something is reviewed, and must drop the stale
+"manifest declares CAMERA" sentence before a build that does not declare it is reviewed.
+See `docs/release-ops/PRIVACY_POLICY_UPDATE.md` for the staged patch and why it is not yet
 applied.
 
 
@@ -231,12 +262,35 @@ Verified against the shipping code in this branch, not against intent:
 
 **One thing is still open, and it is an owner action.** The public privacy policy
 (`apps/web/public/privacy-policy.html`, mirrored in the hosting bundle) currently
-describes the **submitted 0.1.1 build**, which has no billing code, so it is accurate
-today. A Pro-enabled submission needs the "Purchases" paragraph from
-`PRO_MONETIZATION.md` §5 added, and the policy **redeployed**, because
-`.github/workflows/bun-ci.yml` compares the live URL's bytes against the committed file
-and fails the build on any drift. Editing the file without redeploying would therefore
-break CI and ship a policy that no longer matches the app; deploying it changes a public
-web page. Both are out of scope for an autonomous code branch, so:
-**privacy-policy update + redeploy = BLOCKED on owner authorization**, and it must
-happen before a Pro build is submitted, not after.
+describes the **submitted 0.1.1 build**, which declared `CAMERA` and has no billing code,
+so it is accurate for that build only. A Pro-enabled submission needs the "Purchases"
+paragraph from `PRO_MONETIZATION.md` §5 added **and** the stale camera sentence removed,
+then the policy **redeployed**, because `.github/workflows/bun-ci.yml` compares the live
+URL's bytes against the committed file and fails the build on any drift. Editing the file
+without redeploying would therefore break CI and ship a policy that no longer matches the
+app; deploying it changes a public web page. Both are out of scope for an autonomous code
+branch, so: **privacy-policy update + redeploy = BLOCKED on owner authorization**, and it
+must happen before a Pro build is submitted, not after.
+
+## 5. Owner approval sheet for 0.2.0 / versionCode 3 (Pro candidate)
+
+Owner: confirm each line in addition to reviewing the 0.2.0 answers above. Nothing here
+authorizes an upload, rollout or policy deploy.
+
+- [ ] I confirm the 0.2.0 answers: **No data collected or shared by Cutlyra; no ads, no
+      accounts; `cutlyra_pro` is a one-time purchase processed by Google Play; the app
+      stores only purchase status and purchase token locally for offline entitlement.**
+- [ ] I confirm the sensitive-permission statement: **no `CAMERA` permission is declared or
+      requested; `RECORD_AUDIO` is requested only for optional voiceover; `INTERNET` and
+      `BILLING` serve the local WebView and Play Billing respectively.**
+- [ ] I confirm the Payments declaration ("Yes - one one-time digital item") and have
+      created `cutlyra_pro` in Play Console.
+- [ ] I have reviewed the owner-approval policy patch
+      (`docs/release-ops/privacy-policy-purchases.patch`) and authorize applying and
+      redeploying it (separate action; not done by the autonomous branch).
+- [ ] I confirm the developer/support email, target audience, IARC and independent-security
+      answers as they apply to the 0.2.0 listing.
+- [ ] I authorize (separately) any internal-testing upload or rollout; nothing in this
+      repository authorizes an upload.
+
+Owner decision (date / initials): ____________________

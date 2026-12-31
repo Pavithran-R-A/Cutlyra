@@ -647,7 +647,7 @@ function PrivacyScreen({ onBack }: { onBack: () => void }) {
 				<p><strong>Cutlyra is an offline-first video editor.</strong> Your editing media and project data are processed on your device and are not sent to the Cutlyra developer or to advertising, analytics, or cloud services.</p>
 				<h2>Data Cutlyra accesses</h2>
 				<p>When you choose media, Cutlyra accesses only the photos, videos, or audio files you select through Android's system pickers. Selected media is copied into Cutlyra's app-private storage so editing, previews, captions, and export can work locally.</p>
-				<p>The v0.1.0 app offers no camera capture, so no screen lets you record with a camera. Cutlyra's manifest declares the Android CAMERA permission for a code path the interface does not expose; because it is never used, Cutlyra never requests CAMERA at runtime, Android never shows a camera prompt, and no camera data is collected. Media import uses Android's system photo picker and file chooser only.</p>
+				<p>The app offers no in-app camera capture, so no screen lets you record with a camera. Cutlyra does not declare or request the Android CAMERA permission, Android never shows a camera prompt, and no camera data is collected. Media import uses Android's system photo picker and file chooser only.</p>
 				<p>
 					Cutlyra does not request broad photo-library access. The microphone is used only
 					while you record a voiceover, with permission asked at that moment; recordings
@@ -667,7 +667,7 @@ function PrivacyScreen({ onBack }: { onBack: () => void }) {
 				<p>Cutlyra uses open-source libraries for its app shell, editing, media processing, and on-device captions. They are used locally by the app; Cutlyra does not integrate advertising, analytics, or tracking services.</p>
 				<h2>Privacy inquiries</h2>
 				<p>Use the verified developer/support email on Cutlyra's official Google Play listing for privacy inquiries.</p>
-				<p className="kc-privacy__updated">Last updated: 30 December 2026</p>
+				<p className="kc-privacy__updated">Last updated: 31 December 2026</p>
 			</div>
 		</main>
 	);

@@ -1,4 +1,8 @@
-# Final release qualification — 2026-12-09
+# Final release qualification - 2026-12-09
+
+> **Historical QA record for the 0.1.0 build.** The 0.2.0 / versionCode 3 Pro candidate
+> does not declare or request `CAMERA` (removed in `091d20d1`); see `docs/release-ops/`
+> and `qa-evidence/final-vc3/` for the current candidate.
 
 **Final source SHA:** `abdb7a16503f12195cf1828237d1631a1721ef23` (`main`, PR #157 merged)
 **Feature freeze:** active for this entire pass. No product behaviour was changed;

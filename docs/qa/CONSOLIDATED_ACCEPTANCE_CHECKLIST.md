@@ -1,4 +1,9 @@
-# Consolidated release acceptance checklist — 2026-12-14 (reconciled)
+# Consolidated release acceptance checklist - 2026-12-14 (reconciled)
+
+> **Historical QA snapshot (2026-12-14, reconciled through 2026-12-23).** Permission
+> statements below describe the then-current 0.1.x/QA3 builds. The 0.2.0 / versionCode 3
+> Pro candidate does not declare or request `CAMERA` (removed in `091d20d1`); see
+> `docs/release-ops/` and `qa-evidence/final-vc3/` for the current candidate.
 
 Reconciled 2026-12-23: current release state lives in `docs/release-ops/RELEASE_STATE.json`. Main HEAD `60e0e270` (PR #197 docs-only ledger on code canonical `122b34fd`: PR #194 D-019 on PR #193 `53e30eae` D-020, PR #192 `df9009d0` D-018, PR #191 `850eb642` D-012). Main CI on `60e0e270`: Bun 51103565162, Mobile 51103564853 green. QA3 run 50980823043 (`122b34fd`, SHA-256 `65c2ab0d...6da02d`) is installed on the POCO (2026-12-22, data preserved, launch smoke passed). New-build evidence 2026-12-22/23 (evidence in `audit/qa3-122b34fd-physical-retests/`): emoji/rocket export PASS (`Cutlyra-39fd9241...mp4`, 2,878,726 bytes, 720x720, 11.197 s, 336 frames, mono audio); long-audio 8-min waveform PASS; animated two-keyframe rocket export PASS (`Cutlyra-5bcd1797...mp4`, 1280x720, 10.041 s, 241 frames; measured centroid motion); D-019 path-traversal and D-018 unsafe-extension archives rejected on device; export memory PSS 259,931 -> 610,915 peak -> 287,746 KB; accessibility UI-tree audit recorded. Still NOT RUN on the new build: low-storage refusal (storage 93% used), TalkBack runtime, full D1-D5 performance remeasure. Gate D6 remains NOT RUN (93% used); D-014 policy updated/deployed 2026-12-22, Play Data Safety wording owner action; two independent audits not done as independent; production AAB/Play upload not authorized. Verdict remains NOT GO.
 

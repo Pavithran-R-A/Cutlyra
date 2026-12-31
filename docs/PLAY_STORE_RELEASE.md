@@ -1,4 +1,11 @@
-# Cutlyra — Google Play release runbook
+# Cutlyra - Google Play release runbook
+
+> **Historical runbook for the 0.1.0 / 0.1.1 release cycle.** Its permission and policy
+> statements describe those builds. For the 0.2.0 / versionCode 3 Pro candidate,
+> `CAMERA` is **not** declared or requested (removed in `091d20d1`), `com.android.vending.BILLING`
+> is added for `cutlyra_pro`, and the authoritative references are
+> `docs/release-ops/PRO_MONETIZATION.md`, `docs/release-ops/PLAY_CONSOLE_PRO_SETUP.md`,
+> `docs/release-ops/DATA_SAFETY_DECLARATION.md` and `qa-evidence/final-vc3/`.
 
 **Status 2026-10-04: FINAL RELEASE HARDENING IN PROGRESS; connected-device retest + publisher inputs remain.**
 

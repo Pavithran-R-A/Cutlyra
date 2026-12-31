@@ -1,4 +1,10 @@
-# Cutlyra — Google Play Data safety declaration
+# Cutlyra - Google Play Data safety declaration
+
+> **Historical 0.1.1 record (2026-12-26).** This describes the submitted 0.1.1 build,
+> which declared `CAMERA` and had no billing. For the current 0.2.0 / versionCode 3 Pro
+> candidate use `docs/release-ops/DATA_SAFETY_DECLARATION.md` (0.2.0 section) and
+> `qa-evidence/final-vc3/`: `CAMERA` was removed in `091d20d1` and is absent from the
+> merged release manifest and final APK/AAB; Play Billing is added.
 
 Prepared 2026-12-26 for the `0.1.1` release candidate (source `00e07e3e`, artifact
 `cutlyra-0.1.1-00e07e3e.apk`, sha256 `d9d4875658ad48a193381f95663f2d909037607e792de24d08da9edca0e7c79a`).

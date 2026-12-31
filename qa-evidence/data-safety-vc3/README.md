@@ -1,4 +1,12 @@
-# Data Safety verified against actual data flows — vc3 / 0.2.0
+# Data Safety verified against actual data flows - vc3 / 0.2.0
+
+> **SUPERSEDED for the final candidate (2026-12-31).** This directory records the earlier
+> `ff0d3f29` vc3 build, which still declared `android.permission.CAMERA`. Commit `091d20d1`
+> removed that unused declaration and the final vc3 artifacts were rebuilt. The raw
+> `permissions.txt` here is preserved as history and is **not** the final permission set.
+> Final merged-manifest / APK / AAB dumps and checksums live in `qa-evidence/final-vc3/`.
+> The network, billing-surface and local-storage findings below are unchanged by that
+> removal, but cite the final evidence directory for the shipped artifact.
 
 Artifact under test: `app-release.apk`, 107,749,782 B, sha256
 `cdb29c20af20b02eb8af9fc658517d08608fbe278744f72a67f5e74ddc83d4d3`,

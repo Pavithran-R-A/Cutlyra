@@ -191,11 +191,11 @@ cmd_record() {
 
 	"$ADB_BIN" -s "$s" shell 'getprop ro.product.model; getprop ro.build.version.release; getprop ro.build.version.sdk; getprop ro.build.fingerprint; getprop ro.product.cpu.page_size' >"$rowdir/device.txt" 2>&1 || true
 	"$ADB_BIN" -s "$s" shell 'dumpsys package app.cutlyra.editor | grep -E "versionName|versionCode"' >"$rowdir/installed.txt" 2>&1 || true
-	# The rc3 QA twin is a legitimate device for these rows (same release build
-	# type, same key, different applicationId), so its identity is captured too -
-	# otherwise the evidence would name a build that was not the one under test.
+	# The rc3 QA twin has a different applicationId that Play does not know, so
+	# it cannot transact and must never be the package under test for these rows.
+	# Capture it only as context, clearly labelled.
 	{
-		printf 'rc3: '
+		printf 'rc3 (context only; different applicationId, cannot transact): '
 		"$ADB_BIN" -s "$s" shell 'dumpsys package app.cutlyra.editor.rc3 | grep -E "versionCode" | head -1' 2>/dev/null | tr -d '
 ' || true
 	} >>"$rowdir/installed.txt"

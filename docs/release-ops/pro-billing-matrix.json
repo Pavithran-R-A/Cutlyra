@@ -18,7 +18,7 @@
       "title": "Purchase approved end to end",
       "purpose": "The only row that proves Cutlyra can actually sell Pro.",
       "steps": [
-        "Install the release or rc3 build whose versionCode is 3 or higher, signed with the Play upload key.",
+        "Install the release build (package app.cutlyra.editor) whose versionCode is 3 or higher, signed with the Play upload key. Do not use the rc3 QA twin: its applicationId is unknown to Play, so it cannot transact.",
         "Sign the Play Store app into the licence-tester account.",
         "Open Cutlyra Pro, tap Unlock Pro, choose 'Test instrument, always approves', complete checkout.",
         "Return to the app and open Cutlyra Pro again."

@@ -1,4 +1,9 @@
-# Cutlyra — Google Play production readiness
+# Cutlyra - Google Play production readiness
+
+> **Historical record for the 0.1.1 production cycle.** It is preserved for audit. The
+> 0.2.0 / versionCode 3 Pro candidate does **not** declare or request `CAMERA` (removed in
+> `091d20d1`) and adds Play Billing for `cutlyra_pro`; use the `docs/release-ops/` runbooks
+> and `qa-evidence/final-vc3/` for the current candidate.
 
 **Prepared:** 2026-11-14
 **Base:** `main` @ `85ef015b8e079e517a104894e4856c0f55c0d106`

@@ -2,7 +2,9 @@
 
 Purpose: state exactly what the physical-device qualification build is, what it shares with the
 Play / direct-distribution artifact, and what it does not. Written 2026-12-26 from
-`apps/mobile/android/app/build.gradle`.
+`apps/mobile/android/app/build.gradle`; updated 2026-12-31 for the 0.2.0 / versionCode 3
+Pro candidate (same variant definitions; permissions row now reflects the post-`091d20d1`
+manifest).
 
 ## Summary
 
@@ -25,7 +27,7 @@ Play / direct-distribution artifact, and what it does not. Written 2026-12-26 fr
 | --- | --- | --- | --- |
 | Gradle build type source | `buildTypes.release` | `initWith buildTypes.release` + `applicationIdSuffix ".rc3"`, `debuggable false` | `initWith buildTypes.debug` + `applicationIdSuffix ".qa3"`, `debuggable true`, `minifyEnabled false` |
 | applicationId | `app.cutlyra.editor` | `app.cutlyra.editor.rc3` | `app.cutlyra.editor.qa3` |
-| versionName / versionCode | `0.1.1` / `2` | same (inherited) | same (inherited) |
+| versionName / versionCode | `0.2.0` / `3` | same (inherited) | same (inherited) |
 | minSdk / targetSdk / compileSdk | 29 / 36 / 36 | same | same |
 | `debuggable` | false (release default) | false | **true** |
 | `minifyEnabled` (R8) | **false** — as configured in `build.gradle`; the shipped release is not R8-minified. Older docs that describe release as R8/minified are stale | false (inherited) | false |
@@ -36,7 +38,7 @@ Play / direct-distribution artifact, and what it does not. Written 2026-12-26 fr
 | Web bundle (`assets/public`) | `apps/mobile/www` from the same commit; release task `pruneSpikeAssetsForRelease` removes spike/autotest/legacy-harness payload | same — `pruneSpikeAssetsForRelease` now runs for both `release` and `rc3` (`androidComponents` registers the dependency for both build types as of 2026-12-26), so an `assembleRc3` alone produces the pruned asset set; the rc3 APK is checked for zero internal QA payload entries (verified: 106,253,327 B, grep count 0) | debug payload retained (spike/autotest assets may be present) |
 | Native libraries (`lib/arm64-v8a`, `lib/x86_64`) | `libcutlyra_whisper.so` (whisper.cpp) etc. from the same CMake build | identical hashes to the release APK | identical native inputs, debug pipeline |
 | Whisper model | `assets/models/ggml-tiny.en.bin`, SHA-256 `921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f`, stored uncompressed (`noCompress 'bin'`) | same | same |
-| Manifest, permissions | `INTERNET`, `CAMERA`, `RECORD_AUDIO`, libs add `ACCESS_NETWORK_STATE`, `WAKE_LOCK`; `allowBackup=false`, `extractNativeLibs=false` | same manifest merger inputs; only `package` and the FileProvider authority (`${applicationId}.fileprovider` → `app.cutlyra.editor.rc3.fileprovider`) differ | same permissions, debug manifest additions if any |
+| Manifest, permissions | `INTERNET`, `RECORD_AUDIO`, `com.android.vending.BILLING`, libs add `ACCESS_NETWORK_STATE`, `WAKE_LOCK`; **no `CAMERA`**; `allowBackup=false`, `extractNativeLibs=false` | same manifest merger inputs; only `package` and the FileProvider authority (`${applicationId}.fileprovider` → `app.cutlyra.editor.rc3.fileprovider`) differ | same permissions plus debug manifest additions if any |
 | FileProvider authority | `${applicationId}.fileprovider` | `${applicationId}.fileprovider` (suffix-derived) | `${applicationId}.fileprovider` |
 | Storage paths | app-private dirs under `app.cutlyra.editor` | same code, app-private dirs under `app.cutlyra.editor.rc3` (no shared data with any other variant) | app-private dirs under `app.cutlyra.editor.qa3` |
 | Capacitor config / WebView | bundled `www`, `server.hostname appassets.androidplatform.net`, `androidScheme https`, `allowMixedContent false`, no remote URL | same | same |

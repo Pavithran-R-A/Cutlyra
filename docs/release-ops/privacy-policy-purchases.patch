@@ -1,9 +1,35 @@
+diff --git a/apps/web/public/privacy-policy.html b/apps/web/public/privacy-policy.html
+index 88633d4b..b8cc1636 100644
 --- a/apps/web/public/privacy-policy.html
 +++ b/apps/web/public/privacy-policy.html
-@@ -54,6 +54,15 @@
-   <h2>Third-party components</h2>
-   <p>Cutlyra uses open-source software libraries for its app shell, editing engine, media processing, and on-device captions. They run as part of the app. Cutlyra does not integrate advertising, analytics, or tracking SDKs in the Android v0.1.0 release.</p>
+@@ -23,17 +23,17 @@
+ <main>
+   <div class="brand">CUTLYRA</div>
+   <h1>Privacy Policy</h1>
+-  <p class="muted">Last updated: December 22, 2026</p>
++  <p class="muted">Last updated: December 31, 2026</p>
  
+   <div class="card">
+     <strong>Summary:</strong> Cutlyra is a local-first Android video editor.
+-    The v0.1.0 app does not require an account, does not include ads or analytics,
++    Cutlyra does not require an account, does not include ads or analytics,
+     and does not upload your editing media, projects, or captions to Cutlyra servers.
+   </div>
+ 
+   <h2>Data Cutlyra accesses</h2>
+   <p>When you choose media, Cutlyra accesses only the photos, videos, or audio files you select through Android system pickers. Selected media is copied into Cutlyra's app-private storage so editing, previews, captions, and export can work locally.</p>
+-  <p>The Android v0.1.0 interface offers no camera capture, so no screen in the app lets you record photo or video with a camera. Cutlyra's manifest does declare the Android CAMERA permission, because the release carries a camera-capture code path that the v0.1.0 interface does not expose. Because that path is never used, Cutlyra never requests CAMERA at runtime, Android never shows a camera permission prompt, and no camera data is collected.</p>
++  <p>The Android app offers no in-app camera capture, so no screen in the app lets you record photo or video with a camera. Cutlyra does not declare or request the Android CAMERA permission, Android never shows a camera permission prompt, and no camera data is collected.</p>
+   <p>Media import uses only the system photo picker and the system file chooser. Cutlyra does not request broad photo/video library permissions, location, contacts, SMS, call-log, or phone permissions.</p>
+   <p>The optional voiceover recorder requests the microphone permission (RECORD_AUDIO) only when you start recording. Recorded voiceover audio stays in app-private on-device storage, is used only for local editing and export, and is never transmitted to Cutlyra servers or to any third party.</p>
+ 
+@@ -52,7 +52,16 @@
+   <p>Cutlyra has no server-side user account, so there is no Cutlyra cloud account or server-side account data to delete.</p>
+ 
+   <h2>Third-party components</h2>
+-  <p>Cutlyra uses open-source software libraries for its app shell, editing engine, media processing, and on-device captions. They run as part of the app. Cutlyra does not integrate advertising, analytics, or tracking SDKs in the Android v0.1.0 release.</p>
++  <p>Cutlyra uses open-source software libraries for its app shell, editing engine, media processing, and on-device captions. They run as part of the app. Cutlyra does not integrate advertising, analytics, or tracking SDKs in the Android release.</p>
++
 +  <h2>Purchases</h2>
 +  <p>Cutlyra Pro is a one-time purchase processed entirely by Google Play. When you buy or
 +  restore, Cutlyra asks Google Play what your Google account owns and stores that answer,
@@ -12,16 +38,41 @@
 +  payment details or order identifiers, and Cutlyra operates no server. Deleting the app or
 +  clearing its data removes the stored answer. Your purchase itself remains with your Google
 +  account and can be restored with Restore purchase.</p>
-+
+ 
    <h2>Changes to this policy</h2>
    <p>This policy may be updated when Cutlyra's data practices or features change. The date at the top identifies the current revision.</p>
- 
+diff --git a/hosting/privacy-policy/public/privacy-policy.html b/hosting/privacy-policy/public/privacy-policy.html
+index 88633d4b..b8cc1636 100644
 --- a/hosting/privacy-policy/public/privacy-policy.html
 +++ b/hosting/privacy-policy/public/privacy-policy.html
-@@ -54,6 +54,15 @@
-   <h2>Third-party components</h2>
-   <p>Cutlyra uses open-source software libraries for its app shell, editing engine, media processing, and on-device captions. They run as part of the app. Cutlyra does not integrate advertising, analytics, or tracking SDKs in the Android v0.1.0 release.</p>
+@@ -23,17 +23,17 @@
+ <main>
+   <div class="brand">CUTLYRA</div>
+   <h1>Privacy Policy</h1>
+-  <p class="muted">Last updated: December 22, 2026</p>
++  <p class="muted">Last updated: December 31, 2026</p>
  
+   <div class="card">
+     <strong>Summary:</strong> Cutlyra is a local-first Android video editor.
+-    The v0.1.0 app does not require an account, does not include ads or analytics,
++    Cutlyra does not require an account, does not include ads or analytics,
+     and does not upload your editing media, projects, or captions to Cutlyra servers.
+   </div>
+ 
+   <h2>Data Cutlyra accesses</h2>
+   <p>When you choose media, Cutlyra accesses only the photos, videos, or audio files you select through Android system pickers. Selected media is copied into Cutlyra's app-private storage so editing, previews, captions, and export can work locally.</p>
+-  <p>The Android v0.1.0 interface offers no camera capture, so no screen in the app lets you record photo or video with a camera. Cutlyra's manifest does declare the Android CAMERA permission, because the release carries a camera-capture code path that the v0.1.0 interface does not expose. Because that path is never used, Cutlyra never requests CAMERA at runtime, Android never shows a camera permission prompt, and no camera data is collected.</p>
++  <p>The Android app offers no in-app camera capture, so no screen in the app lets you record photo or video with a camera. Cutlyra does not declare or request the Android CAMERA permission, Android never shows a camera permission prompt, and no camera data is collected.</p>
+   <p>Media import uses only the system photo picker and the system file chooser. Cutlyra does not request broad photo/video library permissions, location, contacts, SMS, call-log, or phone permissions.</p>
+   <p>The optional voiceover recorder requests the microphone permission (RECORD_AUDIO) only when you start recording. Recorded voiceover audio stays in app-private on-device storage, is used only for local editing and export, and is never transmitted to Cutlyra servers or to any third party.</p>
+ 
+@@ -52,7 +52,16 @@
+   <p>Cutlyra has no server-side user account, so there is no Cutlyra cloud account or server-side account data to delete.</p>
+ 
+   <h2>Third-party components</h2>
+-  <p>Cutlyra uses open-source software libraries for its app shell, editing engine, media processing, and on-device captions. They run as part of the app. Cutlyra does not integrate advertising, analytics, or tracking SDKs in the Android v0.1.0 release.</p>
++  <p>Cutlyra uses open-source software libraries for its app shell, editing engine, media processing, and on-device captions. They run as part of the app. Cutlyra does not integrate advertising, analytics, or tracking SDKs in the Android release.</p>
++
 +  <h2>Purchases</h2>
 +  <p>Cutlyra Pro is a one-time purchase processed entirely by Google Play. When you buy or
 +  restore, Cutlyra asks Google Play what your Google account owns and stores that answer,
@@ -30,7 +81,6 @@
 +  payment details or order identifiers, and Cutlyra operates no server. Deleting the app or
 +  clearing its data removes the stored answer. Your purchase itself remains with your Google
 +  account and can be restored with Restore purchase.</p>
-+
+ 
    <h2>Changes to this policy</h2>
    <p>This policy may be updated when Cutlyra's data practices or features change. The date at the top identifies the current revision.</p>
- 
