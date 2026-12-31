@@ -1,0 +1,11 @@
+$ C:\Program Files\Python314\python.exe scripts/ci/verify_web_bundle.py source --expect-sha c4462861e0cafed0e535daf7b8079e2e7e97824a --mobile-dir C:\Users\Pavithran R A\Downloads\cutlyra\apps\mobile --repo-root C:\Users\Pavithran R A\Downloads\cutlyra --require-clean
+verify_web_bundle: OK [source]: commit=c4462861e0cafed0e535daf7b8079e2e7e97824a dirty=False
+
+$ C:\Program Files\Python314\python.exe scripts/ci/verify_web_bundle.py apk C:\Users\Pavithran R A\Downloads\cutlyra\apps\mobile\android\app\build\outputs\apk\release\app-release.apk --expect-sha c4462861e0cafed0e535daf7b8079e2e7e97824a --mobile-dir C:\Users\Pavithran R A\Downloads\cutlyra\apps\mobile --repo-root C:\Users\Pavithran R A\Downloads\cutlyra --allow-pruned-qa
+verify_web_bundle: OK [apk]: commit=c4462861e0cafed0e535daf7b8079e2e7e97824a C:\Users\Pavithran R A\Downloads\cutlyra\apps\mobile\android\app\build\outputs\apk\release\app-release.apk matches www (assets/public/)
+
+$ C:\Program Files\Python314\python.exe scripts/ci/verify_web_bundle.py apk C:\Users\Pavithran R A\Downloads\cutlyra\apps\mobile\android\app\build\outputs\apk\rc3\app-rc3.apk --expect-sha c4462861e0cafed0e535daf7b8079e2e7e97824a --mobile-dir C:\Users\Pavithran R A\Downloads\cutlyra\apps\mobile --repo-root C:\Users\Pavithran R A\Downloads\cutlyra --allow-pruned-qa
+verify_web_bundle: OK [apk]: commit=c4462861e0cafed0e535daf7b8079e2e7e97824a C:\Users\Pavithran R A\Downloads\cutlyra\apps\mobile\android\app\build\outputs\apk\rc3\app-rc3.apk matches www (assets/public/)
+
+$ C:\Program Files\Python314\python.exe scripts/ci/verify_web_bundle.py apk C:\Users\Pavithran R A\Downloads\cutlyra\apps\mobile\android\app\build\outputs\bundle\release\app-release.aab --expect-sha c4462861e0cafed0e535daf7b8079e2e7e97824a --mobile-dir C:\Users\Pavithran R A\Downloads\cutlyra\apps\mobile --repo-root C:\Users\Pavithran R A\Downloads\cutlyra --asset-prefix base/assets/public/ --allow-pruned-qa
+verify_web_bundle: OK [apk]: commit=c4462861e0cafed0e535daf7b8079e2e7e97824a C:\Users\Pavithran R A\Downloads\cutlyra\apps\mobile\android\app\build\outputs\bundle\release\app-release.aab matches www (base/assets/public/)

@@ -1,5 +1,10 @@
 # Offline behaviour on rc3 `versionCode 3` (0.2.0)
 
+> **Historical for the earlier `ff0d3f29` build (2026-12-30).** The final vc3 rebuild at
+> `c4462861` (rc3 sha256 `c51d137f...c726062`) was rechecked on the 16 KB emulator after
+> the camera-copy reconciliation; see `qa-evidence/final-vc3/device-rc3-check.txt` and its
+> `device-*` XML/screenshots/logcat. The files below remain as the earlier run's record.
+
 Artifact: `app-rc3.apk`, 107,749,790 B, sha256
 `54812d30fad1e678f8f3bbe9e12e24effafffc46aaecf8ed55593fcc5a74bb69`,
 built from `ff0d3f29`, `source_dirty: false`, package `app.cutlyra.editor.rc3`,

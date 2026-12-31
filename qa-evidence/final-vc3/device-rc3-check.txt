@@ -1,0 +1,63 @@
+Supplementary device check of the final rc3 build (app.cutlyra.editor.rc3)
+==========================================================================
+Date: 2026-12-31
+Artifact: apps/mobile/android/app/build/outputs/apk/rc3/app-rc3.apk
+          size 107,749,718 B, sha256 c51d137f91b1b0770a34a78217fe1e643e38723af352d8f7d02ab2c16c726062
+Source: c4462861e0cafed0e535daf7b8079e2e7e97824a (source_dirty: false)
+
+Device: emulator-5554, AVD cutlyra_ps16k (sdk_gphone16k_x86_64, Android 15 / API 35,
+16 KB page-size image, PlayStore.enabled = no; com.android.vending reports versionName 1.8,
+an old non-transacting stub).
+
+Install: adb -s emulator-5554 install -r app-rc3.apk -> Success.
+dumpsys package app.cutlyra.editor.rc3: versionCode=3, versionName=0.2.0,
+firstInstallTime=2026-12-29 22:12:32, lastUpdateTime=2026-12-31 12:43:39.
+Existing project data (Project 1) was preserved.
+
+1. Home / Pro screen (device-rc3-home.xml, device-rc3-pro.xml, device-rc3-pro.png)
+   - Home lists the existing Project 1 and the Cutlyra Pro entry point.
+   - Pro screen shows:
+       NOT ACTIVE
+       "Google Play isn't available on this device, so Pro can't be bought here.
+        Editing, export and your projects stay free and unaffected."
+       Unlock Pro: enabled=false (clickable=true)
+       Restore purchase: enabled=true (clickable=true)
+       "One-time purchase. Your projects, imports and exports stay free and keep
+        working offline either way."
+   - No raw Play Billing response/debug codes are displayed.
+   - This is the unentitled, Play-less state only. It proves nothing about real purchases.
+
+2. Privacy screen (device-rc3-privacy.xml, device-rc3-privacy.png)
+   - Copy says: "The app offers no in-app camera capture, so no screen lets you record
+     with a camera. Cutlyra does not declare or request the Android CAMERA permission,
+     Android never shows a camera prompt, and no camera data is collected."
+   - Includes the "Purchases (Cutlyra Pro)" section.
+   - Last updated: 31 December 2026.
+   - Screenshot/XML read 2026-12-31.
+
+3. Offline cold start and free editor (device-rc3-offline-home.xml,
+   device-rc3-offline-editor.xml, device-rc3-offline-editor.png,
+   device-rc3-logcat-offline.txt)
+   - Airplane mode enabled (settings global airplane_mode_on = 1); app force-stopped.
+   - Cold start from launcher completed; Home showed Project 1.
+   - Tapping Project 1 opened the editor with Export, Export settings, Play,
+     Previous/Next frame, Undo, Redo, Add clip, Add audio, Add text and the tool tabs.
+   - No FATAL EXCEPTION / "Fatal signal" attributable to app.cutlyra.editor.rc3 appears
+     in the captured logcat. One SIGSEGV appears in Android's com.android.phone process
+     after airplane mode was toggled; it is not a Cutlyra process.
+   - Airplane mode was disabled again and the emulator was shut down.
+
+4. Matrix gate (device-doctor.txt, device-preflight.txt)
+   - doctor: matrix 0/16 recorded; rc3 and release app.cutlyra.editor (0.1.1 / vc2,
+     installed on this emulator) present; Play Store package versionName 1.8.
+   - preflight: BLOCKED - "app.cutlyra.editor is versionCode 2; the matrix needs >= 3".
+     It does not claim the Play Store can transact.
+   - The release package on this emulator is not the vc3 release APK, and this emulator
+     has no transacting Play Store, so none of the 16 billing rows were run or recorded.
+
+What this does NOT prove
+- No real Play purchase, acknowledgement, pending, restore, refund, reinstall from Play,
+  out-of-app purchase or paid sanity flow. All 16 matrix rows remain NOT RUN / BLOCKED.
+- No brand-kit CRUD on an entitled device (the kit section is entitlement-gated and no
+  entitlement exists; no fake cache was injected).
+- The rc3 twin is not the Play package (app.cutlyra.editor) and cannot transact.

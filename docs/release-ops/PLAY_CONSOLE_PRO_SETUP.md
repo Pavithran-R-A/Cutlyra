@@ -2,10 +2,17 @@
 
 Status: **PREPARED, NOT EXECUTED (owner-only).** Nothing in this document has been
 performed: no product exists in Play Console, no build has been uploaded, no sales
-are active, and no money has been spent. It is a step-by-step runbook for the owner
-to create the `cutlyra_pro` one-time product, add licence testers, and verify real
+are active, and no money has been spent. No upload, rollout or policy deploy is
+authorized by this document. It is a step-by-step runbook for the owner to create the
+`cutlyra_pro` one-time product, add licence testers, optionally upload the signed
+`versionCode 3 / 0.2.0` AAB to **internal testing only**, and verify real
 purchase / restore / pending / cancel / decline / refund behaviour on a device that
 has Google Play.
+
+Candidate under test: `feat/cutlyra-pro`, `versionCode 3` / `versionName 0.2.0`,
+package `app.cutlyra.editor`, signed with the Play upload key. Exact source commit,
+sizes, sha256 checksums and final-artifact verification are recorded in §2.1 and
+`qa-evidence/final-vc3/`.
 
 Sources: Google Play Billing Library 9.2.1 documentation saved 2026-12-30 under
 `%TEMP%\opencode\billing-docs\` (`integrate.txt`, `lifecycle-one-time.txt`,
@@ -34,12 +41,12 @@ The app-side behaviour this guide verifies is documented in `PRO_MONETIZATION.md
 (application ID suffix), which Play does not know. Real-billing tests must use the
 `release` build with package **`app.cutlyra.editor`**.
 
-**Version code warning.** The submitted production 0.1.1 release already uses
-`versionCode 2`. Play rejects an upload with a version code that has already been
-used, so any build uploaded to a Play track from this branch needs a **newer
-versionCode** (owner decision; the release candidate built for this branch still
-says 0.1.1 / 2 until a release manager bumps it). Sideloading for licence testers
-(§3) does not require an upload.
+**Version code.** The submitted production 0.1.1 release uses `versionCode 2`; the
+branch candidate is **`versionCode 3` / `versionName 0.2.0`**. Play permanently rejects
+a reused version code, so never upload a build with code 2 or lower. The signed 0.1.1
+production AAB in `play-artifacts-dl/` is preserved and must not be overwritten. Sideloading
+the release APK for licence testers (§3) does not require an upload; `rc3` is never valid
+for billing because its applicationId is unknown to Play.
 
 ---
 
@@ -65,22 +72,79 @@ Write down the final price and activation date in the owner sign-off at the bott
 
 ---
 
-## 2. Upload a billing-capable build (only if you will test through Play)
+## 2. Internal-testing upload (owner action; not yet authorized)
 
-1. Build the release variant from a commit after `d946ee9b` on `feat/cutlyra-pro`
-   with the release signing env vars set (see `NEXT_ACTION.md` build recipe; never
-   commit passwords).
-2. Bump `versionCode` above the highest code ever uploaded (production 0.1.1 is
-   `versionCode 2`). This is an owner/release decision and is **not** done by this
-   runbook.
-3. Play Console → Test and release → Testing → **Internal testing** → create release
-   → upload the AAB → add the tester Google accounts → roll out to internal testers.
-   An app on the internal track can take a few hours to become available to testers.
-4. Alternatively, licence testers may sideload the release APK (§3): Google's
-   billing test documentation states licence testers bypass the "signed and uploaded
-   to Google Play" check, so a sideloaded build with the matching **package name**
-   (`app.cutlyra.editor`) and test accounts works without uploading that version.
-   The app must already exist in Play Console (it does: 0.1.1 was submitted).
+**Do not upload anything yet.** This section is ready to execute only after the owner
+explicitly authorizes an internal-testing upload and has configured `cutlyra_pro` and
+licence testers. It authorizes no other track: no closed, open or production rollout.
+
+### 2.1 Exact artifact to upload
+
+Build output on this host: `apps/mobile/android/app/build/outputs/bundle/release/app-release.aab`.
+
+| Field | Value |
+| --- | --- |
+| Source commit | `c4462861e0cafed0e535daf7b8079e2e7e97824a` (clean product tree, `source_dirty: false`, built `2026-12-31T07:07:27.414Z`; see `qa-evidence/final-vc3/build-info.json`) |
+| Package / version | `app.cutlyra.editor`, `versionCode 3`, `versionName 0.2.0` |
+| AAB size / sha256 | 93,096,685 B / `fc9a0f04e038692e64d81004e356f8e5ca685d61c00f79aa26c550e9410e0d1b` |
+| Signing certificate (upload key) | `CN=Cutlyra Play Upload`, cert SHA-256 `9001715e20cf3303f14a4a50f2b3ab11550b6543f2bee3158713b88bf5e6bcda` |
+| Release APK size / sha256 (sideload alternative) | 107,749,710 B / `adee86fb45bccf7bdd522a8202fdc27129f32509d2f3aeadb3b06d9ab8e36f7b` |
+| RC3 APK size / sha256 (device twin; never upload or use for billing) | 107,749,718 B / `c51d137f91b1b0770a34a78217fe1e643e38723af352d8f7d02ab2c16c726062` |
+| Permissions in merged release manifest | `INTERNET`, `RECORD_AUDIO`, `com.android.vending.BILLING`, platform `ACCESS_NETWORK_STATE`, `WAKE_LOCK`, AndroidX dynamic-receiver permission. **No `CAMERA`.** |
+
+Verify before uploading (from the repo root on Windows/PowerShell or Git Bash; never
+print signing passwords):
+
+```sh
+sha256sum apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+# must equal the AAB sha256 in the table above and qa-evidence/final-vc3/sha256sums.txt
+```
+
+The exact dumps (merged manifest, `aapt2 dump permissions`, `bundletool dump manifest`,
+`apksigner`/keytool signer, build-info, `SOURCE_PATHS` diff, production AAB preservation)
+are in `qa-evidence/final-vc3/`.
+
+### 2.2 Upload steps (internal testing only)
+
+1. Sign in to the Play Console account that owns `app.cutlyra.editor` and confirm
+   `cutlyra_pro` exists and is **Active** (§1) and the tester account is listed under
+   **License testing** with response `RESPOND_NORMALLY` (§3).
+2. Go to **Test and release → Testing → Internal testing**. Create a new release (or
+   edit the current internal release).
+3. If Play asks about app signing, keep **Play App Signing** enabled; upload
+   `app-release.aab` (the signed `versionCode 3 / 0.2.0` bundle whose checksum matches
+   §2.1). Do **not** upload `app-rc3.apk` or any debug/QA build.
+4. Release name: `0.2.0 (3) - Cutlyra Pro`. Release notes should promise only what ships:
+   optional one-time Pro purchase unlocks brand kits; projects, editing, import, export
+   and offline use remain free. Do not mention templates, batch export, subscriptions or
+   trials.
+5. Save, review the release summary (package `app.cutlyra.editor`, versionCode `3`,
+   versionName `0.2.0`, no new permissions beyond the list above), then **Start rollout
+   to Internal testing**. Stop there: do not promote to closed, open or production, and
+   do not send any review or production rollout.
+6. Under **Testers**, add the tester Google account email(s) and share the opt-in link.
+   Have the tester accept the invite and install from the Play listing using that same
+   account. An internal-track release can take some time to appear; if the listing says
+   unavailable, wait and refresh rather than switching tracks.
+7. On the device, confirm the installed identity (package `app.cutlyra.editor`,
+   `versionCode 3`, `versionName 0.2.0`). Note: a build installed **from Play** is
+   re-signed by Play App Signing, so the on-device APK's sha256 is expected to differ
+   from the upload-key-signed APK/AAB above. The artifact checksum identifies what you
+   uploaded; the installed version/dumpsys identifies what Play delivered. If you
+   sideload the release APK instead (§3), it is upload-key-signed and its sha256 matches
+   the release APK in §2.1.
+
+### 2.3 Sideload alternative for licence testers
+
+Google's billing test documentation states licence testers bypass the "signed and
+uploaded to Google Play" check, so a sideloaded **release** build with the matching
+package `app.cutlyra.editor`, versionCode 3, signed with the Play upload key and used
+with a licence-tester account works without an internal-testing upload. The app must
+already exist in Play Console (0.1.1 was submitted). This is an alternative to §2.2, not
+a reason to install vc3 over the POCO's 0.1.0 package (see §4 device table).
+
+An internal-testing upload is the only upload this runbook is prepared for; it still
+requires explicit owner authorization.
 
 ---
 
@@ -155,13 +219,18 @@ Google account is signed in - the three failures that make every row fail for th
 reason. It prints `READY`/`BLOCKED` and exits non-zero on blocked. It cannot tell you
 whether `cutlyra_pro` exists: that is what row `approved` proves.
 
-Measured on this machine on 2026-12-30, so nobody repeats the investigation:
+Measured on this machine on 2026-12-30 and rechecked on 2026-12-31, so nobody repeats the investigation:
 
 | Candidate device | Verdict |
 | --- | --- |
-| POCO `22031116AI` (Android 13, real Play 35.0.15) | **BLOCKED.** It carries `app.cutlyra.editor` **0.1.0 / versionCode 1**, installed 2026-10-31 and signed with a *different* key, so the vc3 release APK cannot replace it (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`) and uninstalling would destroy that build's projects. `app.cutlyra.editor.rc3` is fine for UI checks but useless for billing: Play does not know that applicationId, so `queryProductDetails` fails regardless of whether the product exists. |
-| Emulator `cutlyra_ps16k` (16 KB, API 35) | **BLOCKED.** No working Play Store: `com.android.vending` exists at an old version but cannot transact. |
+| POCO `22031116AI` (Android 13, real Play 35.0.15; adb serial `CIUWEMJBPBDUWC7D`) | **BLOCKED.** It carries `app.cutlyra.editor` **0.1.0 / versionCode 1**, installed 2026-10-31 and signed with a *different* key, so the vc3 release APK cannot replace it (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`) and uninstalling would destroy that build's projects. On the 2026-12-31 recheck `adb devices -l` listed it as `offline` (USB debugging authorization not active), so it could not even be queried. `app.cutlyra.editor.rc3` is fine for UI checks but useless for billing: Play does not know that applicationId, so `queryProductDetails` fails regardless of whether the product exists. |
+| Emulator `cutlyra_ps16k` (16 KB, API 35) | **BLOCKED for billing.** `PlayStore.enabled = no`; no working Play Store that can transact. It is usable only for offline / unentitled rc3 checks, never for the billing matrix or the release package. |
 | Emulator `qa54` (`google_apis_playstore_ps16k`, API 37) | **BLOCKED.** It is the right image, but it does not boot on this host (software OpenGL fails), and it would still need a signed-in tester account, which only you can provide. |
+
+Final 2026-12-31 preflight: `adb devices -l` had no device in `device` state (only the
+POCO, `offline`), and `bash scripts/qa/pro-billing-evidence.sh doctor` reported
+`expected exactly one attached device in 'device' state, found 0`. No build was installed
+on the POCO and its 0.1.0 install was not touched.
 
 So a Play-capable device signed into the licence-tester account, with room for the vc3
 release package (`app.cutlyra.editor`, versionCode 3), is a prerequisite the owner must
@@ -174,7 +243,9 @@ supply. Do not uninstall the 0.1.0 install on the POCO to make room.
 bash scripts/qa/pro-billing-evidence.sh doctor
 
 # 2. After each row, record it. Artefacts are captured, not typed in.
-export APK=apps/mobile/android/app/build/outputs/apk/rc3/app-rc3.apk
+#    Use the RELEASE APK (package app.cutlyra.editor), never rc3:
+export APK=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+export ANDROID_SERIAL=<the Play-capable device serial>   # required if more than one device is online
 bash scripts/qa/pro-billing-evidence.sh record approved --result pass --apk "$APK"
 # then add the note that makes the row auditable:
 bash scripts/qa/pro-billing-evidence.sh annotate approved "alias qa1, always-approves"
@@ -247,8 +318,8 @@ IDs or personal payment details):
 - Product `cutlyra_pro` created and active: date __________ price India __________
 - Merchant/payments profile confirmed: yes / no
 - Test accounts added as licence testers: yes / no — count ______
-- Internal track (if used) versionCode ______
-- Rows passed: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 (circle)
+- Internal track (if used) versionCode ______ / artifact sha256 ____________________
+- Rows passed (list ids or __/16): ____________________________________
 - Failures / follow-ups: ______________________________________________
 - I confirm no sales were activated / no production rollout was made as part of
   testing: yes / no

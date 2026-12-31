@@ -262,7 +262,7 @@ restore and refund stay **BLOCKED** (no product exists to buy).
    lists brand kits only; the product description must not promise more.
 3. **Brand-kit CRUD could not be exercised on a device.** The UI now exists (create,
    edit, rename, delete with confirmation, validation, 50-kit cap, apply) and is covered
-   by 17 panel tests + 13 store tests, but the kit section only renders for an
+   by 18 panel tests + 13 store tests, but the kit section only renders for an
    entitlement holder, and no entitlement can be obtained until the Play product exists.
    What *was* device-verified is the pre-entitlement Pro screen. So: engine and UI proof
    yes, on-device end-to-end no — the same blocker as (1), not a separate defect.
@@ -273,7 +273,7 @@ restore and refund stay **BLOCKED** (no product exists to buy).
    and nothing is locked (consistent with §4).
 6. **Server receipt validation** is not implemented (see §3 for the zero-cost option).
 
-## 9. Branch checkpoint (2026-12-30)
+## 9. Branch checkpoint (2026-12-31, final vc3 rebuild)
 
 Everything below describes `feat/cutlyra-pro`, which is kept separate from `main` and
 from the submitted 0.1.1 production release. No signing material, package identity or
@@ -282,45 +282,57 @@ published artifact was changed.
 | Item | Value |
 | --- | --- |
 | Branch | `feat/cutlyra-pro` |
-| Candidate commit | `ff0d3f299899f5d0c791155d1a095d7901e8c081` (`source_dirty: false`) |
-| Version | **`versionCode 3` / `versionName 0.2.0`** (2 is the highest code already uploaded: both AABs in `play-artifacts-dl/` dump as vc2) |
-| Release APK | 107,749,782 B, sha256 `cdb29c20af20b02eb8af9fc658517d08608fbe278744f72a67f5e74ddc83d4d3`, package `app.cutlyra.editor`, versionCode 3 / 0.2.0 |
-| RC3 APK (device twin) | 107,749,790 B, sha256 `54812d30fad1e678f8f3bbe9e12e24effafffc46aaecf8ed55593fcc5a74bb69`, package `app.cutlyra.editor.rc3` |
-| AAB (Play) | 93,096,754 B, sha256 `ae651f09c04ba65accbabc9fd5cb8306f068e040bc7b0447ffebd67184c06635` |
-| Signer | `CN=Cutlyra Play Upload`, `9001715e20cf3303f14a4a50f2b3ab11550b6543f2bee3158713b88bf5e6bcda` (unchanged) |
-| Local gates | `scripts/invariants.sh` green: build, 0 type errors in all five typecheck targets, lint 131 (= baseline), **1551 tests / 0 fail**, offline audit, bridge-import gate, mouse-event gate |
-| CI | all 7 checks green on `5adcef7e`; the `0.2.0` candidate is newer and its run is recorded on PR #208 |
-| Device | rc3 (`versionCode 3`) installed over the previous install (data preserved) on the 16 KB emulator. Pro screen: friendly copy, `Unlock Pro` `enabled=false`, Restore present, 0 raw Play codes. Offline (airplane mode) cold start → home → project created → editor with Export/Play/Undo/Redo/Add clip, 0 fatal lines (`qa-evidence/offline-rc3-vc3/`) |
-| Real billing | **NOT RUN.** `cutlyra_pro` does not exist and no licence tester is configured, so all 16 matrix rows are unrecorded. `scripts/qa/pro-billing-evidence.sh check` reports `0/16` and exits non-zero |
+| Candidate commit | `c4462861e0cafed0e535daf7b8079e2e7e97824a` (`source_dirty: false`, built `2026-12-31T07:07:27.414Z`). Commits after it in this checkpoint are docs/evidence only; `git diff --name-only c4462861..HEAD -- <SOURCE_PATHS>` is empty (see `qa-evidence/final-vc3/source-paths-diff.txt`). |
+| Version | **`versionCode 3` / `versionName 0.2.0`** (2 is the highest code already uploaded: both 0.1.1 AABs in `play-artifacts-dl/` dump as vc2) |
+| Release APK | 107,749,710 B, sha256 `adee86fb45bccf7bdd522a8202fdc27129f32509d2f3aeadb3b06d9ab8e36f7b`, package `app.cutlyra.editor`, versionCode 3 / 0.2.0 |
+| RC3 APK (device twin) | 107,749,718 B, sha256 `c51d137f91b1b0770a34a78217fe1e643e38723af352d8f7d02ab2c16c726062`, package `app.cutlyra.editor.rc3` |
+| AAB (Play) | 93,096,685 B, sha256 `fc9a0f04e038692e64d81004e356f8e5ca685d61c00f79aa26c550e9410e0d1b` |
+| Signer | `CN=Cutlyra Play Upload`, cert SHA-256 `9001715e20cf3303f14a4a50f2b3ab11550b6543f2bee3158713b88bf5e6bcda` (unchanged) |
+| Permissions | Merged release manifest, AAB and both APKs: `INTERNET`, `RECORD_AUDIO`, `com.android.vending.BILLING`, platform `ACCESS_NETWORK_STATE` / `WAKE_LOCK`, AndroidX dynamic-receiver permission; **no `CAMERA`**. Camera and microphone features are `required="false"`. Dumps: `qa-evidence/final-vc3/permissions-summary.txt` |
+| Local gates | `scripts/invariants.sh` **green**: build, 0 type errors in all five typecheck targets, headless gate clean, lint 131 (= baseline), **1551 tests / 0 fail**, offline audit clean with 7 documented non-blocking vendor-ML known-gap warnings, bridge-import 0 hits, mouse-event 0 listeners. Focused Pro tests: **100 pass / 0 fail** (292 expect() calls, 8 files). |
+| CI | Actual GitHub check conclusions for the pushed candidate are on PR #208; do not infer CI success from local gates. Local gates alone are green. |
+| Device | Final rc3 (`versionCode 3 / 0.2.0`) installed over the prior rc3 with data preserved on the 16 KB emulator (`cutlyra_ps16k`, API 35, `PlayStore.enabled = no`). Pro screen: friendly Play-unavailable copy, `Unlock Pro` `enabled=false`, Restore purchase enabled, 0 raw Play codes. Privacy screen: updated no-`CAMERA` copy and Purchases section (31 December 2026). Airplane-mode cold start -> existing project -> editor with Export/Play/Undo/Redo/Add clip/Add audio/Add text; no Cutlyra crash. Evidence: `qa-evidence/final-vc3/device-rc3-check.txt` |
+| Real billing | **BLOCKED - NOT RUN.** `cutlyra_pro` does not exist, no licence tester is configured and no Play-capable device is available, so all 16 matrix rows are unrecorded. `scripts/qa/pro-billing-evidence.sh check` reports `0/16` and exits non-zero. `preflight` on the emulator is `BLOCKED` (installed `app.cutlyra.editor` is vc2; its Play Store is a v1.8 stub that cannot transact). |
+| Production preservation | `play-artifacts-dl/` matches the pre-build baseline byte-for-byte (`RESULT: MATCH` in `qa-evidence/final-vc3/production-artifacts-preserved.txt`); the submitted 0.1.1 AAB `2a368798...5c72` is untouched. No merge, upload, rollout or policy deploy was performed. |
 
 ### What is proven, and what is not
 
-- **Proven without Play:** the whole entitlement state machine, purchase-outcome mapping,
-  kit CRUD, kit application as one undoable step, the feature-readiness gate, and the
-  Play-less device behaviour.
-- **Still needed:** a real Play transaction. `cutlyra_pro` does not exist, no
-  licence tester is configured, and no sales are active, so purchase/ack/restore/refund
-  remain **BLOCKED — NOT VERIFIED**. Runbook: `PLAY_CONSOLE_PRO_SETUP.md`.
-- **Also blocked on the owner:** the privacy-policy update and redeploy (see
-  `DATA_SAFETY_DECLARATION.md`, "Recheck for billing behaviour").
-- **Known limitation recorded:** brand-kit CRUD cannot be exercised on a device until an
-  entitlement exists; it is proven at component and store level only.
+- **Proven without Play:** the entitlement state machine, purchase-outcome mapping,
+  brand-kit model/store/panel and kit application as one undoable step, the
+  feature-readiness gate, and the final rc3 Play-less device behaviour (unentitled Pro
+  screen, updated privacy copy, offline free editor). These are tests and a
+  supplementary rc3 check, not real billing verification.
+- **Still needed:** a real Play transaction. `cutlyra_pro` does not exist, no licence
+  tester is configured, and no sales are active, so purchase, acknowledgement, pending
+  (approved/declined), cancel, already-owned, decline, restore, reinstall, refund
+  (revoke/no-revoke), offline-entitled/unentitled matrix rows, process-death,
+  out-of-app purchase and paid sanity all remain **BLOCKED - NOT VERIFIED**. Runbook:
+  `PLAY_CONSOLE_PRO_SETUP.md`; the internal-testing artifact and steps are prepared in
+  its section 2 but nothing was uploaded and that upload is not authorized.
+- **Brand-kit CRUD on an entitled device is blocked** by the same lack of entitlement:
+  the kit section only renders for a Pro holder. Component, store, engine and panel
+  tests pass; no fake entitlement cache was injected to bypass the gate.
+- **Privacy-policy update and redeploy are blocked on owner authorization** (see
+  `DATA_SAFETY_DECLARATION.md`, "Recheck for billing behaviour"). The tracked policy
+  files and the live URL were left untouched; the staged patch was not applied.
 
-### Artifact verification (2026-12-30, after the freeze)
+### Artifact verification (2026-12-31, final vc3 rebuild)
 
-Re-derived from the files on disk rather than trusted from the earlier note:
+Re-derived from the files on disk rather than trusted from an earlier note:
 
-- `sha256sum` reproduces `cdb29c20…` (release APK), `54812d30…` (rc3), `ae651f09…` (AAB).
-- `www/build-info.json` still says `source_commit ff0d3f29`, `source_dirty: false`.
-- `git diff --name-only ff0d3f29..HEAD` restricted to the bundle's `SOURCE_PATHS` returns
-  **0 files**, so the delivered commits changed docs, evidence and the QA script only —
-  the product code that produced these artifacts is what HEAD contains.
-- `aapt2 badging` / `bundletool` / on-device `dumpsys` all agree on `versionCode 3`,
-  `versionName 0.2.0`; signer remains `9001715e…e6bcda`.
-
-Data Safety was re-checked against the shipping artifact, not the intention:
-`qa-evidence/data-safety-vc3/` holds the permission dump, a network scan of the **shipping**
-mobile bundle (no absolute-URL `fetch`, only a local `./legal/` asset), the WebView and
-manifest flags (`allowBackup=false`, no debugging, no relaxed file/mixed-content access),
-the exact billing fields read, and the local storage keys. One decision is parked there:
-`CAMERA` is declared but never requested.
+- `sha256sum` reproduces `adee86fb...e36f7b` (release APK), `c51d137f...c726062` (rc3)
+  and `fc9a0f04...e0d1b` (AAB); byte sizes are in the table above.
+- `qa-evidence/final-vc3/build-info.json` says `source_commit c4462861`,
+  `source_dirty: false`, built `2026-12-31T07:07:27.414Z`. `verify_web_bundle.py` reports
+  OK for source (`--require-clean`) and for the release APK, rc3 APK and AAB with
+  `--allow-pruned-qa` (the release task prunes 8 internal QA assets).
+- `git diff --name-only c4462861..HEAD` restricted to the bundle's `SOURCE_PATHS` returns
+  **0 files**, so the later commits changed docs and evidence only - the product code
+  that produced these artifacts is what the branch contains.
+- `aapt2 badging` / `aapt2 dump permissions` / `aapt2 dump xmltree` / `bundletool dump
+  manifest` / `apksigner` / `keytool` all agree on `versionCode 3`, `versionName 0.2.0`,
+  the package identities and signer `9001715e...e6bcda`; `android.permission.CAMERA` is
+  absent from the merged manifest, AAB and both APKs.
+- The earlier `qa-evidence/data-safety-vc3/` directory is superseded: it captured the
+  `ff0d3f29` build that still declared `CAMERA`. Final evidence is in
+  `qa-evidence/final-vc3/`.

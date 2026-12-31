@@ -248,6 +248,33 @@ applied.
 
 
 
+### Final artifact permission summary (0.2.0 / versionCode 3)
+
+Verified 2026-12-31 from the final signed build at commit
+`c4462861e0cafed0e535daf7b8079e2e7e97824a` (`source_dirty: false`). Raw dumps and parsed
+assertions are in `qa-evidence/final-vc3/` (`permissions-summary.txt`,
+`merged-manifest-release.xml`, `aab-manifest.xml`, `permissions-release-apk.txt`,
+`permissions-rc3-apk.txt`, `badging-*.txt`, `xmltree-release-apk.txt`, `signer-*.txt`).
+
+| Check | Result |
+| --- | --- |
+| Gradle merged release manifest | `INTERNET`, `RECORD_AUDIO`, `com.android.vending.BILLING`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK`, `app.cutlyra.editor.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`; **no `CAMERA`** |
+| AAB (`bundletool dump manifest`, sha256 `fc9a0f04e038692e64d81004e356f8e5ca685d61c00f79aa26c550e9410e0d1b`) | the same six permissions; **no `CAMERA`** |
+| Release APK (`aapt2 dump permissions` / `badging`, sha256 `adee86fb45bccf7bdd522a8202fdc27129f32509d2f3aeadb3b06d9ab8e36f7b`) | the same six permissions; **no `CAMERA`** |
+| rc3 APK (device twin; never uploaded or used for billing) | the same five platform/Play permissions plus `app.cutlyra.editor.rc3.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`; **no `CAMERA`** |
+| Release APK manifest tree (`aapt2 dump xmltree`) | string `android.permission.CAMERA` absent |
+| Uses-feature (merged manifest) | `android.hardware.camera required="false"`, `android.hardware.microphone required="false"` |
+| Package / version / signer | `app.cutlyra.editor`, versionCode `3`, versionName `0.2.0`; upload cert SHA-256 `9001715e20cf3303f14a4a50f2b3ab11550b6543f2bee3158713b88bf5e6bcda` matches release APK, rc3 APK and AAB |
+
+The only runtime dangerous permission requested by app code is `RECORD_AUDIO` for the
+optional voiceover; no camera permission is declared, so Android cannot prompt for or
+grant camera access. The final rc3 Privacy screen was also read on the 16 KB emulator
+and states that Cutlyra does not declare or request `CAMERA`; see
+`qa-evidence/final-vc3/device-rc3-check.txt`.
+
+`qa-evidence/data-safety-vc3/` is **superseded**: it recorded the earlier `ff0d3f29`
+build that still declared `CAMERA`. Do not cite its permission list for 0.2.0.
+
 ### Recheck for billing behaviour (2026-12-30)
 
 Verified against the shipping code in this branch, not against intent:

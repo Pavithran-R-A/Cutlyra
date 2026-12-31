@@ -1,0 +1,52 @@
+Final vc3 / 0.2.0 permission verification
+artifact commit: c4462861e0cafed0e535daf7b8079e2e7e97824a (source_dirty: false)
+
+[Gradle merged release manifest]
+  uses-permission: android.permission.ACCESS_NETWORK_STATE
+  uses-permission: android.permission.INTERNET
+  uses-permission: android.permission.RECORD_AUDIO
+  uses-permission: android.permission.WAKE_LOCK
+  uses-permission: app.cutlyra.editor.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+  uses-permission: com.android.vending.BILLING
+  permission declarations: app.cutlyra.editor.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+
+[AAB manifest (bundletool dump manifest)]
+  uses-permission: android.permission.ACCESS_NETWORK_STATE
+  uses-permission: android.permission.INTERNET
+  uses-permission: android.permission.RECORD_AUDIO
+  uses-permission: android.permission.WAKE_LOCK
+  uses-permission: app.cutlyra.editor.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+  uses-permission: com.android.vending.BILLING
+  permission declarations: app.cutlyra.editor.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+
+[release APK (aapt2 dump permissions)]
+  uses-permission: android.permission.ACCESS_NETWORK_STATE
+  uses-permission: android.permission.INTERNET
+  uses-permission: android.permission.RECORD_AUDIO
+  uses-permission: android.permission.WAKE_LOCK
+  uses-permission: app.cutlyra.editor.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+  uses-permission: com.android.vending.BILLING
+  permission declarations: app.cutlyra.editor.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+
+[rc3 APK (aapt2 dump permissions)]
+  uses-permission: android.permission.ACCESS_NETWORK_STATE
+  uses-permission: android.permission.INTERNET
+  uses-permission: android.permission.RECORD_AUDIO
+  uses-permission: android.permission.WAKE_LOCK
+  uses-permission: app.cutlyra.editor.rc3.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+  uses-permission: com.android.vending.BILLING
+  permission declarations: app.cutlyra.editor.rc3.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+
+[uses-feature: merged release manifest]
+  android.hardware.camera required=false
+  android.hardware.microphone required=false
+
+ASSERTIONS
+  android.permission.CAMERA ABSENT from merged manifest: YES
+  android.permission.CAMERA ABSENT from AAB manifest: YES
+  android.permission.CAMERA ABSENT from release APK: YES
+  android.permission.CAMERA ABSENT from rc3 APK: YES
+  android.permission.CAMERA string absent from packaged release xmltree: YES
+  required permissions present in merged manifest, AAB and release APK: YES (INTERNET, RECORD_AUDIO, BILLING, ACCESS_NETWORK_STATE, WAKE_LOCK)
+  package/version: app.cutlyra.editor versionCode 3 versionName 0.2.0 (APK badging, AAB manifest)
+  signer cert SHA-256 matches upload key in release APK, rc3 APK and AAB: YES

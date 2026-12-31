@@ -1,0 +1,4 @@
+# Final Cutlyra Pro 0.2.0 / versionCode 3 artifacts
+adee86fb45bccf7bdd522a8202fdc27129f32509d2f3aeadb3b06d9ab8e36f7b  107749710  apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+c51d137f91b1b0770a34a78217fe1e643e38723af352d8f7d02ab2c16c726062  107749718  apps/mobile/android/app/build/outputs/apk/rc3/app-rc3.apk
+fc9a0f04e038692e64d81004e356f8e5ca685d61c00f79aa26c550e9410e0d1b  93096685  apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
