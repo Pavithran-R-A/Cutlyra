@@ -45,19 +45,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Camera backs the built-but-not-yet-surfaced camera capture path
-         (NativeBridgePlugin pickMedia source="camera" → buildCameraCaptureIntent).
-         v0.1.0's UI exposes only Photo Picker / SAF import, so no code path
-         reaches that branch: CAMERA is DECLARED but never requested at runtime
-         and the privacy policy states there is no in-app camera capture.
-         Photo/video import uses Android Photo Picker and audio import uses SAF,
-         so no READ_MEDIA_* or legacy storage permission is needed.
-         RECORD_AUDIO backs the Audio panel's voiceover recorder
-         (NativeBridgePlugin.startVoiceoverRecording). It is requested at the
-         point of use — pressing Record — never at launch, and the app stays
-         fully usable when it is denied (the record button surfaces the
-         refusal and nothing is created). -->
-    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Media imports use Photo Picker / SAF. Camera capture, if surfaced,
+         delegates to the system camera without declaring CAMERA.
+         RECORD_AUDIO is requested only when recording a voiceover. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature
         android:name="android.hardware.camera"
