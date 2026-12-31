@@ -1,4 +1,8 @@
-# Cutlyra v0.1.0 — Emulator QA Report
+# Cutlyra v0.1.0 - Emulator QA Report
+
+> **Historical v0.1.0 artifact report (2026-09-23).** The permission set below belongs to
+> that debug artifact. The 0.2.0 / versionCode 3 release candidate does not declare or
+> request `CAMERA` (removed in `091d20d1`); see `qa-evidence/final-vc3/`.
 
 **Date:** 2026-09-23 · **Runner:** autonomous ADB/CDP/UI-Automator session (no manual UI steps)
 **Artifact under test:** `dist/Cutlyra-v0.1.0-debug.apk`

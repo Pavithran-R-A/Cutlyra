@@ -1,4 +1,8 @@
-# Cutlyra capability matrix — what ships, what is partial, what is absent (#58)
+# Cutlyra capability matrix - what ships, what is partial, what is absent (#58)
+
+> **Historical snapshot for the 0.1.x baseline named below.** The 0.2.0 / versionCode 3
+> Pro candidate does not declare or request `CAMERA` (removed in `091d20d1`) and adds
+> Play Billing for `cutlyra_pro`; see `docs/release-ops/` for the current candidate.
 
 **Method:** every row is classified from the current source on `main@4e8bed4d` (code baseline `db60b278`, docs-only commits after) plus
 the executed suites (unit suites via `scripts/invariants.sh`, and the instrumented

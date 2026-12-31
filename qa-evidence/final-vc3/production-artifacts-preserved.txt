@@ -1,0 +1,9 @@
+Production artifacts in play-artifacts-dl/ (including the submitted 0.1.1 AAB)
+Compared before/after the final vc3 build. No file here was written by the build.
+
+RESULT: MATCH
+
+2a368798d54ab55235ece04fa8c5916209be2d0498b6a009d253c7c47fac5c72  91331262  play-artifacts-dl/cutlyra-play-8ca9683648e5b80cd985afc9bfaa86ba89d90fe9.aab
+c42c2e056dc282fb959afd797afaf903d56442d2e24c72e31a93cbd26dfd51a2  91331377  play-artifacts-dl/run-44530879487/cutlyra-play-aa11372b371d7df5346c78e119e68270f3a008ca.aab
+4680404b5d3b8bbc3f2cb0bfe6d8b6e8346b4f988ef95dbd111b820766abaaa5  124  play-artifacts-dl/run-44530879487/SHA256SUMS.txt
+bfd6144550708ae8dec7845dd006a8f6ebf648d1bbace563f988fc71d7cdc669  124  play-artifacts-dl/SHA256SUMS.txt

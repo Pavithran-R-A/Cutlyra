@@ -44,8 +44,14 @@ android {
         applicationId "app.cutlyra.editor"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "0.1.1"
+        // versionCode 3 for the Pro release (0.2.0). The two AABs retained in
+        // play-artifacts-dl/ (0.1.0 and the submitted 0.1.1) both report
+        // versionCode 2 / versionName 0.1.1 when dumped with bundletool, so 2 is
+        // the highest code already uploaded and 3 is the next free one.
+        // Play permanently rejects a reused versionCode, so bump this before
+        // every upload - never reuse it, even for a re-build of the same source.
+        versionCode 3
+        versionName "0.2.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // On-device captions: libcutlyra_whisper.so (whisper.cpp + the JNI
         // glue in src/main/cpp). arm64-v8a is the production-phone ABI for
@@ -356,6 +362,11 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation "androidx.activity:activity:$androidxActivityVersion"
     implementation project(':capacitor-android')
+    // Cutlyra Pro: one-time non-consumable unlock. BillingClient is the only
+    // store SDK in the app and the only reason release needs network access.
+    // 9.2.1: sub-response codes for declined/ineligible purchases, one-time
+    // offer tokens, BILLING_UNAVAILABLE for a system-blocked Play Store.
+    implementation "com.android.billingclient:billing:9.2.1"
     // Cutlyra M4/M9 (corpus 08 §8): Media3 Transformer drives the native
     // short-GOP preview-proxy transcode on import AND the M9 EDL export.
     // media3-effect brings `Presentation` (downscale-to-height) and the

@@ -1,0 +1,25 @@
+Signer #1:
+
+Certificate #1:
+Owner: CN=Cutlyra Play Upload, O=Cutlyra
+Issuer: CN=Cutlyra Play Upload, O=Cutlyra
+Serial number: 4ca0d8970d61c89e
+Valid from: Fri Oct 30 15:28:54 IST 2026 until: Tue Mar 17 15:28:54 IST 2054
+Certificate fingerprints:
+	 SHA1: 13:DC:D8:0D:AB:CC:C4:DB:F4:0D:EC:6B:D5:C9:21:0C:75:E1:23:E5
+	 SHA256: 90:01:71:5E:20:CF:33:03:F1:4A:4A:50:F2:B3:AB:11:55:0B:65:43:F2:BE:E3:15:87:13:B8:8B:F5:E6:BC:DA
+Signature algorithm name: SHA256withRSA
+Subject Public Key Algorithm: 2048-bit RSA key
+Version: 3
+
+Extensions: 
+
+#1: ObjectId: 2.5.29.14 Criticality=false
+SubjectKeyIdentifier [
+KeyIdentifier [
+0000: 66 A7 4A 44 76 43 DF C0   B8 C3 B4 3C E4 D4 B1 93  f.JDvC.....<....
+0010: BF 66 10 8F                                        .f..
+]
+]
+
+

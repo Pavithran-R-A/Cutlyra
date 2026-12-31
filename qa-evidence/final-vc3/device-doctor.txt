@@ -1,0 +1,35 @@
+== device ==
+sdk_gphone16k_x86_64
+15
+35
+
+== cutlyra packages ==
+package:app.cutlyra.editor.rc3
+package:app.cutlyra.editor
+== installed app.cutlyra.editor ==
+    versionCode=2 minSdk=29 targetSdk=36
+    versionName=0.1.1
+== Play Store ==
+    versionName=1.8
+  (the package being present does NOT prove Play can transact -
+   only an 'approved' row with a real order proves that)
+== matrix ==
+row                    recorded   title
+approved                          Purchase approved end to end
+acknowledgement                   Acknowledgement reaches Play inside the deadline
+pending-approved                  Pending transaction never grants Pro, then completes
+pending-declined                  Pending transaction that is declined
+cancelled                         User cancels the Play sheet
+already-owned                     Already owned
+declined                          Payment declined outright
+restore                           Restore purchase
+reinstall                         Reinstall on the same account
+refund-revoke                     Refund with entitlement revocation
+refund-no-revoke                  Refund without revocation
+offline-entitled                  Offline with an existing entitlement
+offline-unentitled                Offline without an entitlement
+process-death                     Process death during the purchase flow
+out-of-app-purchase               Purchase completed outside the app
+paid-sanity                       Non-tester account sanity (spends real money)
+
+evidence dir: /c/Users/Pavithran R A/Downloads/cutlyra/qa-evidence/pro-billing-20261231

@@ -1,0 +1,328 @@
+{
+  "schema": 1,
+  "product": {
+    "id": "cutlyra_pro",
+    "type": "one-time non-consumable",
+    "package": "app.cutlyra.editor",
+    "min_version_code": 3,
+    "price_india_inr": 299
+  },
+  "rules": [
+    "A row may only be recorded as pass with all of its evidence files present.",
+    "Expected behaviour is asserted from the app's observable state, never from a debug message.",
+    "Any row that needs a Play transaction is not PASS until a real one happened; blocked is the honest default."
+  ],
+  "rows": [
+    {
+      "id": "approved",
+      "title": "Purchase approved end to end",
+      "purpose": "The only row that proves Cutlyra can actually sell Pro.",
+      "steps": [
+        "Install the release build (package app.cutlyra.editor) whose versionCode is 3 or higher, signed with the Play upload key. Do not use the rc3 QA twin: its applicationId is unknown to Play, so it cannot transact.",
+        "Sign the Play Store app into the licence-tester account.",
+        "Open Cutlyra Pro, tap Unlock Pro, choose 'Test instrument, always approves', complete checkout.",
+        "Return to the app and open Cutlyra Pro again."
+      ],
+      "expect": [
+        "Badge flips to Active without needing Restore.",
+        "localStorage cutlyra.pro.entitlement.v1 has pro:true and a non-empty purchaseToken.",
+        "Brand kits section renders.",
+        "The order appears in Play Console -> Order management as Charged."
+      ],
+      "evidence": [
+        "device",
+        "installed",
+        "screenshot-active",
+        "logcat-billing",
+        "order-state"
+      ]
+    },
+    {
+      "id": "acknowledgement",
+      "title": "Acknowledgement reaches Play inside the deadline",
+      "purpose": "An unacknowledged purchase is auto-refunded; this proves the ack path works against Play, not just locally.",
+      "steps": [
+        "Immediately after the approved row, wait at least 4 minutes without buying again.",
+        "Force-stop the app, relaunch, open Cutlyra Pro.",
+        "Check the order in Play Console."
+      ],
+      "expect": [
+        "The order is NOT refunded (licence testers are refunded after 3 minutes if unacknowledged; production after 3 days).",
+        "The app is still Active after the relaunch."
+      ],
+      "evidence": [
+        "installed",
+        "screenshot-active",
+        "order-state",
+        "logcat-billing"
+      ]
+    },
+    {
+      "id": "pending-approved",
+      "title": "Pending transaction never grants Pro, then completes",
+      "purpose": "Pro must not be granted from a pending payment, and must appear when Play approves it later.",
+      "steps": [
+        "With Pro inactive, tap Unlock Pro and choose 'Slow test card, approves after a few minutes'.",
+        "While pending, open the Pro screen, try to use brand kits, then force-stop and relaunch.",
+        "Wait for Play to approve, then foreground the app (or tap Restore purchase)."
+      ],
+      "expect": [
+        "While pending: badge Pending, no brand-kit section, Unlock Pro disabled, no Pro features usable.",
+        "Still not Pro after the force-stop.",
+        "After approval: badge Active on the next foreground/restore, without a second purchase."
+      ],
+      "evidence": [
+        "installed",
+        "screenshot-pending",
+        "screenshot-active",
+        "logcat-billing"
+      ]
+    },
+    {
+      "id": "pending-declined",
+      "title": "Pending transaction that is declined",
+      "purpose": "A declined pending purchase must clear the pending lock and grant nothing.",
+      "steps": [
+        "With Pro inactive, buy with 'Slow test card, declines after a few minutes'.",
+        "Wait for the decline, then foreground or relaunch.",
+        "Try to start a new purchase."
+      ],
+      "expect": [
+        "No Pro entitlement at any point.",
+        "The pending state clears on the next authoritative query.",
+        "Unlock Pro can be tapped again (no permanent lock)."
+      ],
+      "evidence": [
+        "installed",
+        "screenshot-not-active",
+        "logcat-billing"
+      ]
+    },
+    {
+      "id": "cancelled",
+      "title": "User cancels the Play sheet",
+      "purpose": "Cancelling is neutral: no error, no lock, no downgrade.",
+      "steps": [
+        "With Pro inactive, tap Unlock Pro, then close the sheet without paying.",
+        "Look at the panel, then tap Unlock Pro again."
+      ],
+      "expect": [
+        "No error banner, badge stays Not active, no pending lock.",
+        "A second purchase attempt opens the sheet again."
+      ],
+      "evidence": [
+        "installed",
+        "screenshot-not-active",
+        "logcat-billing"
+      ]
+    },
+    {
+      "id": "already-owned",
+      "title": "Already owned",
+      "purpose": "Play reports ITEM_ALREADY_OWNED; the app must treat it as ownership, not an error.",
+      "steps": [
+        "With a purchase already on the account, use Play Billing Lab to simulate code 7, or attempt to buy from a second install/session.",
+        "Observe the panel."
+      ],
+      "expect": [
+        "No purchase error is shown.",
+        "The app refreshes and shows Active."
+      ],
+      "evidence": [
+        "installed",
+        "screenshot-active",
+        "logcat-billing"
+      ]
+    },
+    {
+      "id": "declined",
+      "title": "Payment declined outright",
+      "purpose": "A failed payment must not grant Pro and must explain itself in human copy.",
+      "steps": [
+        "With Pro inactive, buy with 'Test instrument, always declines'.",
+        "Record the subResponseCode from logcat."
+      ],
+      "expect": [
+        "Pro is not granted.",
+        "A friendly message is shown; no raw Play debug string is visible.",
+        "Unlock Pro becomes tappable again."
+      ],
+      "evidence": [
+        "installed",
+        "screenshot-error",
+        "logcat-billing"
+      ]
+    },
+    {
+      "id": "restore",
+      "title": "Restore purchase",
+      "purpose": "An owner must never be locked out after clearing the entitlement cache.",
+      "steps": [
+        "With a real purchase, clear app data (or reinstall) so the cache is empty.",
+        "Launch, open Cutlyra Pro, tap Restore purchase."
+      ],
+      "expect": [
+        "Pro becomes Active from Play's answer.",
+        "Brand kits lost with the cleared data stay gone (expected); entitlement returns."
+      ],
+      "evidence": [
+        "installed",
+        "screenshot-active",
+        "logcat-billing"
+      ]
+    },
+    {
+      "id": "reinstall",
+      "title": "Reinstall on the same account",
+      "purpose": "Entitlement survives a full uninstall/reinstall without a purchase.",
+      "steps": [
+        "Uninstall the app, reinstall the same build, launch with the same tester account.",
+        "Open Cutlyra Pro without tapping anything."
+      ],
+      "expect": [
+        "The boot refresh makes the panel Active with no user action.",
+        "No second charge is created."
+      ],
+      "evidence": [
+        "installed",
+        "screenshot-active",
+        "order-state"
+      ]
+    },
+    {
+      "id": "refund-revoke",
+      "title": "Refund with entitlement revocation",
+      "purpose": "The only legitimate revocation path; must not cost the user their projects.",
+      "steps": [
+        "Play Console -> Order management -> refund the test order and revoke entitlement.",
+        "Foreground or relaunch the app."
+      ],
+      "expect": [
+        "Pro becomes inactive on the next authoritative query, with the 'no longer active' message.",
+        "Projects, editing and export still work; locally stored kits are not deleted.",
+        "Restore does not resurrect Pro."
+      ],
+      "evidence": [
+        "installed",
+        "screenshot-revoked",
+        "order-state",
+        "logcat-billing"
+      ]
+    },
+    {
+      "id": "refund-no-revoke",
+      "title": "Refund without revocation",
+      "purpose": "Documents deliberate behaviour: Play still reports the item owned.",
+      "steps": [
+        "Refund a test order WITHOUT revoking entitlement, then refund-revoke afterwards to clean up.",
+        "Foreground the app."
+      ],
+      "expect": [
+        "The app follows Play's owned answer and stays Active while Play says owned.",
+        "Recorded as expected, not a defect."
+      ],
+      "evidence": [
+        "installed",
+        "order-state",
+        "logcat-billing"
+      ]
+    },
+    {
+      "id": "offline-entitled",
+      "title": "Offline with an existing entitlement",
+      "purpose": "Offline must never revoke Pro, and editing must keep working.",
+      "steps": [
+        "With Pro Active, enable airplane mode, force-stop, relaunch, open Cutlyra Pro.",
+        "Apply a brand kit to a text clip and export a short video."
+      ],
+      "expect": [
+        "Pro stays Active from the cached entitlement, with the saved-entitlement wording.",
+        "No revocation, no purchase attempt, editing and export succeed offline."
+      ],
+      "evidence": [
+        "installed",
+        "screenshot-offline-active",
+        "logcat-billing",
+        "export-check"
+      ]
+    },
+    {
+      "id": "offline-unentitled",
+      "title": "Offline without an entitlement",
+      "purpose": "Confirms Pro gating never touches free functionality.",
+      "steps": [
+        "With Pro inactive, enable airplane mode, force-stop, relaunch.",
+        "Create a project, import a clip, trim it, export."
+      ],
+      "expect": [
+        "The Pro screen explains Play is unreachable and disables Unlock Pro.",
+        "Every editing and export action still works; nothing is locked."
+      ],
+      "evidence": [
+        "installed",
+        "screenshot-pro-offline",
+        "export-check"
+      ]
+    },
+    {
+      "id": "process-death",
+      "title": "Process death during the purchase flow",
+      "purpose": "Nothing may be granted locally from an interrupted attempt.",
+      "steps": [
+        "Start a purchase and force-stop the app while the sheet or pending state is active.",
+        "Relaunch and observe, then check Play Console."
+      ],
+      "expect": [
+        "No Pro is granted from the interrupted attempt.",
+        "The boot query reports Active only if Play says PURCHASED.",
+        "An unacknowledged tester purchase is refunded by Play after 3 minutes; the app reflects that on the next query."
+      ],
+      "evidence": [
+        "installed",
+        "screenshot-not-active",
+        "order-state",
+        "logcat-billing"
+      ]
+    },
+    {
+      "id": "out-of-app-purchase",
+      "title": "Purchase completed outside the app",
+      "purpose": "A purchase made while the app is backgrounded or stopped must appear without a re-buy.",
+      "steps": [
+        "Background or stop Cutlyra.",
+        "Use Play Billing Lab's out-of-app purchase test, or buy from a second device with the same tester account.",
+        "Foreground Cutlyra and open Cutlyra Pro."
+      ],
+      "expect": [
+        "The resume query or purchaseUpdated event refreshes the panel to Active.",
+        "No manual restore is required."
+      ],
+      "evidence": [
+        "installed",
+        "screenshot-active",
+        "logcat-billing"
+      ]
+    },
+    {
+      "id": "paid-sanity",
+      "title": "Non-tester account sanity (spends real money)",
+      "purpose": "Proves the flow on an ordinary account, which no licence-tester row can.",
+      "steps": [
+        "On an internal-testing install signed into a NON-tester account, make a real purchase.",
+        "Verify it is granted and acknowledged.",
+        "Refund and revoke it in Play Console to clean up."
+      ],
+      "expect": [
+        "Pro is granted and stays granted after a relaunch.",
+        "Refund with revoke removes it on the next query.",
+        "The only row that costs money; skip only with that stated explicitly."
+      ],
+      "evidence": [
+        "installed",
+        "screenshot-active",
+        "order-state",
+        "logcat-billing"
+      ]
+    }
+  ]
+}

@@ -31,7 +31,14 @@ import {
 import { getNativeBridge } from "@cutlyra/native-bridge";
 import { loadFontAtlas, loadFonts } from "@cutlyra/editor-core/fonts/local-fonts";
 import { useEditor } from "@cutlyra/editor-core/react";
-import { EditorShell, ensurePreviewGpu } from "@cutlyra/mobile-ui";
+import { EditorShell, ensurePreviewGpu, ProPanel } from "@cutlyra/mobile-ui";
+import { type BrandKit, type BrandKitDraft, createBrandKit } from "@/pro/brand-kit";
+import { MAX_BRAND_KITS } from "@/pro/brand-kits-store";
+import { applyKitToSelection, selectedTextElementRefs, type ApplyKitResult } from "@/pro/apply-kit";
+import type { ProState } from "@/pro/entitlements";
+import { checkProFeatureReadiness } from "@/pro/feature-readiness";
+import { getProStore, listenForProBillingUpdates } from "../pro/billing";
+import { getKitStore, probeKitStorage } from "../pro/kit-storage";
 import { installSystemBackNavigation } from "./back-navigation";
 import {
 	archiveFileName,
@@ -93,7 +100,8 @@ type Screen =
 	| { name: "editor" }
 	| { name: "privacy" }
 	| { name: "legal" }
-	| { name: "backup" };
+	| { name: "backup" }
+	| { name: "pro" };
 
 /**
  * Leaving the editor must not silently drop the last edits. Both call sites
@@ -204,6 +212,20 @@ function App() {
 		};
 	}, []);
 
+
+	// Pro: apply the cached entitlement before anything renders, then ask Play in
+	// the background. This is also the acknowledgement retry - a purchase that
+	// completed while the process was dying is acknowledged on this query.
+	// The native listener keeps the store in step while the app is alive: the
+	// plugin pushes `purchaseUpdated` when a resume query sees a change (pending
+	// approved, purchase made on another device, refund or revocation) and the
+	// visibility handler is the backup when the WebView returns to the front.
+	useEffect(() => {
+		const store = getProStore();
+		store.hydrate();
+		void store.refresh().catch(() => undefined);
+		return listenForProBillingUpdates();
+	}, []);
 	if (screen.name === "editor") {
 		return <EditorShell bootstrap={NOOP_BOOTSTRAP} onBack={leaveEditor} />;
 	}
@@ -216,18 +238,182 @@ function App() {
 	if (screen.name === "backup") {
 		return <BackupRestoreScreen onBack={() => setScreen({ name: "home" })} />;
 	}
+	if (screen.name === "pro") {
+		return <ProScreen onBack={() => setScreen({ name: "home" })} />;
+	}
 	return (
 		<HomeScreen
 			onOpenEditor={() => setScreen({ name: "editor" })}
 			onOpenPrivacy={() => setScreen({ name: "privacy" })}
 			onOpenLegal={() => setScreen({ name: "legal" })}
 			onOpenBackup={() => setScreen({ name: "backup" })}
+			onOpenPro={() => setScreen({ name: "pro" })}
 		/>
 	);
 }
 
+/**
+ * Cutlyra Pro: the only surface that reads the entitlement. It is deliberately
+ * separate from the editor so a lapsed or refunded purchase can never gate
+ * editing, export or recovery.
+ */
+function ProScreen({ onBack }: { onBack: () => void }) {
+	const [state, setState] = useState<ProState>(() => getProStore().getState());
+	const [kits, setKits] = useState<BrandKit[]>(() => getKitStore().list());
+	const [hasTextSelection, setHasTextSelection] = useState(
+		() => selectedTextElementRefs().length > 0,
+	);
+	// Gate on a real self-test + storage round-trip each time this screen opens:
+	// Pro must never be offered when brand kits cannot work on this device.
+	const [featuresReady] = useState(
+		() => checkProFeatureReadiness({ storageProbe: probeKitStorage }).ready,
+	);
+	const [notice, setNotice] = useState<string | null>(null);
+
+	useEffect(() => {
+		const store = getProStore();
+		setState(store.getState());
+		void store.refresh().then(setState).catch(() => undefined);
+		const unsubscribe = store.subscribe(setState);
+		// Deliberately NOT reload()ing the kit store here. It is the only writer
+		// in this WebView, so storage cannot hold anything newer than memory -
+		// but a re-read DOES drop kits that were created while the write failed,
+		// which the notice above promises to keep for this session.
+		return unsubscribe;
+	}, []);
+
+	// The panel's Apply button must track the real editor selection: this screen
+	// is separate from the editor, so the selection it styles is whatever the
+	// user left selected before navigating here.
+	useEffect(() => {
+		const editor = EditorCore.getInstance();
+		const sync = () => {
+			setHasTextSelection(selectedTextElementRefs({ editor }).length > 0);
+		};
+		sync();
+		return editor.selection.subscribe(sync);
+	}, []);
+
+	const applyKit = (kit: BrandKit) => {
+		const editor = EditorCore.getInstance();
+		const result = applyKitToSelection({ kit, editor });
+		setNotice(describeApply(result, kit));
+	};
+
+	const createKit = (draft: BrandKitDraft): boolean => {
+		const store = getKitStore();
+		const now = Date.now();
+		let kit: BrandKit;
+		try {
+			kit = createBrandKit({ id: newKitId(now), ...draft, now });
+		} catch {
+			// The panel validates first; this is the defence if a draft slips past.
+			setNotice("That kit couldn’t be created. Check the name, font and colours.");
+			return false;
+		}
+		const before = store.list().length;
+		const next = store.save(kit);
+		setKits(next);
+		if (next.length === before) {
+			// Store refused: the 50-kit cap. Existing kits are never evicted.
+			setNotice(
+				`You already have ${MAX_BRAND_KITS} brand kits — delete one before adding another.`,
+			);
+			return false;
+		}
+		setNotice(
+			store.lastWriteFailed()
+				? `“${kit.name}” was added for this session, but it couldn’t be saved to this device.`
+				: `“${kit.name}” created. Select a text clip and tap Apply to use it.`,
+		);
+		return true;
+	};
+
+	const updateKit = ({ id, draft }: { id: string; draft: BrandKitDraft }): boolean => {
+		const store = getKitStore();
+		const before = store.list().find((kit) => kit.id === id);
+		const next = store.update({ id, ...draft, now: Date.now() });
+		setKits(next);
+		const after = next.find((kit) => kit.id === id);
+		if (!before || !after || after === before) {
+			setNotice("That kit couldn’t be updated. Check the name, font and colours.");
+			return false;
+		}
+		setNotice(
+			store.lastWriteFailed()
+				? `“${after.name}” was updated for this session, but the change couldn’t be saved to this device.`
+				: `“${after.name}” updated.`,
+		);
+		return true;
+	};
+
+	const deleteKit = (id: string) => {
+		const store = getKitStore();
+		const target = store.list().find((kit) => kit.id === id);
+		if (!target) return;
+		const next = store.remove(id);
+		setKits(next);
+		setNotice(
+			store.lastWriteFailed()
+				? `“${target.name}” was removed for this session, but the change couldn’t be saved to this device.`
+				: `“${target.name}” deleted.`,
+		);
+	};
+
+	return (
+		<main className="kc-privacy" data-cutlyra-theme="cutlyra-dark">
+			<header className="kc-privacy__header">
+				<button type="button" className="kc-privacy__back" onClick={onBack} aria-label="Back to projects">
+					←
+				</button>
+				<h1>Cutlyra Pro</h1>
+			</header>
+			<div className="kc-privacy__body">
+				<ProPanel
+					state={state}
+					kits={kits}
+					hasTextSelection={hasTextSelection}
+					featuresReady={featuresReady}
+					onBuy={() => void getProStore().buy().then(setState).catch(() => undefined)}
+					onRestore={() =>
+						void getProStore().restore().then(setState).catch(() => undefined)
+					}
+					onApplyKit={applyKit}
+					onCreateKit={createKit}
+					onUpdateKit={updateKit}
+					onDeleteKit={deleteKit}
+				/>
+				{notice && (
+					<p className="kc-pro__notice" role="status">
+						{notice}
+					</p>
+				)}
+			</div>
+		</main>
+	);
+}
+
+/** Unique, readable kit id; randomUUID is present on every WebView Capacitor 8 supports, with a fallback. */
+function newKitId(now: number): string {
+	const random =
+		typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+			? crypto.randomUUID()
+			: Math.random().toString(36).slice(2, 10);
+	return `kit-${now.toString(36)}-${random}`;
+}
+
+function describeApply(result: ApplyKitResult, kit: BrandKit): string {
+	if (result.status === "applied") {
+		const noun = result.applied === 1 ? "clip" : "clips";
+		return `${kit.name} applied to ${result.applied} text ${noun} — Undo to revert.`;
+	}
+	if (result.status === "no-text-selection") return "Select a text clip to apply a kit.";
+	return "Nothing is selected.";
+}
+
 function HomeScreen({
 	onOpenEditor,
+	onOpenPro,
 	onOpenPrivacy,
 	onOpenLegal,
 	onOpenBackup,
@@ -236,6 +422,7 @@ function HomeScreen({
 	onOpenPrivacy: () => void;
 	onOpenLegal: () => void;
 	onOpenBackup: () => void;
+	onOpenPro: () => void;
 }) {
 	const editor = useEditor();
 	// CRITICAL finding #2 of the 2026-08-18 test sweep ("saved projects never
@@ -363,6 +550,10 @@ function HomeScreen({
 					Privacy
 				</button>
 				<span aria-hidden="true">•</span>
+				<button type="button" className="kc-home__legal-link" onClick={onOpenPro}>
+					Cutlyra Pro
+				</button>
+				<span aria-hidden="true">•</span>
 				<button type="button" className="kc-home__legal-link" onClick={onOpenLegal}>
 					Open-source notices
 				</button>
@@ -456,7 +647,7 @@ function PrivacyScreen({ onBack }: { onBack: () => void }) {
 				<p><strong>Cutlyra is an offline-first video editor.</strong> Your editing media and project data are processed on your device and are not sent to the Cutlyra developer or to advertising, analytics, or cloud services.</p>
 				<h2>Data Cutlyra accesses</h2>
 				<p>When you choose media, Cutlyra accesses only the photos, videos, or audio files you select through Android's system pickers. Selected media is copied into Cutlyra's app-private storage so editing, previews, captions, and export can work locally.</p>
-				<p>The v0.1.0 app offers no camera capture, so no screen lets you record with a camera. Cutlyra's manifest declares the Android CAMERA permission for a code path the interface does not expose; because it is never used, Cutlyra never requests CAMERA at runtime, Android never shows a camera prompt, and no camera data is collected. Media import uses Android's system photo picker and file chooser only.</p>
+				<p>The app offers no in-app camera capture, so no screen lets you record with a camera. Cutlyra does not declare or request the Android CAMERA permission, Android never shows a camera prompt, and no camera data is collected. Media import uses Android's system photo picker and file chooser only.</p>
 				<p>
 					Cutlyra does not request broad photo-library access. The microphone is used only
 					while you record a voiceover, with permission asked at that moment; recordings
@@ -464,17 +655,19 @@ function PrivacyScreen({ onBack }: { onBack: () => void }) {
 				</p>
 				<h2>Collection and sharing</h2>
 				<p>Cutlyra does not transmit your projects, media, captions, usage activity, identifiers, contacts, location, or other personal data off your device. It contains no advertising SDK, analytics SDK, telemetry service, account system, or cloud sync. No user data is sold or shared.</p>
+				<h2>Purchases (Cutlyra Pro)</h2>
+				<p>Cutlyra Pro is an optional one-time purchase processed entirely by Google Play. Cutlyra does not run a payment server and never sees or stores your card or payment details; the purchase screen, payment, receipts and refunds are provided by Google Play under your Google account. To unlock Pro, Cutlyra asks Google Play what that account owns and keeps the resulting purchase status and purchase token on your device so Pro keeps working offline. Cutlyra does not use this information for advertising, analytics or tracking. Brand kits you create are stored only on your device.</p>
 				<h2>Storage, retention, and deletion</h2>
 				<p>Projects and imported working media remain in local app storage until you delete the project or remove the app/data from Android settings. Android cloud backup is disabled for Cutlyra. Exported videos remain wherever you choose to save them and are under your control.</p>
 				<h2>Accounts</h2>
-				<p>Cutlyra does not provide user accounts or sign-in, so it does not hold server-side account data and there is no cloud account to delete.</p>
+				<p>Cutlyra does not provide user accounts or sign-in, so it does not hold server-side account data and there is no cloud account to delete. A Google Play purchase is tied to the Google account that bought it and is managed through Google Play, not a Cutlyra account.</p>
 				<h2>On-device captions</h2>
 				<p>Automatic captions use Cutlyra's bundled whisper.cpp runtime and English model locally on supported Android devices. Audio/video is not uploaded to a speech-recognition service.</p>
 				<h2>Third-party components</h2>
 				<p>Cutlyra uses open-source libraries for its app shell, editing, media processing, and on-device captions. They are used locally by the app; Cutlyra does not integrate advertising, analytics, or tracking services.</p>
 				<h2>Privacy inquiries</h2>
 				<p>Use the verified developer/support email on Cutlyra's official Google Play listing for privacy inquiries.</p>
-				<p className="kc-privacy__updated">Last updated: 29 October 2026</p>
+				<p className="kc-privacy__updated">Last updated: 31 December 2026</p>
 			</div>
 		</main>
 	);

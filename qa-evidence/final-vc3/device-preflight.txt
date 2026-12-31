@@ -1,0 +1,8 @@
+== preflight: can this device run the billing matrix at all? ==
+BLOCKED  app.cutlyra.editor is versionCode 2; the matrix needs >= 3
+ok       Play Store package present (does not prove it can transact)
+ok       a Google account is signed in (4 reference(s))
+unknown  whether cutlyra_pro exists and is active - only a real
+         purchase attempt proves that, so row 'approved' is the test
+
+BLOCKED. Do not start the matrix on this device.

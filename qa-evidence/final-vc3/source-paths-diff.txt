@@ -1,0 +1,7 @@
+# Product-source diff check
+# Artifact commit: c4462861e0cafed0e535daf7b8079e2e7e97824a
+# Command: git diff --name-only c4462861e0cafed0e535daf7b8079e2e7e97824a -- 
+apps/mobile/src apps/mobile/index.html apps/mobile/spike.html apps/mobile/vite.config.ts apps/mobile/package.json packages/mobile-ui/src packages/mobile-ui/package.json packages/editor-core/src packages/editor-core/package.json packages/native-bridge/src packages/native-bridge/package.json
+#
+# Result (empty = no product-source changes):
+(no output - 0 files)

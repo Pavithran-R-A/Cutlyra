@@ -1,0 +1,15 @@
+# network API hits in the SHIPPING mobile bundle (apps/mobile/www/assets/*.js)
+      1 apps/mobile/www/assets/app-root-B6V6y5Mw.js:fetch(
+      3 apps/mobile/www/assets/autotest-CrOoVTI3.js:fetch(
+     14 apps/mobile/www/assets/editor-shell-CNEvDmwS.js:fetch(
+      1 apps/mobile/www/assets/index-CA08NkI3.js:fetch(
+      1 apps/mobile/www/assets/main-tGprCJ21.js:fetch(
+      1 apps/mobile/www/assets/opencut_wasm-qWWws-RM.js:fetch(
+      1 apps/mobile/www/assets/preload-helper-CJHylW7d.js:fetch(
+      1 apps/mobile/www/assets/spike-BMeW9CqX.js:fetch(
+
+# absolute-URL fetch/WebSocket targets
+(empty = none)
+
+# only literal fetch argument found
+fetch(`./legal/${file}

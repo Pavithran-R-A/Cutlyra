@@ -1,5 +1,6 @@
 package app.cutlyra.editor;
 
+import app.cutlyra.editor.billing.CutlyraBillingPlugin;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.net.Uri;
@@ -15,6 +16,7 @@ public class MainActivity extends BridgeActivity {
         // pattern for app-local plugins (mirrors the auto-discovery iOS gets
         // for free via CAPBridgedPlugin's Objective-C runtime reflection).
         registerPlugin(NativeBridgePlugin.class);
+        registerPlugin(CutlyraBillingPlugin.class);
         // Cutlyra M1 spike ONLY — see SpikeDiagnosticsPlugin.java's header.
         // Gated to debuggable builds (D-013): spike assets are pruned from
         // release and the plugin is not part of the product surface.

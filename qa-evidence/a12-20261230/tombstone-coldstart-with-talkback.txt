@@ -1,0 +1,56 @@
+*** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+Build fingerprint: 'google/sdk_gphone16k_x86_64/emu64xa16k:15/AE3A.240806.043/12960925:userdebug/dev-keys'
+Revision: '0'
+ABI: 'x86_64'
+Timestamp: 2026-12-30 14:06:43.463122300+0530
+Process uptime: 44s
+Page size: 16384 bytes
+Cmdline: app.cutlyra.editor.rc3
+pid: 3954, tid: 4163, name: MemoryInfra  >>> app.cutlyra.editor.rc3 <<<
+uid: 10208
+signal 5 (SIGTRAP), code 128 (SI_KERNEL), fault addr 0x0000000000000000
+    rax 746e756f63666572  rbx 00000a0000164450  rcx 0000000000000000  rdx 000000000000004c
+    r8  00000a0000164450  r9  0000000000000000  r10 00007bf4089b8f51  r11 0000000000000246
+    r12 00007bf410157e40  r13 0000000000000001  r14 00000a0000004280  r15 00000a000016449c
+    rdi 00007bf384be814c  rsi 0000000000000000
+    rbp 0000000000000050  rsp 00007bf384be8140  rip 00007bf40c438194
+
+17 total frames
+backtrace:
+      #00 pc 0000000003edc194  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #01 pc 000000000290912b  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #02 pc 0000000005439d6e  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #03 pc 00000000053e953b  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #04 pc 0000000002cc669d  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #05 pc 000000000284c8ea  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #06 pc 000000000295665f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #07 pc 00000000028d9390  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #08 pc 000000000540ce3f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #09 pc 0000000002984c5f  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #10 pc 00000000028ddd7e  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #11 pc 00000000028dd99d  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #12 pc 00000000028dd824  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #13 pc 00000000028c62af  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #14 pc 000000000291fab9  /data/app/~~t-aSf5ixaHoqgHL1fxydHQ==/com.google.android.trichromelibrary_636771938-QoCDtLN5wjgZj6gYVx9qiQ==/TrichromeLibrary.apk!libmonochrome_64.so (offset 0x8cc000) (BuildId: 2fdf3a989203643cc036b36c2d7975dfe53e8ca3)
+      #15 pc 000000000006d62a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58) (BuildId: eb58b4d427279994f00c0e1818477e4f)
+      #16 pc 0000000000060348  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+56) (BuildId: eb58b4d427279994f00c0e1818477e4f)
+
+memory near rbx ([anon:partition_alloc]):
+    00000a0000164430 8000000000000030 00000a00000b1840  0.......@.......
+    00000a0000164440 0000000000223939 0000000100000000  99".............
+    00000a0000164450 efefefefefefefef efefefefefefefef  ................
+    00000a0000164460 efefefefefefefef efefefefefefefef  ................
+    00000a0000164470 efefefefefefefef efefefefefefefef  ................
+    00000a0000164480 efefefefefefefef efefefefefefefef  ................
+    00000a0000164490 efefefefefefefef 00000000efefefef  ................
+    00000a00001644a0 0000000000000000 0000000000000000  ................
+    00000a00001644b0 0000000000000000 0000000000000000  ................
+    00000a00001644c0 0000000000000000 0000000000000000  ................
+    00000a00001644d0 0000000000000000 0000000000000000  ................
+    00000a00001644e0 0000000000000000 0000000000000000  ................
+    00000a00001644f0 0000000000000000 0000000000000000  ................
+    00000a0000164500 0000000000000000 0000000000000000  ................
+    00000a0000164510 0000000000000000 0000000000000000  ................
+    00000a0000164520 0000000000000000 0000000000000000  ................
+
+memory near r8 ([anon:partition_alloc]):
